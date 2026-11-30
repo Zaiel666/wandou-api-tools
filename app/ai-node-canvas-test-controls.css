@@ -107,9 +107,9 @@
 .node .wd-generation-options {--text-primary:var(--ui-text);--text-secondary:var(--ui-muted);--border-color:var(--ui-line);--bg-secondary:var(--ui-surface);--bg-tertiary:var(--ui-hover);}
 .node .wd-generation-row > .test-resolution-picker {flex:1;min-width:0;}
 /* Keep the two model-quality settings together, without changing their controls. */
-.node .wd-generation-options:has(select[data-image-option="imageComplexity"]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;}
-.node .wd-generation-options:has(select[data-image-option="imageComplexity"]) > * {grid-column:1 / -1;}
-.node .wd-generation-options:has(select[data-image-option="imageComplexity"]) > .wd-generation-row:has(select[data-image-option]) {grid-column:auto;flex-direction:column;align-items:stretch;gap:7px;}
+.node .wd-generation-options.wd-generation-has-complexity {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;}
+.node .wd-generation-options.wd-generation-has-complexity > * {grid-column:1 / -1;}
+.node .wd-generation-options.wd-generation-has-complexity > .wd-generation-option {grid-column:auto;flex-direction:column;align-items:stretch;gap:7px;}
 .test-resolution-picker .node-select-trigger {height:42px;min-height:42px;}
 .test-resolution-picker.open .node-select-trigger,.test-resolution-picker .node-select-trigger:focus-visible {border-color:var(--ui-muted);box-shadow:none;outline:0;}
 .test-resolution-picker .node-select-trigger:focus-visible {outline:2px solid var(--ui-text);outline-offset:2px;}

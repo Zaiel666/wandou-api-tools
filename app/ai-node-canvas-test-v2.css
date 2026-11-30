@@ -319,6 +319,7 @@ body:has(.app.sidebar-collapsed) .test-canvas-toolbar {left:50%;}
 .test-canvas-toolbar > * {flex-shrink:0;}
 .node.viewport-placeholder {box-sizing:border-box;min-height:0!important;padding:0!important;border:0!important;border-radius:12px;background:var(--ui-soft);box-shadow:none;}
 .node.viewport-placeholder .port {pointer-events:auto;}
+.node.viewport-placeholder[data-viewport-reason="outside"] {visibility:hidden;}
 .node.viewport-placeholder .viewport-node-preview {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:inherit;pointer-events:none;user-select:none;}
 .node.viewport-placeholder .viewport-node-symbol {position:absolute;inset:0;display:grid;place-items:center;color:var(--ui-text);font-size:72px;opacity:.35;pointer-events:none;user-select:none;}
 .test-canvas-toolbar button {height:39px;min-height:39px;min-width:34px;padding:8px;border:0;border-radius:9px;font-size:12px;font-weight:500;}

@@ -28,7 +28,7 @@ assert.match(canvas, /\.toast \{[\s\S]*?position: fixed;[\s\S]*?z-index: 500;/);
 assert.match(preload, /copyImage: \(bytes\) => ipcRenderer\.invoke\("desktop:copy-image", \{ bytes \}\)/);
 assert.match(main, /handleDesktop\("desktop:copy-image"/);
 assert.match(main, /nativeImage\.createFromBuffer\(bytes\)/);
-assert.match(main, /clipboard\.writeImage\(image\)/);
+assert.match(main, /await clipboard\.write\(\[new ClipboardItem\(/);
 assert.match(main, /if \(!bytes\.length\) return \{ success: false, error: "文件内容为空，未执行保存" \}/);
 
 console.log("PASS: Grok image model and reliable save/copy/download feedback are wired into the node canvas");

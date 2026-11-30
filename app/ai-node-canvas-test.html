@@ -11139,7 +11139,10 @@
     function applyCanvasTransform() {
       canvas.style.transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.zoom})`;
       const zoomLabel = `${Math.round(view.zoom * 100)}%`;
-      if (zoomValue.textContent !== zoomLabel) zoomValue.textContent = zoomLabel;
+      if (zoomValue.textContent !== zoomLabel) {
+        if (zoomValue.firstChild?.nodeType === 3) zoomValue.firstChild.data = zoomLabel;
+        else zoomValue.textContent = zoomLabel;
+      }
       canvasWrap.classList.toggle("low-detail", view.zoom < 0.2);
       updatePromptLibraryPosition();
       if (boxSelectedIds.length) scheduleGroupSelectionFrame();
@@ -17535,33 +17538,55 @@
 
     let pendingWheelZoom = null;
     let wheelZoomFrame = null;
+    function wheelZoomViewMatches(pending) {
+      return pending && pending.view === view && pending.viewX === view.x
+        && pending.viewY === view.y && pending.viewZoom === view.zoom;
+    }
+    function advanceWheelZoom(time) {
+      wheelZoomFrame = null;
+      const pending = pendingWheelZoom;
+      // Fit, project navigation, keyboard zoom and panning own their new view.
+      // A stale wheel animation must never pull that view back afterwards.
+      if (!wheelZoomViewMatches(pending) || (typeof panState !== "undefined" && panState)) {
+        pendingWheelZoom = null;
+        return;
+      }
+      const rect = canvasWrap.getBoundingClientRect();
+      const x = pending.x - rect.left, y = pending.y - rect.top;
+      const worldX = (x - view.x) / view.zoom, worldY = (y - view.y) / view.zoom;
+      const distance = Math.log(pending.target / view.zoom);
+      const elapsed = pending.time == null ? 16.67 : Math.max(1, Math.min(32, time - pending.time));
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const finished = reduced || Math.abs(distance) < 0.0005;
+      const step = Math.max(-0.05, Math.min(0.05, distance * (1 - Math.exp(-elapsed / 55))));
+      const nextZoom = finished ? pending.target : view.zoom * Math.exp(step);
+      pending.time = time;
+      if (nextZoom !== view.zoom) {
+        view.zoom = nextZoom;
+        view.x = x - worldX * nextZoom;
+        view.y = y - worldY * nextZoom;
+        pending.viewX = view.x; pending.viewY = view.y; pending.viewZoom = view.zoom;
+        markZoomInteraction();
+        applyCanvasTransform();
+        scheduleCanvasSave();
+      }
+      if (finished) pendingWheelZoom = null;
+      else wheelZoomFrame = requestAnimationFrame(advanceWheelZoom);
+    }
     function queueWheelZoom(event) {
       // Normalize mouse lines/pages and high-resolution touchpad pixels.
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
       const delta = Math.max(-240, Math.min(240, event.deltaY * unit));
       if (!delta) return;
-      if (!pendingWheelZoom) pendingWheelZoom = {delta:0, x:event.clientX, y:event.clientY};
-      pendingWheelZoom.delta += delta;
+      if (!Number.isFinite(delta)) return;
+      if (!wheelZoomViewMatches(pendingWheelZoom)) pendingWheelZoom = {
+        view, viewX:view.x, viewY:view.y, viewZoom:view.zoom, target:view.zoom, time:null
+      };
+      pendingWheelZoom.target = Math.max(0.12, Math.min(2.5, pendingWheelZoom.target * Math.exp(-delta * 0.001)));
       pendingWheelZoom.x = event.clientX;
       pendingWheelZoom.y = event.clientY;
       if (wheelZoomFrame !== null) return;
-      wheelZoomFrame = requestAnimationFrame(() => {
-        wheelZoomFrame = null;
-        const pending = pendingWheelZoom;
-        pendingWheelZoom = null;
-        // Read layout once, before any class/style writes.
-        const rect = canvasWrap.getBoundingClientRect();
-        const x = pending.x - rect.left, y = pending.y - rect.top;
-        const worldX = (x - view.x) / view.zoom, worldY = (y - view.y) / view.zoom;
-        const nextZoom = Math.max(0.12, Math.min(2.5, view.zoom * Math.exp(-pending.delta * 0.001)));
-        if (nextZoom === view.zoom) return;
-        view.zoom = nextZoom;
-        view.x = x - worldX * nextZoom;
-        view.y = y - worldY * nextZoom;
-        markZoomInteraction();
-        applyCanvasTransform();
-        scheduleCanvasSave();
-      });
+      wheelZoomFrame = requestAnimationFrame(advanceWheelZoom);
     }
 
     canvasWrap.addEventListener("wheel", (event) => {

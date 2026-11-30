@@ -38,7 +38,7 @@
   function escape(value) { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
   function render(node, options = {}) {
     const value = normalise(node), cap = capabilities(node), disabled = options.disabled ? ' disabled' : '';
-    const select = (label, field, selected) => `<div class="form-row wd-generation-row"><label>${label}</label><select class="wd-generation-select" aria-label="${label}" data-image-option="${field}"${disabled}>${levels.map((level, index) => `<option value="${level}"${selected === level ? ' selected' : ''}>${['低','中','高'][index]}</option>`).join('')}</select></div>`;
+    const select = (label, field, selected) => `<div class="form-row wd-generation-row wd-generation-option"><label>${label}</label><select class="wd-generation-select" aria-label="${label}" data-image-option="${field}"${disabled}>${levels.map((level, index) => `<option value="${level}"${selected === level ? ' selected' : ''}>${['低','中','高'][index]}</option>`).join('')}</select></div>`;
     let html = '';
     if (options.includeFormat) html += `<div class="form-row wd-generation-row"><label>输出格式</label><div class="choice-options wd-generation-formats">${formats.map((format, index) => `<button type="button" class="choice-option ${value.format === format ? 'active' : ''}" data-image-format="${format}" aria-pressed="${value.format === format}"${disabled || (format !== 'png' && !cap[format] ? ' disabled title="需要 GPT-Image-2.6 Flare 或 Sunburst"' : '')}>${['PNG 图片','SVG 矢量','GIF 动图'][index]}</button>`).join('')}</div></div>`;
     if (cap.quality) html += select('生成质量', 'imageQuality', value.quality);
@@ -49,7 +49,7 @@
     if (value.format === 'gif') html += '<p class="wd-generation-help">GIF 需渠道开通对应模型的 GIF 预览权限。本软件不提供 GIF 透明背景选项；如返回透明像素，将保留在原件中。</p>';
     const error = validate(node);
     html += `<p class="wd-generation-error" role="status"${error ? '' : ' hidden'}>${escape(error)}</p>`;
-    return `<div class="wd-generation-options" data-image-options>${html}</div>`;
+    return `<div class="wd-generation-options${cap.complexity ? ' wd-generation-has-complexity' : ''}" data-image-options>${html}</div>`;
   }
   function bind(container, node, hooks = {}) {
     // Called on each panel render; remove old delegation if a persistent host is reused.

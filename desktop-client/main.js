@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, shell, net, session, dialog, clipboard, nativeImage, protocol, webContents } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, shell, net, session, dialog, clipboard, ClipboardItem, nativeImage, protocol, webContents } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -20,7 +20,7 @@ const CANVAS_API_HOSTS = new Set([
   "www.zexitongxue.com",
   "api.openai.com"
 ]);
-const MAX_DESKTOP_API_RESPONSE_BYTES = 32 * 1024 * 1024;
+const MAX_DESKTOP_API_RESPONSE_BYTES = 99 * 1024 * 1024;
 const MAX_SKILL_INSTRUCTIONS_BYTES = 256 * 1024;
 const MAX_CLIPBOARD_IMAGE_BYTES = 64 * 1024 * 1024;
 
@@ -1353,8 +1353,35 @@ handleDesktop("desktop:api-fetch", async (event, payload = {}) => {
     });
     // Never forward a credential-bearing request to a redirected destination.
     if (response.status >= 300 && response.status < 400) throw new Error('API 地址发生重定向，请检查所选服务；请求未自动转发');
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > MAX_DESKTOP_API_RESPONSE_BYTES) throw new Error("接口响应超过 32 MB，无法传回页面");
+    // Count actual response bytes while reading (Content-Length may be absent or
+    // describe compressed bytes). Never read an unbounded body before checking.
+    const chunks = [];
+    let totalBytes = 0;
+    const reader = response.body?.getReader();
+    if (reader) {
+      let complete = false;
+      try {
+        while (true) {
+          controller.signal.throwIfAborted();
+          const { done, value } = await reader.read();
+          controller.signal.throwIfAborted();
+          if (done) { complete = true; break; }
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_DESKTOP_API_RESPONSE_BYTES) {
+            throw new Error("接口响应超过 99 MB，已停止接收；请在原渠道查看生成结果");
+          }
+          chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+        }
+      } catch (error) {
+        controller.abort(error);
+        throw error;
+      } finally {
+        if (!complete) reader.cancel().catch(() => {});
+        reader.releaseLock();
+      }
+    }
+    controller.signal.throwIfAborted();
+    const bytes = Buffer.concat(chunks, totalBytes);
     return {
       ok: response.ok,
       status: response.status,
@@ -1461,7 +1488,7 @@ handleDesktop('desktop:save-file-as', (event, payload = {}) => {
   }
   return trackDesktopExport(() => saveFileAs(payload));
 });
-handleDesktop("desktop:copy-image", (event, payload = {}) => {
+handleDesktop("desktop:copy-image", async (event, payload = {}) => {
   if (!isLocalAppPage(event.senderFrame?.url || "")) {
     return { success: false, error: "仅本地工具页面可以复制图片" };
   }
@@ -1471,7 +1498,14 @@ handleDesktop("desktop:copy-image", (event, payload = {}) => {
     if (bytes.length > MAX_CLIPBOARD_IMAGE_BYTES) return { success: false, error: "图片过大，无法复制" };
     const image = nativeImage.createFromBuffer(bytes);
     if (image.isEmpty()) return { success: false, error: "图片格式无法识别" };
-    clipboard.writeImage(image);
+    // Electron 44+ commits MIME-typed clipboard items asynchronously.
+    // Return success only after the OS write completes; keep renderer input
+    // restricted to decoded PNG pixels rather than arbitrary clipboard types.
+    const png = image.toPNG();
+    if (png.length > MAX_CLIPBOARD_IMAGE_BYTES) return { success: false, error: "图片过大，无法复制" };
+    await clipboard.write([new ClipboardItem({
+      "image/png": new Blob([new Uint8Array(png)], { type: "image/png" })
+    })]);
     return { success: true };
   } catch (error) {
     return { success: false, error: error.message };

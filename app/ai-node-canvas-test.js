@@ -666,7 +666,12 @@
       document.body.classList.add('no-select');
       canvasWrap.setPointerCapture(event.pointerId);
     }, true);
-    const syncZoom = () => toolbar.querySelector('[data-test-zoom]').textContent = Math.round(view.zoom * 100) + '%';
+    const syncZoom = () => {
+      const output=toolbar.querySelector('[data-test-zoom]'),text=Math.round(view.zoom*100)+'%';
+      if(output.textContent===text)return;
+      if(output.firstChild?.nodeType===3)output.firstChild.data=text;
+      else output.textContent=text;
+    };
     new MutationObserver(syncZoom).observe(document.getElementById('zoomValue'), { childList: true, subtree: true, characterData: true });
     syncZoom();
     // Rebuild once to decorate nodes restored before this script loaded.
@@ -795,6 +800,7 @@
   stabilizeMountedNode=function(element,node){if(element.dataset.viewportSkipped!=='true')baseStabilize(element,node);};
   function flush(){
     frame=0;if(stopped||!canvas.isConnected)return;
+    const interacting=canvasWrap.matches('.is-zooming,.is-panning');
     const readSizes=measure,viewChanged=!lastView||view.x!==lastView.x||view.y!==lastView.y||view.zoom!==lastView.zoom;
     measure=false;lastView={...view};
     const ctx=context(true),byId=new Map(nodes.map(node=>[node.id,node]));
@@ -822,13 +828,16 @@
       }
       lineChanges.push({path,cut:path.nextElementSibling?.matches('.line-cut')?path.nextElementSibling:null,hide});
     }
-    let restored=0,remaining=false,changed=false;
+    let restored=0,updated=0,remaining=false,changed=false;
     for(const {element,node,size,hide,reason,previewRequested} of changes){
+      // Keep entering nodes visible during a continuous pan/zoom, but bound
+      // both teardown and restoration work instead of rebuilding a whole band.
+      if(interacting&&updated>=4&&!pinned(node,ctx)){remaining=true;continue;}
       if(hide){
         const replacement=shell(node,element.dataset.renderKey,size,reason,previewRequested);
-        releaseMountedNode(element);element.replaceWith(replacement);changed=true;
+        releaseMountedNode(element);element.replaceWith(replacement);changed=true;updated++;
       }else if(restored<12||pinned(node,ctx)){
-        restore(element,node);restored++;changed=true;
+        restore(element,node);restored++;changed=true;updated++;
       }else remaining=true;
     }
     for(const {path,cut,hide}of lineChanges){const visibility=hide?'hidden':'';if(path.style.visibility!==visibility)path.style.visibility=visibility;if(cut&&cut.style.visibility!==visibility)cut.style.visibility=visibility;}
