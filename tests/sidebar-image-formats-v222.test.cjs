@@ -59,7 +59,7 @@ async function downloadBytes(download){const stream=await download.createReadStr
 for(const width of [1440,1024])for(const theme of ['light','dark'])for(const format of ['svg','gif'])check(`new ${format} entry through ${theme==='light'?'sidebar':'blank-canvas menu'}, request, reopen and Save As: ${width} ${theme}`,async t=>{
  const{page,calls,errors,downloads}=await fixture(t,{width,theme});await entry(page,format,theme==='light'?'sidebar':'menu');assert.equal(calls.length,0);
  assert.equal(await page.locator(`[data-image-format="${format}"]`).getAttribute('aria-pressed'),'true');assert.equal(await page.locator('.node.generator .resolution-row').isVisible(),false);assert.equal(await page.locator('[data-auto-split-toggle]').isDisabled(),true);
- await page.locator('[data-image-option="imageQuality"]').selectOption('medium');await page.locator('[data-image-option="imageComplexity"]').selectOption('low');
+ await pickImageOption(page,'imageQuality','medium');await pickImageOption(page,'imageComplexity','low');
  if(format==='gif'){await page.locator('[data-image-option="gifFrameCount"]').fill('6');await page.locator('[data-image-option="gifFrameCount"]').press('Tab');await page.locator('[data-image-option="gifFrameDurationMs"]').fill('150');await page.locator('[data-image-option="gifFrameDurationMs"]').press('Tab');}
  assert.equal(await page.evaluate(()=>document.body.classList.contains('dark-theme')),theme==='dark');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
  await snapshot(page,`sidebar-${format}-controls-${width}-${theme}.png`);
@@ -144,3 +144,5 @@ check('retained vector sidebar accepts a real PNG upload and preserves local SVG
  }
  await page.evaluate(()=>saveCanvasState());await page.reload();await page.waitForFunction(()=>document.body.dataset.canvasReady==='true'&&apiInitialConfigReady);await page.evaluate(()=>centerOnNode(nodes.find(n=>n.type==='vector').id));const pending=page.waitForEvent('download');await page.locator('[data-vector-download]').click();assert.equal(hash(await downloadBytes(await pending)),hash(lastBytes));assert.equal(calls.length,0);assert.equal(downloads.length,6);assert.deepEqual(errors,[]);
 });
+
+async function pickImageOption(page,field,value){const picker=page.locator('[data-image-option-picker="'+field+'"]');await picker.locator('.node-select-trigger').click();await picker.locator('[role=listbox]').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished));});await picker.locator('[data-resolution-value="'+value+'"]').click();}

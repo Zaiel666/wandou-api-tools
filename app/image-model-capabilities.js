@@ -1,6 +1,6 @@
 (function (root) {
   "use strict";
-  // Verified 2026-11-14. Native capability and gateway aliases are deliberately separate.
+  // OpenAI sizes rechecked 2026-11-29; other providers verified 2026-11-14. Gateway aliases remain separate.
   const sources = {
     google: "https://ai.google.dev/gemini-api/docs/image-generation",
     openai: "https://developers.openai.com/api/docs/guides/image-generation",
@@ -31,7 +31,7 @@
       const legacy=id.includes("2.5"),pixels=legacy?legacyGeminiPixels:geminiPixels;
       return {...base,kind:"gemini",verified:true,nativeTiers:["1K"],pixels,ratios:Object.keys(pixels),omitImageSize:legacy,label:"原生仅 1K",source:sources.google};
     }
-    if (/^gpt-image-2\.6-(?:flare|sunburst)$/.test(id)) return {...base,kind:"openai-standard",verified:true,nativeTiers:["1K"],nativeSvg:true,nativeGif:true,complexity:true,formats:["png","jpeg","webp","svg","gif"],label:"原生 SVG / GIF；高分辨率像素能力待验证",source:sources.openai};
+    if (/^gpt-image-2\.6-(?:flare|sunburst)$/.test(id)) return {...base,kind:"openai-flex",verified:true,nativeTiers:["1K","2K","4K"],nativeSvg:true,nativeGif:true,complexity:true,formats:["png","jpeg","webp","svg","gif"],label:"支持高像素尺寸及 SVG / GIF",source:sources.openai};
     if (/^gpt-image-(?:2|2\.5-(?:flare|sunburst))$/.test(id)) return {...base,kind:"openai-flex",verified:true,nativeTiers:["1K","2K","4K"],label:"原生像素（4K 受比例上限限制）",source:sources.openai};
     if (/^gpt-image-2\.5-1k$/.test(id)) return {...base,kind:"gateway-1k",nativeTiers:["1K"],label:"渠道 1K 别名，非官方型号"};
     if (id==="grok-imagine-image-2.0") return {...base,kind:"grok",verified:true,nativeTiers:["1K","2K"],ratios:grokRatios,label:"原生最高 2K",source:sources.xai};

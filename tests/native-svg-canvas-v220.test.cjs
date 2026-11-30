@@ -83,12 +83,12 @@ test('duplicate clicks and cancel during SVG preview do not attach late result',
  assert.deepEqual(await page.evaluate(()=>({count:nodes.filter(n=>n.type==='result').length,attached:nodes.some(n=>n.type==='result'&&n.fullUrl),busy:wandouHasActiveTasks()})),{count:1,attached:false,busy:false});
 }));
 
-test('2.6 raster 4K remains local upscaling with original alpha retained',()=>fixture(async(page)=>{
+test('undersized 2.6 raster uses the requested native edge with original alpha retained',()=>fixture(async(page)=>{
  const result=await page.evaluate(async()=>{
   const c=document.createElement('canvas');c.width=128;c.height=64;c.getContext('2d').fillRect(32,16,64,32);const original=c.toDataURL();
   let count=0;callApi=async()=>{count++;return{url:original,mediaType:'image',fromApi:true}};
   await generateFromNode(generator.id);const n=nodes.find(n=>n.type==='result');
   return{count,width:n.width,height:n.height,processing:n.resolutionProcessing,original:await getLocalMedia(n.sourceUrl)===original,transparent:await imageHasTransparentPixels(n.fullUrl)};
  });
- assert.deepEqual(result,{count:1,width:4096,height:2048,processing:'local-upscale',original:true,transparent:true});
+ assert.deepEqual(result,{count:1,width:3840,height:1920,processing:'local-upscale',original:true,transparent:true});
 }));

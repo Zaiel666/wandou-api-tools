@@ -195,7 +195,7 @@ test('style controls from the real HTML renderer retain strength, resolution and
   const element=document.createElement('section');element.className='node style';element.dataset.id='s';element.append(context.result);
   ui.decorateNode(element,state);
   const rows=element.querySelectorAll('.test-style-settings > .form-row');
-  assert.deepEqual([...rows].map(row=>row.querySelector('label').textContent),['模型','风格强度','比例尺寸','精度']);
+  assert.deepEqual([...rows].map(row=>row.querySelector('label').textContent),['模型','风格强度','比例尺寸','分辨率']);
   element.querySelector('[data-style-strength="strong"]').click();
   assert.equal(state.styleStrength,'strong');
   const precision=element.querySelector('select');precision.querySelector('[value="2K"]').selected=true;

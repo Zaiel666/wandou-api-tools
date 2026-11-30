@@ -158,12 +158,12 @@ test('base64 and data URL paths preserve UTF-8 bytes, reject malformed payloads'
   assert.deepEqual(result.values,[unicode,unicode,unicode]);assert.equal(result.rejected,true);
 }));
 
-test('GPT-Image-2.6 has documented native SVG capability without assuming undocumented native 4K',()=>{
+test('GPT-Image-2.6 uses documented high pixel sizes while preserving SVG capability',()=>{
   for(const model of ['gpt-image-2.6-flare','gpt-image-2.6-sunburst']){
-    const cap=caps.resolve(model);assert.equal(cap.verified,true);assert.equal(cap.nativeSvg,true);assert.equal(cap.kind,'openai-standard');assert.deepEqual(cap.nativeTiers,['1K']);
-    assert.equal(caps.nativeSize(model,'4K','4096x4096'),'1024x1024');
-    assert.equal(caps.nativeSize(model,'4K','4096x2048'),'1536x1024');
-    assert.equal(caps.nativeSize(model,'2K','1024x2048'),'1024x1536');
+    const cap=caps.resolve(model);assert.equal(cap.verified,true);assert.equal(cap.nativeSvg,true);assert.equal(cap.kind,'openai-flex');assert.deepEqual(cap.nativeTiers,['1K','2K','4K']);
+    assert.equal(caps.nativeSize(model,'4K','4096x4096'),'2880x2880');
+    assert.equal(caps.nativeSize(model,'4K','4096x2048'),'3840x1920');
+    assert.equal(caps.nativeSize(model,'2K','1024x2048'),'1440x2896');
   }
   assert.equal(caps.resolve('gpt-image-2.6-flare-custom').verified,false);
   assert.deepEqual(caps.resolve('gpt-image-2.5-flare').nativeTiers,['1K','2K','4K']);

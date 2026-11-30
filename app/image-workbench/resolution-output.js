@@ -12,8 +12,9 @@
       const {width,height}=root.WandouImageCapabilities.dimensions(size);
       nativeSize=/dall[-_. ]?e/i.test(model)||Math.abs(width-height)<=Math.max(width,height)*.08?'1024x1024':width>height?'1536x1024':'1024x1536';
     }
-    const mayUpscale = !cap.nativeTiers.includes(tier) || Math.max(...nativeSize.split('x').map(Number)) < Math.max(...size.split('x').map(Number));
-    return {model, tier, nativeTier, nativeSize, targetSize:size, kind:cap.kind, verified:cap.verified, mayUpscale};
+    const targetSize = cap.kind === 'openai-flex' ? nativeSize : size;
+    const mayUpscale = !cap.nativeTiers.includes(tier) || Math.max(...nativeSize.split('x').map(Number)) < Math.max(...targetSize.split('x').map(Number));
+    return {model, tier, nativeTier, nativeSize, targetSize, kind:cap.kind, verified:cap.verified, mayUpscale};
   }
   function abort(signal) { if(signal?.aborted) throw signal.reason || new DOMException('图片处理已取消','AbortError'); }
   function dataUrl(blob) { return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(r.error);r.readAsDataURL(blob);}); }

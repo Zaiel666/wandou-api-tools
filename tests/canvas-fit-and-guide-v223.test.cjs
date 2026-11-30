@@ -41,7 +41,7 @@ for(const width of [1024,1440])for(const theme of ['light','dark'])for(const for
  for(const open of [true,false]){await setAssistant(page,open);await page.locator('.test-canvas-toolbar [data-tool="fit"]').click();await frames(page);const sample=await measure(page);contained(sample);assert.equal(sample.assistantOpen,open);assert.equal(await page.evaluate(()=>JSON.stringify(nodes)),before,'Fitting changes view only');
   const action=await page.locator('.node.generator [data-generate]').evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});assert.equal(action,true,'Generate button is visible and unobscured after a single fit');states.push(sample);
  }
- await page.locator('[data-image-option="imageQuality"]').selectOption('medium');assert.equal(await page.locator('[data-image-option="imageQuality"]').inputValue(),'medium','Visible controls remain usable');
+ await pickImageOption(page,'imageQuality','medium');assert.equal(await page.locator('[data-image-option="imageQuality"]').inputValue(),'medium','Visible controls remain usable');
  await screenshot(page,`fit-${format}-${width}-${theme}.png`);assert.deepEqual(external,[]);assert.deepEqual(errors,[]);return{width,theme,format,states};
 });
 
@@ -82,3 +82,5 @@ for(const width of [1024,1440])for(const theme of ['light','dark'])check(`operat
  for(const s of samples){const a=luminance(s.color),b=luminance(s.background);s.contrast=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);assert.ok(s.contrast>=4.5,JSON.stringify(s));assert.equal(s.theme,theme);assert.ok(s.bounds.left>=0&&s.bounds.right<=width);assert.ok(s.bounds.top>=0&&s.bounds.bottom<=800);}
  await screenshot(page,`guide-kbd-${width}-${theme}.png`);assert.ok(external.every(r=>r.method==='GET'&&['https://fontsapi.zeoseven.com','https://cdn.jsdelivr.net','https://api.github.com'].includes(r.origin)),JSON.stringify(external));assert.deepEqual(errors,[]);return{width,theme,samples,blockedExternal:external};
 });
+
+async function pickImageOption(page,field,value){const picker=page.locator('[data-image-option-picker="'+field+'"]');await picker.locator('.node-select-trigger').click();await picker.locator('[role=listbox]').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished));});await picker.locator('[data-resolution-value="'+value+'"]').click();}

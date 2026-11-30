@@ -14,8 +14,10 @@ async function fitNode(page){await page.evaluate(()=>{const el=document.querySel
 for(const width of [1024,1440])for(const theme of ['light','dark'])test(`main shared controls actual clicks, request capture and reopening ${width} ${theme}`,async t=>{
  const{page,errors}=await fixture(t,{width,theme});await fitNode(page);
  await page.locator('.node.generator [data-image-format="gif"]').click();await fitNode(page);
- await page.locator('.node.generator [data-image-option="imageQuality"]').selectOption('low');
- await page.locator('.node.generator [data-image-option="imageComplexity"]').selectOption('medium');
+ await page.locator('[data-image-option-picker="imageQuality"] .node-select-trigger').click();
+ await page.locator('[data-image-option-picker="imageQuality"] [data-resolution-value="low"]').click();
+ await page.locator('[data-image-option-picker="imageComplexity"] .node-select-trigger').click();
+ await page.locator('[data-image-option-picker="imageComplexity"] [data-resolution-value="medium"]').click();
  await page.locator('.node.generator [data-image-option="gifFrameCount"]').fill('12');await page.locator('.node.generator [data-image-option="gifFrameCount"]').press('Tab');
  await page.locator('.node.generator [data-image-option="gifFrameDurationMs"]').fill('300');await page.locator('.node.generator [data-image-option="gifFrameDurationMs"]').press('Tab');
  assert.equal(await page.locator('.node.generator .resolution-row').isVisible(),false);assert.equal(await page.locator('.node.generator [data-count="4"]').isDisabled(),true);

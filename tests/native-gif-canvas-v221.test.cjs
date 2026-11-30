@@ -33,7 +33,9 @@ async function finishCalls(page){await page.evaluate(async()=>{mockCalls.forEach
 
 for(const width of [1440,1024])for(const theme of ['light','dark'])test(`canvas GIF controls, native wire payload, static preview and explicit fullscreen playback: ${width} ${theme}`,async t=>{
  const {page,calls,errors}=await fixture(t,{width,theme});
- await page.locator('[data-image-format="gif"]').click();await page.locator('[data-image-option="imageQuality"]').selectOption('medium');await page.locator('[data-image-option="imageComplexity"]').selectOption('low');
+ await page.locator('[data-image-format="gif"]').click();
+ await page.evaluate(()=>{const el=document.querySelector('.node.generator');view.zoom=Math.min(.9,(innerHeight-80)/el.offsetHeight);applyCanvasTransform();const r=el.getBoundingClientRect();view.x+=innerWidth/2-r.width/2-r.left;view.y+=35-r.top;applyCanvasTransform();});
+ for(const [field,value]of [['imageQuality','medium'],['imageComplexity','low']]){const picker=page.locator('[data-image-option-picker="'+field+'"]');await picker.locator('.node-select-trigger').click();await picker.locator('[role=listbox]').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished));});await picker.locator('[data-resolution-value="'+value+'"]').click();}
  await page.locator('[data-image-option="gifFrameCount"]').fill('6');await page.locator('[data-image-option="gifFrameCount"]').press('Tab');await page.locator('[data-image-option="gifFrameDurationMs"]').fill('150');await page.locator('[data-image-option="gifFrameDurationMs"]').press('Tab');
  assert.equal(await page.locator('.node.generator .resolution-row').isVisible(),false);assert.equal(await page.locator('[data-auto-split-toggle]').isDisabled(),true);
  await page.screenshot({path:path.join(qa,`gif-canvas-options-${width}-${theme}.png`)});

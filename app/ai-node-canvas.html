@@ -8499,21 +8499,36 @@
     }
 
     function imageResolutionChoiceLabel(model, resolution) {
-      const capability = window.WandouImageCapabilities.resolve(modelToApiModel(model));
-      return capability.nativeTiers.length && !capability.nativeTiers.includes(resolution) ? resolution + "·非原生" : resolution;
+      return resolution;
+    }
+
+    function imageNativeRequestSize(node, targetSize) {
+      const model = imageGenerationApiModel(node.model);
+      const capability = window.WandouImageCapabilities.resolve(model);
+      return ratioKey(node.ratio) === "自定义尺寸" && capability.kind === "openai-flex"
+        ? window.WandouImageCapabilities.gptSize(targetSize)
+        : window.WandouImageCapabilities.nativeSize(model, imageNativeResolutionForModel(node.model, node.resolution), targetSize);
+    }
+
+    function imageOutputTargetEdge(node, targetSize) {
+      const edge = imageOutputEdge(node.resolution);
+      if (window.WandouImageCapabilities.resolve(imageGenerationApiModel(node.model)).kind !== "openai-flex") return edge;
+      const size = parseSize(imageNativeRequestSize(node, targetSize));
+      // A documented 3840px/2880px output must not be enlarged just to reach 4096px.
+      return Math.min(edge, Math.max(size.width, size.height));
     }
 
     function imageResolutionHint(node) {
       const capability = window.WandouImageCapabilities.resolve(modelToApiModel(node.model));
       const tier = String(node.resolution || "1K").toUpperCase();
-      const edge = imageOutputEdge(tier);
       const rough = sizeFromRatio(node.ratio || "1:1", tier, [], {customWidth:node.customWidth,customHeight:node.customHeight});
-      const requested = window.WandouImageCapabilities.nativeSize(modelToApiModel(node.model), imageNativeResolutionForModel(node.model,tier), rough);
+      const requested = imageNativeRequestSize(node, rough);
+      const edge = imageOutputTargetEdge(node, rough);
       const size = parseSize(requested), scale = Math.max(1, edge/Math.max(size.width,size.height));
       const predicted = Math.round(size.width*scale) + "×" + Math.round(size.height*scale);
-      if (!capability.verified) return "输出长边至少 " + edge + "px；" + capability.label + "。不足时本地放大（非原生生成），不会增加生图请求。";
-      if (capability.kind === "grok") return "原生请求 " + imageNativeResolutionForModel(node.model,tier) + "；输出长边至少 " + edge + "px。不足时本地等比放大（非原生生成）。";
-      return "原生请求 " + requested.replace("x","×") + " → 预计输出 " + predicted + (scale>1 ? "（本地放大，非原生生成）" : "（按实际返回像素）") + "；保留原图，不裁切。";
+      if (!capability.verified) return "输出长边至少 " + edge + "px；" + capability.label + "。不足时本地放大，不会增加生图请求。";
+      if (capability.kind === "grok") return "原生请求 " + imageNativeResolutionForModel(node.model,tier) + "；输出长边至少 " + edge + "px。不足时本地等比放大。";
+      return "原生请求 " + requested.replace("x","×") + " → 预计输出 " + predicted + (scale>1 ? "（本地放大）" : "（按实际返回像素）") + "；保留原图，不裁切。";
     }
 
     function isOneKOnlyImageModel(model) {
@@ -17070,18 +17085,99 @@
     async function fetchMediaWithTimeout(src, options = {}, timeoutMs = 15000) {
       const controller = new AbortController();
       const upstreamSignal = options.signal;
-      const abortFromUpstream = () => controller.abort();
-      if (upstreamSignal?.aborted) controller.abort();
-      else upstreamSignal?.addEventListener("abort", abortFromUpstream, { once: true });
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const mediaError = (name, message) => Object.assign(new Error(message), {name, mediaDownload:true});
+      const idleMs = Math.max(1, Number(timeoutMs) || 15000);
+      const totalMs = Math.max(idleMs, Math.min(120000, idleMs * 6));
+      let idleTimer, totalTimer, reader, bodyController, bodyError, finished = false;
+      const abortFromUpstream = () => controller.abort(mediaError('AbortError', '图片下载已取消。'));
+      const cleanup = () => {
+        clearTimeout(idleTimer); clearTimeout(totalTimer);
+        upstreamSignal?.removeEventListener('abort', abortFromUpstream);
+        controller.signal.removeEventListener('abort', abortBody);
+      };
+      const cancelReader = reason => { if (reader) reader.cancel(reason).catch(() => {}); };
+      const abortBody = () => {
+        if (finished) return;
+        finished = true;
+        bodyError = controller.signal.reason;
+        bodyController?.error(bodyError);
+        cancelReader(controller.signal.reason);
+        cleanup();
+      };
+      const resetIdleTimer = () => {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => controller.abort(mediaError('TimeoutError', `图片下载超时（连续 ${Math.ceil(idleMs / 1000)} 秒未收到数据），请检查网络后重试。`)), idleMs);
+      };
+      controller.signal.addEventListener('abort', abortBody, {once:true});
+      if (upstreamSignal?.aborted) abortFromUpstream();
+      else upstreamSignal?.addEventListener('abort', abortFromUpstream, {once:true});
       try {
-        const requestOptions = { ...options, signal: controller.signal };
-        return /^https?:\/\//i.test(src)
-          ? await fetchMaybeProxied(src, requestOptions)
-          : await fetch(src, requestOptions);
-      } finally {
-        clearTimeout(timer);
-        upstreamSignal?.removeEventListener("abort", abortFromUpstream);
+        if (controller.signal.aborted) throw controller.signal.reason;
+        resetIdleTimer();
+        totalTimer = setTimeout(() => controller.abort(mediaError('TimeoutError', `图片下载超过 ${Math.ceil(totalMs / 1000)} 秒，已停止等待；可检查网络后重试。`)), totalMs);
+        const requestOptions = {...options, signal:controller.signal};
+        const request = /^https?:\/\//i.test(src) ? fetchMaybeProxied(src, requestOptions) : fetch(src, requestOptions);
+        const response = await abortablePromise(request, controller.signal);
+        if (controller.signal.aborted) throw controller.signal.reason;
+        if (!response.ok) {
+          response.body?.cancel().catch(() => {});
+          throw mediaError('MediaDownloadError', `图片下载失败（HTTP ${response.status}），请检查图片链接是否仍可访问。`);
+        }
+        if (!response.body) { finished = true; cleanup(); return response; }
+        reader = response.body.getReader();
+        resetIdleTimer();
+        // Keep the deadline and upstream cancellation alive through the body.
+        // Forward one chunk at a time; do not clone or buffer the full original.
+        const stream = new ReadableStream({
+          start(target) { bodyController = target; },
+          async pull(target) {
+            try {
+              const part = await reader.read();
+              if (finished) return;
+              if (part.done) {
+                finished = true; cleanup(); reader.releaseLock(); target.close();
+              } else {
+                if (part.value?.byteLength) resetIdleTimer();
+                target.enqueue(part.value);
+              }
+            } catch (error) {
+              if (finished) return;
+              finished = true; cleanup();
+              bodyError = controller.signal.aborted ? controller.signal.reason : mediaError('MediaDownloadError', '图片下载连接中断，请检查网络后重试。');
+              target.error(bodyError);
+              cancelReader(error);
+            }
+          },
+          cancel(reason) {
+            if (finished) return;
+            finished = true; cleanup();
+            controller.abort(mediaError('AbortError', '图片下载已取消。'));
+            cancelReader(reason);
+          }
+        });
+        const result = new Response(stream, {status:response.status, statusText:response.statusText, headers:response.headers});
+        for (const key of ['url','redirected','type']) Object.defineProperty(result, key, {value:response[key]});
+        // Chromium turns a custom stream error into TypeError in blob()/text().
+        // Preserve the media cause for every body reader, including cloned views.
+        const preserveBodyError = view => {
+          for (const method of ['blob','arrayBuffer','text','json','formData','bytes']) {
+            if (typeof view[method] !== 'function') continue;
+            const consume = view[method].bind(view);
+            Object.defineProperty(view, method, {value:async (...args) => {
+              try { return await consume(...args); }
+              catch (error) { throw bodyError || (controller.signal.aborted ? controller.signal.reason : error); }
+            }});
+          }
+          const clone = view.clone.bind(view);
+          Object.defineProperty(view, 'clone', {value:() => preserveBodyError(clone())});
+          return view;
+        };
+        return preserveBodyError(result);
+      } catch (error) {
+        finished = true; cleanup(); cancelReader(error);
+        if (controller.signal.aborted) throw controller.signal.reason;
+        if (error?.mediaDownload) throw error;
+        throw mediaError('MediaDownloadError', '无法下载图片，请检查网络或图片链接是否可用。');
       }
     }
 
@@ -17852,6 +17948,7 @@
     }
 
     async function generateOneResult(sourceNode, pending, index, targetSize, attempt = 1) {
+      if (sourceNode.type !== "video") pending.outputLongEdgeTarget = imageOutputTargetEdge(sourceNode, targetSize);
       const controller = new AbortController();
       const timeout = sourceNode.type === "video" ? 0 : setTimeout(() => controller.abort(), generationTimeoutMs);
       const totalStartedAt = Date.now();
@@ -17883,7 +17980,7 @@
           pending.sourceUrl = url;
           pending.mediaUrl = url;
           pending.fullUrl = url;
-          const outputEdge = imageOutputEdge(sourceNode.resolution || "1K");
+          const outputEdge = pending.outputLongEdgeTarget;
           const pngOutput = await window.WandouImageOutput.process({url,targetSize:outputEdge+"x"+outputEdge,signal:controller.signal,fetch:(mediaUrl,options)=>fetchMediaWithTimeout(mediaUrl,options,20000)});
           url = pngOutput.url;
           pending.sourceUrl = originalOutputUrl;
@@ -17908,7 +18005,7 @@
           pending.status = apiSeconds
             ? `透明 PNG 已生成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。`
             : "透明 PNG 已从原图抠出，未重新绘制主体，可放大预览、收藏和下载。";
-          if (pngOutput.nonNative) pending.status += " 本地等比放大（非原生生成）：" + parsed.width + "×" + parsed.height + "。";
+          if (pngOutput.nonNative) pending.status += " 本地等比放大：" + parsed.width + "×" + parsed.height + "。";
           setNodeStatus(pending.id, pending.status);
           if (!sourceNode._deferCanvasSave) await saveCanvasState();
           return;
@@ -17970,7 +18067,7 @@
         if (apiResult.mediaType === "image" && url && window.WandouImageOutput) {
           pending.status = "原图已返回，正在核验实际像素并处理输出尺寸...";
           setNodeStatus(pending.id,pending.status);
-          const outputEdge = imageOutputEdge(sourceNode.resolution || pending.resolution || "1K");
+          const outputEdge = pending.outputLongEdgeTarget;
           resolutionOutput = await window.WandouImageOutput.process({
             url, targetSize: outputEdge + "x" + outputEdge, signal:controller.signal,
             fetch:(mediaUrl,options)=>fetchMediaWithTimeout(mediaUrl, options, 20000)
@@ -18023,7 +18120,7 @@
           ? (apiResult.fromApi ? "透明 PNG 已生成，可放大预览、收藏和下载。" : "透明 PNG 演示图已生成，可下载测试。")
           : apiResult.fromApi ? `接口生成完成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。` : "演示生成完成，可下载。";
         if (resolutionOutput?.processing === "original-animation-preserved") pending.status += " 已保留动图原文件与原尺寸，未执行静态放大。";
-        if (resolutionOutput?.nonNative) pending.status += " 本地等比放大：" + resolutionOutput.originalWidth + "×" + resolutionOutput.originalHeight + " → " + finalWidth + "×" + finalHeight + "（非原生生成，不增加 AI 细节）。";
+        if (resolutionOutput?.nonNative) pending.status += " 本地等比放大：" + resolutionOutput.originalWidth + "×" + resolutionOutput.originalHeight + " → " + finalWidth + "×" + finalHeight + "（不增加 AI 细节）。";
         setNodeStatus(pending.id, pending.status);
         refreshRenderedNode(pending.id);
         if (!sourceNode._deferCanvasSave) {
@@ -18034,7 +18131,7 @@
           pending.pending = false;
           pending.resolutionProcessing = "incomplete";
           pending.resolutionError = friendlyApiError(error);
-          pending.status = "原图已生成并保留，但输出尺寸处理未完成：" + pending.resolutionError + "。未重复发送生图请求，可先下载原图。";
+          pending.status = (/^https?:/i.test(pending.sourceUrl) ? "接口已返回图片链接，但图片下载或尺寸处理未完成；原链接已保留：" : "原图已生成并保留，但输出尺寸处理未完成：") + pending.resolutionError + " 未重复发送生图请求，可重试尺寸处理或下载原图。";
           const actual = await getImageDimensions(pending.fullUrl || pending.sourceUrl);
           if (actual.width && actual.height) { pending.width = actual.width; pending.height = actual.height; }
           setNodeStatus(pending.id, pending.status);
@@ -19096,9 +19193,7 @@ ${formatInstruction}`;
       let targetSize = node._apiTargetSize || node._targetSize || (node.type === "png" ? transparentTargetSize(references, node.resolution) : sizeFromRatio(node.ratio, node.resolution, references));
       if (!["keyword", "video"].includes(node.type)) {
         const capability = window.WandouImageCapabilities.resolve(imageGenerationApiModel(node.model));
-        if (["openai-flex", "openai-standard", "gateway-1k"].includes(capability.kind)) targetSize = ratioKey(node.ratio) === "自定义尺寸" && capability.kind === "openai-flex"
-          ? window.WandouImageCapabilities.gptSize(targetSize)
-          : window.WandouImageCapabilities.nativeSize(imageGenerationApiModel(node.model), imageNativeResolutionForModel(node.model,node.resolution), targetSize);
+        if (["openai-flex", "openai-standard", "gateway-1k"].includes(capability.kind)) targetSize = imageNativeRequestSize(node, targetSize);
       }
       if (node.type === "keyword") {
         const formatInstruction = node.promptFormat === "sentence"
@@ -19720,6 +19815,7 @@ ${formatInstruction}`;
     }
 
     function friendlyApiError(error) {
+      if (error?.mediaDownload) return String(error.message);
       const message = error && error.message ? error.message : String(error);
       if (message.includes("视觉分析接口不可用。已尝试")) return message;
       if (error && error.name === "AbortError") {

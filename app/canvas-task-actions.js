@@ -118,7 +118,9 @@ async function retryResultResolution(id) {
   localResolutionJobs.set(id, job);
   window.WandouMascotState?.set('resize:' + id, 'thinking');
   const current = () => activeProjectId === job.projectId && nodes.includes(node) && !job.controller.signal.aborted;
-  const edge = imageOutputEdge(node.requestedResolution || node.resolution || "1K");
+  const savedEdge = Number(node.outputLongEdgeTarget);
+  const edge = Number.isFinite(savedEdge) && savedEdge > 0 && savedEdge <= 8192
+    ? savedEdge : imageOutputEdge(node.requestedResolution || node.resolution || "1K");
   node.status = "正在重新处理输出尺寸，不会发送生图请求…";
   render();
   try {
@@ -136,7 +138,7 @@ async function retryResultResolution(id) {
     node.references = [{url:output.url, mediaType:"image", width:output.width, height:output.height, name:node.title || "效果图"}];
   } catch (error) {
     if (activeProjectId === job.projectId && nodes.includes(node)) {
-      node.status = job.controller.signal.aborted ? "尺寸处理已取消，原图已保留，可再次重试。" : "尺寸处理失败，原图已保留：" + friendlyApiError(error);
+      node.status = job.controller.signal.aborted ? "尺寸处理已取消，原图已保留，可再次重试。" : (/^https?:/i.test(source) ? "图片下载或尺寸处理失败，原链接已保留：" : "尺寸处理失败，原图已保留：") + friendlyApiError(error);
       node.resolutionError = friendlyApiError(error);
     }
   } finally {

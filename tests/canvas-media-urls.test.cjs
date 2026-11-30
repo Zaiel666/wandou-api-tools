@@ -20,7 +20,7 @@ function functionSource(source, name) {
 }
 const source = fs.readFileSync(path.join(app, 'ai-node-canvas-test.html'), 'utf8');
 function run(names, env) {
-  if (names.includes('buildApiRequest') && source.includes('function imageEditModelError(')) names = ['imageEditModelError', ...names];
+  if (names.includes('buildApiRequest') && source.includes('function imageEditModelError(')) names = ['imageEditModelError', 'imageNativeRequestSize', ...names];
   vm.runInNewContext(names.map(n => functionSource(source, n)).join('\n'), env);
   return env;
 }

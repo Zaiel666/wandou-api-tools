@@ -173,12 +173,14 @@
   document.addEventListener('pointerdown', event => {
     if (activeResolutionPicker && !activeResolutionPicker.contains(event.target)) closeResolutionPicker();
   }, true);
-  const compactResolution = (row, selector, label) => {
+  const compactResolution = (row, selector, label, nativeSelect = null) => {
     if (!row) return;
-    const options = [...row.querySelectorAll(selector)];
-    const select = document.createElement('select');
+    const options = [...(nativeSelect ? nativeSelect.options : row.querySelectorAll(selector))];
+    const valueOf = option => nativeSelect ? option.value : option.getAttribute(selector.slice(1, -1));
+    const isSelected = option => nativeSelect ? option.selected : option.classList.contains('active');
+    const select = nativeSelect || document.createElement('select');
     select.setAttribute('aria-label', label);
-    options.forEach(button => {
+    if (!nativeSelect) options.forEach(button => {
       const option = document.createElement('option');
       option.textContent = button.textContent;
       option.value = button.getAttribute(selector.slice(1, -1));
@@ -186,19 +188,20 @@
       option.disabled = button.disabled;
       select.append(option);
     });
-    select.disabled = options.length === 0 || options.every(button => button.disabled);
+    select.disabled = select.disabled || options.length === 0 || options.every(button => button.disabled);
     // Retain the value adapter for original handlers, but never show an OS popup.
     select.hidden = true;
     select.tabIndex = -1;
-    select.addEventListener('change', () => {
+    if (!nativeSelect) select.addEventListener('change', () => {
       const target = options.find(button => button.getAttribute(selector.slice(1, -1)) === select.value);
       if (target && !target.disabled) target.click();
     });
-    const choices = row.querySelector('.choice-options');
+    const choices = nativeSelect ? null : row.querySelector('.choice-options');
     if (choices) (choices.parentElement === row ? choices : choices.parentElement).hidden = true;
     row.append(select);
     const picker = document.createElement('div');
     picker.className = 'node-select test-resolution-picker';
+    if (nativeSelect) picker.dataset.imageOptionPicker = nativeSelect.dataset.imageOption;
     const trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'node-select-trigger';
@@ -206,9 +209,9 @@
     trigger.setAttribute('aria-haspopup', 'listbox');
     trigger.setAttribute('aria-expanded', 'false');
     trigger.disabled = select.disabled;
-    const selected = options.find(option => option.classList.contains('active')) || options[0];
+    const selected = options.find(isSelected) || options[0];
     const caption = document.createElement('span');
-    caption.textContent = selected?.textContent || '无可用精度';
+    caption.textContent = selected?.textContent || '无可用选项';
     trigger.append(caption, icon('chevron-down'));
     const menu = document.createElement('div');
     menu.className = 'node-select-menu test-resolution-menu';
@@ -225,7 +228,7 @@
       choice.classList.toggle('active', original === selected);
       choice.disabled = original.disabled;
       choice.tabIndex = -1;
-      choice.dataset.resolutionValue = original.getAttribute(selector.slice(1, -1));
+      choice.dataset.resolutionValue = valueOf(original);
       choice.textContent = original.textContent;
       choice.addEventListener('click', event => {
         event.stopPropagation();
@@ -238,7 +241,7 @@
         });
         const selectedOption = [...select.options].find(option => option.value === choice.dataset.resolutionValue);
         if (selectedOption) selectedOption.selected = true;
-        select.dispatchEvent(new window.Event('change'));
+        select.dispatchEvent(new window.Event('change', {bubbles:true}));
         // Real handlers may replace the node: focus its new trigger if so.
         (document.getElementById(menu.id)?.previousElementSibling || (picker.isConnected ? trigger : null))?.focus();
       });
@@ -287,13 +290,13 @@
       settings.append(model, strength, ratio, resolution);
       strength.querySelector('label').textContent = '风格强度';
       ratio.querySelector('label').textContent = '比例尺寸';
-      resolution.querySelector('label').textContent = '精度';
+      resolution.querySelector('label').textContent = '分辨率';
       strength.querySelectorAll('[data-style-strength]').forEach(button => {
         const fullText = button.textContent;
         button.textContent = ({subtle:'轻度',standard:'标准',strong:'强烈'})[button.dataset.styleStrength] || fullText;
         button.title = fullText;
       });
-      compactResolution(resolution, '[data-style-resolution]', '风格迁移精度');
+      compactResolution(resolution, '[data-style-resolution]', '风格迁移分辨率');
     }
     const prompt = element.querySelector('[data-style-prompt]');
     if (prompt) {
@@ -308,6 +311,11 @@
   const decorateNode = (element, node) => {
     if (element.dataset.testDecorated) return element;
     element.dataset.testDecorated = 'true';
+    // Reuse the canvas picker, while keeping the existing option validation,
+    // history and save handlers on the original select authoritative.
+    element.querySelectorAll('select[data-image-option]').forEach(select => {
+      compactResolution(select.closest('.form-row'), '[data-image-option="' + select.dataset.imageOption + '"]', select.getAttribute('aria-label'), select);
+    });
     decorateSwitches(element, node);
     decorateMediaFrame(element, node);
     labelButton(element.querySelector('.node-menu [data-duplicate]'), '复制节点', 'copy', true);
@@ -444,8 +452,9 @@
       ratio.before(settings);
       settings.append(ratio, resolution, count);
       ratio.querySelector('label').textContent = '比例';
-      resolution.querySelector('label').textContent = '精度';
-      compactResolution(resolution, '[data-resolution]', '生成精度');
+      resolution.querySelector('label').textContent = '分辨率';
+      resolution.querySelector('label').title = '输出尺寸档位；生成质量单独设置';
+      compactResolution(resolution, '[data-resolution]', '生成分辨率');
       const stepper = document.createElement('div');
       stepper.className = 'test-stepper';
       stepper.innerHTML = '<button type="button" aria-label="减少生成数量"></button><output aria-label="生成数量"></output><button type="button" aria-label="增加生成数量"></button>';

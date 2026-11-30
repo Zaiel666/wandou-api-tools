@@ -20,7 +20,7 @@ async function fixture(t,{width=1440,theme='light',model='gpt-image-2.6-flare',s
  const page=await context.newPage();await page.goto(origin+'/image-workbench/index.html');await page.waitForSelector('.wd-workbench-generation');
  return{context,page};
 }
-test('shared controls keep true quality separate, validate limits, and never infer 2.6 native 4K',()=>{
+test('shared controls keep true quality separate and use the documented 2.6 pixel tiers',()=>{
  const base={model:'gpt-image-2.6-flare',quality:'low'};
  assert.equal(options.normalise(base).quality,'high');
  assert.deepEqual(options.requestFields(base),{quality:'high',complexity:'high',output_format:'png'});
@@ -31,8 +31,8 @@ test('shared controls keep true quality separate, validate limits, and never inf
  assert.match(options.validate({...base,imageOutputFormat:'gif',mask:'synthetic-mask'}),/蒙版/);
  for(const model of ['gpt-image-2','gpt-image-2.5-1k','unknown-4k'])assert.match(options.validate({model,imageOutputFormat:'gif'}),/2\.6/);
  assert.deepEqual(options.requestFields({model:'unknown-4k',imageQuality:'high',imageComplexity:'low'}),{});
- assert.deepEqual(global.WandouImageCapabilities.resolve(base.model).nativeTiers,['1K']);
- assert.equal(global.WandouImageCapabilities.nativeSize(base.model,'4K','4096x4096'),'1024x1024');
+ assert.deepEqual(global.WandouImageCapabilities.resolve(base.model).nativeTiers,['1K','2K','4K']);
+ assert.equal(global.WandouImageCapabilities.nativeSize(base.model,'4K','4096x4096'),'2880x2880');
 });
 test('binding invokes history before mutations, validates inputs, and only binds once',async t=>{
  const{page}=await fixture(t);
@@ -77,7 +77,7 @@ test('workbench quality and complexity are independent from 4K resolution; unsup
  const{context,page}=await fixture(t,{saved:{imageQuality:'low',imageComplexity:'medium'}});let requests=[];
  await context.route('https://synthetic.invalid/v1/images/generations',route=>{requests.push(route.request().postDataJSON());return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:{message:'synthetic no budget'}})});});
  await page.evaluate(()=>fetch('https://synthetic.invalid/v1/images/generations',{method:'POST',body:JSON.stringify({model:'gpt-image-2.6-flare',prompt:'synthetic'})}));
- assert.equal(requests[0].quality,'low');assert.equal(requests[0].complexity,'medium');assert.equal(requests[0].size,'1024x1024');
+ assert.equal(requests[0].quality,'low');assert.equal(requests[0].complexity,'medium');assert.equal(requests[0].size,'2880x2880');
  await page.locator('[data-image-format="gif"]').click();await page.locator('.wd-model-button').click();await page.locator('.wd-model-option[data-model="gpt-image-2.5-1k"]').click();
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('wd-generation-options-v221')).imageOutputFormat==='png');
  assert.match(await page.locator('.wd-generation-error').textContent(),/已切换为 PNG/);assert.equal(await page.locator('[data-image-format="gif"]').isDisabled(),true);assert.equal(await page.locator('[data-image-option="imageComplexity"]').count(),0);

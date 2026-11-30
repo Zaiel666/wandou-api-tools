@@ -31,12 +31,19 @@ test('refine prompt, model brands, selection frame and image menu remain usable'
       stroke:getComputedStyle(button.querySelector('.test-refine-icon')).stroke,
       background:getComputedStyle(button).backgroundColor
     }));
+    // Visibility observation enables animation asynchronously after mounting.
+    // Wait for that real condition before comparing colors, rather than starting
+    // a fixed timer while the offscreen-motion budget may still be disabling it.
+    await page.waitForFunction(()=>{
+      const b=document.querySelector('.node.generator [data-prompt-refine-open]');
+      return b?.closest('.node').classList.contains('motion-visible') && b.getAnimations().some(a=>a.animationName?.startsWith('refine-color-cycle') && Number(a.currentTime)>0);
+    });
     const firstColor=await colors();
     assert.equal(firstColor.letter,firstColor.ink);
     assert.equal(firstColor.icon,firstColor.ink);
     assert.equal(firstColor.stroke,firstColor.ink);
     assert.notEqual(firstColor.ink,'rgb(0, 0, 0)');
-    await page.waitForTimeout(850);
+    await page.waitForFunction(previous=>getComputedStyle(document.querySelector('.node.generator [data-prompt-refine-open]')).color!==previous,firstColor.ink);
     const nextColor=await colors();
     assert.notEqual(nextColor.ink,firstColor.ink);
     assert.notEqual(nextColor.background,firstColor.background);

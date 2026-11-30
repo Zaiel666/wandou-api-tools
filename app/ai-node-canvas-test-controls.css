@@ -103,6 +103,13 @@
 
 /* Identical compact switches; gray when off, a small gradient track when on. */
 .resolution-row > select[hidden] {display:none!important;}
+.node .wd-generation-options select[hidden] {display:none!important;}
+.node .wd-generation-options {--text-primary:var(--ui-text);--text-secondary:var(--ui-muted);--border-color:var(--ui-line);--bg-secondary:var(--ui-surface);--bg-tertiary:var(--ui-hover);}
+.node .wd-generation-row > .test-resolution-picker {flex:1;min-width:0;}
+/* Keep the two model-quality settings together, without changing their controls. */
+.node .wd-generation-options:has(select[data-image-option="imageComplexity"]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;}
+.node .wd-generation-options:has(select[data-image-option="imageComplexity"]) > * {grid-column:1 / -1;}
+.node .wd-generation-options:has(select[data-image-option="imageComplexity"]) > .wd-generation-row:has(select[data-image-option]) {grid-column:auto;flex-direction:column;align-items:stretch;gap:7px;}
 .test-resolution-picker .node-select-trigger {height:42px;min-height:42px;}
 .test-resolution-picker.open .node-select-trigger,.test-resolution-picker .node-select-trigger:focus-visible {border-color:var(--ui-muted);box-shadow:none;outline:0;}
 .test-resolution-picker .node-select-trigger:focus-visible {outline:2px solid var(--ui-text);outline-offset:2px;}
@@ -343,7 +350,9 @@ body:has(.app.assistant-open) #assistantToggleButton:not([data-mascot-positioned
 .node.generator .test-refine-button{position:relative;isolation:isolate;overflow:visible;border-radius:12px;color:#365996;background-color:color-mix(in srgb,currentColor 4%,var(--ui-surface));animation:refine-color-cycle 3.2s ease-in-out infinite;transition:box-shadow .3s ease,border-color .3s ease,transform .2s ease}
 body.dark-theme .node.generator .test-refine-button{color:#a4c2ff;animation-name:refine-color-cycle-dark}
 .node.generator .test-refine-button::before{content:"";position:absolute;inset:-3px;border:1px solid color-mix(in srgb,currentColor 54%,transparent);border-radius:15px;pointer-events:none;animation:refine-idle-ring 3.2s ease-in-out infinite}
-.node.generator .test-refine-button::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(110deg,transparent 18%,color-mix(in srgb,currentColor 18%,transparent) 50%,transparent 82%);background-size:220% 100%;animation:refine-idle-sheen 3.2s linear infinite}
+/* The former sheen inherited tooltip offsets and painted a stray gray block.
+   Keep the native title, the whole-button color cycle and the focus/click effects. */
+.node.generator .test-refine-button::after{content:none;animation:none;}
 .node.generator .test-refine-button .test-refine-icon{flex:none;color:inherit;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none;filter:none;animation:none}
 .test-refine-label{display:inline-flex;align-items:center;white-space:nowrap;position:relative;z-index:1}
 .test-refine-letter{display:inline-block}
@@ -354,7 +363,6 @@ body.dark-theme .node.generator .test-refine-button.test-refine-activated{animat
 @keyframes refine-color-cycle{0%,100%{color:#365996}35%{color:#26799f}68%{color:#7456ae}}
 @keyframes refine-color-cycle-dark{0%,100%{color:#a4c2ff}35%{color:#91d4ef}68%{color:#c4a6ff}}
 @keyframes refine-idle-ring{50%{opacity:1;transform:scale(1.025)}0%,100%{opacity:.4;transform:scale(1)}}
-@keyframes refine-idle-sheen{0%,100%{opacity:.15}50%{opacity:.65}}
 @keyframes refine-idle-spark{50%{opacity:.8;filter:drop-shadow(0 0 5px currentColor)}}
 @keyframes refine-idle-letter{50%{text-shadow:0 0 5px currentColor}}
 @keyframes refine-click-glow{0%{transform:scale(1)}35%{transform:scale(1.045)}100%{transform:scale(1)}}
