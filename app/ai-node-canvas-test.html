@@ -7409,7 +7409,7 @@
               <button id="importProjectButton" class="wide-button ghost" type="button">导入项目</button>
               <input id="projectImportInput" type="file" accept=".wandou-project.json,.json,application/json" hidden>
             </div>
-            <button id="newProjectButton" class="wide-button" type="button">新建项目 <span id="projectCountHint">1/10</span></button>
+            <button id="newProjectButton" class="wide-button" type="button">新建项目 <span id="projectCountHint">1/3</span></button>
             <button id="pinProjectHubButton" class="mini ghost" type="button" hidden aria-hidden="true" tabindex="-1"></button>
           </div>
           <div id="projectList" class="project-list"></div>
@@ -8193,7 +8193,7 @@
     ];
     let projects = [];
     let activeProjectId = "";
-    const maxProjectCount = 10;
+    const maxProjectCount = 3;
     let assistantMessages = [];
     let assistantSending = false;
     let assistantTask = null;

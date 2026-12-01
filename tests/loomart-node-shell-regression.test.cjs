@@ -515,14 +515,14 @@ test("节点连接、紧凑工具栏、项目合集和右侧对话面板保持�
 
   await page.locator("#projectHubButton").click();
   assert.equal(await page.locator("#projectHubButton").getAttribute("aria-expanded"), "true");
-  assert.deepEqual(await page.locator(".project-menu-actions .project-transfer-actions button, #newProjectButton").allTextContents(), ["导出项目", "导入项目", "新建项目 1/10"]);
+  assert.deepEqual(await page.locator(".project-menu-actions .project-transfer-actions button, #newProjectButton").allTextContents(), ["导出项目", "导入项目", "新建项目 1/3"]);
   await page.evaluate(() => {
     const base = projects[0];
-    projects = Array.from({ length: 10 }, (_item, index) => ({ ...base, id: `limit-${index}`, name: `项目${index + 1}` }));
+    projects = Array.from({ length: 3 }, (_item, index) => ({ ...base, id: `limit-${index}`, name: `项目${index + 1}` }));
     activeProjectId = projects[0].id;
     renderProjects();
   });
-  assert.equal(await page.locator("#projectCountHint").innerText(), "10/10");
+  assert.equal(await page.locator("#projectCountHint").innerText(), "3/3");
   assert.equal(await page.locator("#newProjectButton").isDisabled(), true);
 
   assert.equal(await page.locator("#assistantRailButton").isVisible(), true);

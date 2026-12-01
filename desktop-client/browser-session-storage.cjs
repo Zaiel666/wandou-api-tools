@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 // deliberately do not participate. Local State travels with encrypted browser
 // state; no values inside any browser database are parsed or logged here.
 const entries = Object.freeze([
-  'IndexedDB', 'Local Storage', 'Session Storage', 'File System', 'Service Worker',
+  'indexeddb-recovery', 'IndexedDB', 'Local Storage', 'Session Storage', 'File System', 'Service Worker',
   'blob_storage', 'WebStorage', 'Storage', 'CacheStorage', 'Network',
   'Local State', 'Preferences', 'Secure Preferences', 'Extension State',
   'Local Extension Settings', 'Sync Extension Settings', 'Extension Rules',

@@ -1740,6 +1740,14 @@ app.whenReady().then(async () => {
       await projectStorage.available();
       browserSessionInfo = await browserSessionStorage.prepare();
       if (path.resolve(browserSessionInfo.sessionPath).toLowerCase() !== path.join(projectStorage.root(),'browser-session').toLowerCase()) throw new Error('浏览器存储不在已选择的受管项目目录');
+      browserSessionInfo.indexedDbRecovery = await require('./indexeddb-startup-recovery.cjs').recover({
+        sessionPath: browserSessionInfo.sessionPath,
+        assertInactive: async () => {
+          await projectStorage.available();
+          if (!primaryInstance || !app.hasSingleInstanceLock() || applicationSession || webContents.getAllWebContents().length) throw new Error('工作台缓存正在使用，不能恢复');
+          return true;
+        }
+      });
       applicationSession = session.fromPath(browserSessionInfo.sessionPath);
       if (path.resolve(applicationSession.storagePath) !== path.resolve(browserSessionInfo.sessionPath)) throw new Error('浏览器存储路径核验失败');
       break;
