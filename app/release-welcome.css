@@ -1,0 +1,65 @@
+.home-membership {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--test-line);
+  border-radius: 8px;
+  background: var(--test-surface);
+  color: var(--test-ink);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.home-membership small { color: var(--test-pea-ink); font-size: 10px; }
+.home-membership:hover, .release-control:hover { background: var(--test-surface-raised); }
+.home-membership:focus-visible, .release-control:focus-visible { outline: 2px solid var(--test-pea); outline-offset: 2px; }
+
+.release-welcome {
+  box-sizing: border-box;
+  width: min(516px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+  padding: clamp(19px, 4vw, 30px);
+  border: 1px solid var(--test-line);
+  border-radius: 16px;
+  background: var(--test-surface);
+  color: var(--test-ink);
+  overflow: auto;
+}
+.release-welcome::backdrop { background: #1012149c; }
+.release-welcome-header > span { color: var(--test-pea-ink); font-size: 12px; font-weight: 700; }
+.release-welcome h2 { margin: 8px 0; font-size: clamp(21px, 4vw, 28px); }
+.release-welcome p, .release-highlights span { color: var(--test-muted); font-size: 13px; line-height: 1.6; }
+.release-highlights {
+  margin: 16px 0 20px;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--test-line);
+}
+.release-highlights li { display: grid; gap: 2px; padding: 10px 0; }
+.release-highlights li + li { border-top: 1px solid var(--test-line); }
+.release-highlights strong { font-size: 14px; }
+.release-welcome-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+.release-control {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--test-line);
+  border-radius: 8px;
+  background: var(--test-surface);
+  color: var(--test-ink);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.release-control-primary { font-weight: 700; background: var(--test-surface-raised); }
+.release-summary .release-control { margin-top: 10px; }
+@media (max-width: 900px) {
+  .home-membership small { display: none; }
+}

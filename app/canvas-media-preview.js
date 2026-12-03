@@ -145,10 +145,12 @@
   async function download(source, entry) {
     const controller = new AbortController();
     entry.controller = controller;
-    // Local verified files can queue behind other large originals on a slow disk.
-    const timer = setTimeout(() => controller.abort(), source.startsWith('wandou-media:') ? 60000 : 8000);
+    const streamRemote = /^https?:/i.test(source) && typeof fetchMediaWithTimeout === 'function';
+    // A remote transfer can take several seconds even when bytes are still arriving.
+    const timer = streamRemote ? null : setTimeout(() => controller.abort(), source.startsWith('wandou-media:') ? 60000 : 8000);
     try {
-      const response = await fetch(source, {signal:controller.signal});
+      const response = streamRemote ? await fetchMediaWithTimeout(source, {signal:controller.signal}, 8000)
+        : await fetch(source, {signal:controller.signal});
       if (!response.ok) return null;
       return await response.blob();
     } catch (_) { return null; }

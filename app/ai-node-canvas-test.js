@@ -116,7 +116,7 @@
   };
   const decorateMediaFrame = (element, node) => {
     const pendingMedia = node.type === 'result' && !!node.pending && !['audio','text'].includes(node.mediaType);
-    element.classList.toggle('test-pending-media', pendingMedia);
+    element.classList.toggle('test-pending-media', pendingMedia || Boolean(node.receivingImageUrl));
     if (pendingMedia) {
       const loading = element.querySelector('.loading-state');
       if (loading) {
@@ -736,7 +736,7 @@
     return ctx;
   }
   function pinned(node,ctx){
-    return node.pending||node.regenerating||node.autoSplitAnalyzing||node.promptRefineOpen||node.promptRefineLoading||node.id===ctx.active||node.id===selectedNodeId||node.id===dragState?.id||node.id===resizeState?.id||node.id===activePromptLibraryNodeId
+    return node.pending||node.receivingImageUrl||node.regenerating||node.autoSplitAnalyzing||node.promptRefineOpen||node.promptRefineLoading||node.id===ctx.active||node.id===selectedNodeId||node.id===dragState?.id||node.id===resizeState?.id||node.id===activePromptLibraryNodeId
       || imageGenerationJobs.has(node.id)||imageRegenerationJobs.has(node.id)||localResolutionJobs.has(node.id)
       || !['image','result','generator','keyword'].includes(node.type);
   }

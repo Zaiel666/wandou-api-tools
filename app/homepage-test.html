@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="./home-motion.css">
   <link rel="stylesheet" href="./home-covers.css">
   <link rel="stylesheet" href="./workspace-design.css">
+  <link rel="stylesheet" href="./release-welcome.css">
   <script defer src="./home-motion.js"></script>
 <link rel="stylesheet" href="./action-motion.css"><script defer src="./action-motion.js"></script></head>
 <body class="home-page home-test-page">
@@ -104,6 +105,9 @@
           <span class="toolbar-icon theme-icon-live" data-theme-icon aria-hidden="true"></span>
           <span data-theme-label>暗色</span>
         </button>
+        <a class="home-membership" href="https://wandou-tongban.netlify.app/account-trial/" target="_blank" rel="noopener noreferrer" aria-label="打开会员中心内测">
+          <img src="./logo.png" width="20" height="20" alt=""><span>会员中心</span><small>内测</small>
+        </a>
       </div>
     </header>
 
@@ -316,6 +320,12 @@
     <section class="tool-section home-panel info-panel" id="announcement" data-home-panel="notice">
       <div class="home-test-panel-heading"><span>内容中心 / 02</span><h2>公告</h2><p>查看更新说明、服务信息与历史发布记录。</p></div>
       <div class="info-grid">
+        <article class="info-card release-summary">
+          <span class="info-kicker">v2.0.46 · 本版更新</span>
+          <h3>新增会员中心内测</h3>
+          <p>精简更新提示，集中体验账户功能。API 密钥在过渡期间继续可用。</p>
+          <button type="button" class="release-control" data-release-open>查看本版功能</button>
+        </article>
         <details class="info-card notice-card notice-card-latest">
           <summary>
             <span class="info-meta"><span class="info-kicker">下载与更新</span></span>
@@ -1138,6 +1148,22 @@
     </section>
   </main>
 
+  <dialog class="release-welcome" data-release-welcome data-version="2.0.46" aria-labelledby="release-welcome-title">
+    <div class="release-welcome-header">
+      <span>v2.0.46 · 本版更新</span>
+      <h2 id="release-welcome-title">会员中心内测上线</h2>
+      <p>首页右上角新增会员中心。更新后首次打开会看到这份介绍，也可以在「公告」里随时回看。</p>
+    </div>
+    <ul class="release-highlights">
+      <li><strong>账户功能集中查看</strong><span>在会员中心体验注册、余额、充值记录和消费记录，内测使用演示额度。</span></li>
+      <li><strong>API 密钥暂时保留</strong><span>原有渠道继续可用。会员服务正式接入和后续切换时间会另行通知。</span></li>
+      <li><strong>扩图结果更容易打开</strong><span>优化返回后的预览和原图读取，减少扩图成功后出现空白卡片。</span></li>
+    </ul>
+    <div class="release-welcome-actions">
+      <form method="dialog"><button type="submit" class="release-control" autofocus>知道了</button></form>
+      <a class="release-control release-control-primary" href="https://wandou-tongban.netlify.app/account-trial/" target="_blank" rel="noopener noreferrer" data-release-membership>体验会员中心</a>
+    </div>
+  </dialog>
   <div class="api-modal" data-api-modal hidden>
     <form class="api-dialog" data-api-form>
       <div class="api-dialog-header">
@@ -1455,5 +1481,6 @@
   <script src="./workflow.js"></script>
   <link rel="stylesheet" href="./storage-settings.css">
   <script src="./storage-settings.js"></script>
+  <script src="./release-welcome.js"></script>
 </body>
 </html>

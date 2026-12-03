@@ -10708,6 +10708,10 @@
     function canvasMediaSourceFor(element) {
       const owner = nodes.find((item) => item.id === element.dataset.canvasMedia);
       if (!owner || owner.pending || owner.mediaType === "text") return "";
+      if (owner.mediaType === "image" && /^https?:/i.test(owner.previewUrl || owner.mediaUrl)) {
+        const local = [owner.mediaUrl, owner.fullUrl].find(url => /^(data:image\/|wandou-media:|indexed-media:)/i.test(url));
+        if (local) return local;
+      }
       return owner.previewUrl || owner.mediaUrl || owner.fullUrl || owner.sourceUrl || "";
     }
 
@@ -10715,7 +10719,8 @@
       nodeElement.querySelectorAll("[data-canvas-media]").forEach((media) => {
         const source = active ? canvasMediaSourceFor(media) : "";
         if (media.tagName === "IMG" && (source.startsWith(localMediaPrefix) || window.WandouCanvasPreview?.dimensions(media))) {
-          window.WandouCanvasPreview?.setSource(media, source);
+          const owner = active && nodes.find(item => item.id === media.dataset.canvasMedia);
+          window.WandouCanvasPreview?.setSource(media, source, owner ? [owner.previewUrl, owner.mediaUrl, owner.fullUrl, owner.sourceUrl] : []);
           return;
         }
         if (active && source) {
@@ -15069,6 +15074,10 @@
       const visibleMediaStatus = node.type === "image" && publicStatus === "参考图已自动转换为 JPG。" ? "" : publicStatus;
       const media = node.pending
         ? `<div class="loading-state"><span class="spinner"></span><strong>${isAudio ? "音频正在生成" : isVideo ? "视频正在生成" : "图片正在生成"}</strong></div>`
+        : node.receivingImageUrl
+        ? '<div class="loading-state" role="status"><span class="spinner"></span><strong>正在接收图片</strong></div>'
+        : node.imageReceiptError && /HTTP\s+\d{3}|解码|无法读取的图片/.test(node.imageReceiptError)
+        ? `<div class="loading-state" role="status"><strong>图片未下载</strong><span>${escapeHtml(node.imageReceiptError)}</span></div>`
         : node.type === "image"
         ? renderReferenceGallery(node)
         : node.mediaType === "text"
@@ -15090,7 +15099,7 @@
         : `<div class="placeholder-art"><strong>参考图片</strong><span>可上传素材，也可连接生成节点输出。</span></div>`;
 
       wrap.innerHTML = `
-        <div class="preview ${isVideo ? "wide" : ""}${node.pending ? " loading" : ""}${node.transparent ? " transparent-preview" : ""}" data-preview>${media}${node.type === "result" ? `${isAudio ? "" : `${previewFavoriteButton(node)}${previewRegenerateButton(node)}`}${previewDownloadButton(node)}<div class="result-meta-line" data-meta>${resultMetaHtml(node)}</div>${!node.pending && node.mediaType === "image" && node.mediaUrl ? '<div class="result-transfer-zone" data-result-transfer draggable="true" title="从中心拖到参考图；从四周拖动节点"></div>' : ""}` : ""}</div>
+        <div class="preview ${isVideo ? "wide" : ""}${node.pending ? " loading" : ""}${node.transparent ? " transparent-preview" : ""}" data-preview>${media}${node.type === "result" ? `${isAudio ? "" : `${previewFavoriteButton(node)}${previewRegenerateButton(node)}`}${previewDownloadButton(node)}<div class="result-meta-line" data-meta>${resultMetaHtml(node)}</div>${!node.pending && !node.receivingImageUrl && node.mediaType === "image" && node.mediaUrl ? '<div class="result-transfer-zone" data-result-transfer draggable="true" title="从中心拖到参考图；从四周拖动节点"></div>' : ""}` : ""}</div>
         ${node.type === "result" ? "" : `<div class="result-actions" style="${node.type === "image" ? "grid-template-columns:1fr;" : ""}">
           ${node.type === "result" || node.type === "image" ? "" : `<label class="button-like ghost mini" style="display:grid;place-items:center;cursor:pointer;">上传
             <input data-upload type="file" accept="image/*,video/*" ${node.type === "image" ? "multiple" : ""} hidden>
@@ -15103,6 +15112,15 @@
           : (node.type === "image" ? "" : `<div class="status">${visibleMediaStatus || "可作为参考图输入，或保存生成结果。"}</div>`)}
       `;
 
+      if (node.imageReceiptError && !node.receivingImageUrl) {
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "ghost mini";
+        retry.textContent = "重新下载接口原图";
+        retry.title = node.imageReceiptError;
+        retry.addEventListener("click", () => WandouMediaUrls.retryReceivedRaster(node));
+        wrap.appendChild(retry);
+      }
       const uploadInput = wrap.querySelector("[data-upload]");
       if (uploadInput) uploadInput.addEventListener("change", async (event) => {
         pushHistory();
@@ -17869,7 +17887,10 @@
       clearInterval(timer);
       const failed = pendingNodes.filter((pending) => !pending.mediaUrl && pending.mediaType !== "text").length;
       const ratioMismatches = pendingNodes.filter((pending) => pending.outputRatioMismatch).length;
-      node.status = failed
+      const missingDownloads = pendingNodes.filter(pending => pending.imageReceiptError).length;
+      node.status = missingDownloads
+        ? missingDownloads + " 张扩图尚未下载，可在结果卡片重新下载原图。"
+        : failed
         ? `已完成，${failed} 张失败；其余图片已按 ${effectiveTargetSize} 输出。`
         : ratioMismatches
         ? `接口已返回，但 ${ratioMismatches} 张没有遵循所选比例；请查看效果图提示并检查模型。`
@@ -18086,13 +18107,15 @@
         const apiResult = await callApi(requestNode, controller.signal);
         apiReturnedThisAttempt = true;
         const apiSeconds = Math.max(1, Math.round((Date.now() - apiStartedAt) / 1000));
-        const rawUrl = apiResult.urls?.[0] || apiResult.url || "";
+        let rawUrl = apiResult.urls?.[0] || apiResult.url || "";
         if (!rawUrl && apiResult.mediaType !== "text") throw new Error("接口没有返回可显示的图片地址。");
         const parsed = parseSize(targetSize);
         pending.apiReturned = true;
         pending.apiSeconds = apiSeconds;
         pending.pending = false;
         pausePerformanceMonitor(30000);
+        const receiveOutpaint = sourceNode.type === "outpaint" && apiResult.mediaType === "image" && /^https?:\/\//i.test(rawUrl);
+        if (receiveOutpaint) pending.receivingImageUrl = rawUrl;
         pending.mediaUrl = rawUrl;
         pending.previewUrl = rawUrl;
         pending.fullUrl = rawUrl;
@@ -18110,9 +18133,28 @@
           : `接口已返回，用时 ${apiSeconds}s，正在处理图片显示...`;
         setNodeStatus(pending.id, pending.status);
         refreshRenderedNode(pending.id);
-        if (!sourceNode._deferCanvasSave) {
-          await settleWithin(saveCanvasState(), 8000, null, "生成结果初次保存");
-        }
+        const firstSave = sourceNode._deferCanvasSave ? Promise.resolve()
+          : settleWithin(saveCanvasState(), 8000, null, "生成结果初次保存");
+        if (receiveOutpaint) {
+          try {
+            rawUrl = await WandouMediaUrls.receiveRaster(rawUrl, controller.signal);
+            if (controller.signal.aborted || !nodes.includes(pending)) return;
+            Object.assign(pending, {sourceUrl:rawUrl, fullUrl:rawUrl, mediaUrl:rawUrl, previewUrl:rawUrl});
+            pending.references[0].url = rawUrl;
+          } catch (error) {
+            if (!nodes.includes(pending)) return;
+            pending.imageReceiptError = error?.message || "下载中断";
+            pending.status = "扩图结果尚未下载。";
+            return;
+          } finally {
+            delete pending.receivingImageUrl;
+            if (nodes.includes(pending)) {
+              refreshRenderedNode(pending.id);
+              await firstSave;
+              if (!sourceNode._deferCanvasSave) await saveCanvasState();
+            }
+          }
+        } else await firstSave;
         const maskedReference = collectReferenceItems([sourceNode]).find((item) => item?.maskUrl && item?.maskSelectionUrl && item?.url);
         // 生图接口只接受标准方图/横图/竖图。保留接口返回的完整画面，
         // 不再为了匹配自定义目标比例而居中放大裁切，避免标题和人物被切掉。
@@ -22861,22 +22903,26 @@ ${formatInstruction}`;
 
     async function serializeNodeForStorage(node) {
       const copy = { ...node };
+      const receiptUrl = copy.receivingImageUrl || (copy.imageReceiptError && copy.sourceUrl);
+      if (copy.receivingImageUrl) copy.imageReceiptError = "图片接收尚未完成";
+      delete copy.receivingImageUrl;
+      const store = value => receiptUrl && value === receiptUrl ? value : persistMediaValue(value);
       if (/^https?:/i.test(copy.mediaUrl || "")) copy.mediaSourceUrl = copy.mediaUrl;
       if (/^https?:/i.test(copy.previewUrl || "")) copy.previewSourceUrl = copy.previewUrl;
       if (/^https?:/i.test(copy.fullUrl || "")) copy.fullSourceUrl = copy.fullUrl;
-      copy.mediaUrl = await persistMediaValue(copy.mediaUrl);
-      copy.previewUrl = await persistMediaValue(copy.previewUrl);
-      copy.fullUrl = await persistMediaValue(copy.fullUrl);
-      copy.sourceUrl = await persistMediaValue(copy.sourceUrl);
-      copy.outpaintSourceUrl = await persistMediaValue(copy.outpaintSourceUrl);
+      copy.mediaUrl = await store(copy.mediaUrl);
+      copy.previewUrl = await store(copy.previewUrl);
+      copy.fullUrl = await store(copy.fullUrl);
+      copy.sourceUrl = await store(copy.sourceUrl);
+      copy.outpaintSourceUrl = await store(copy.outpaintSourceUrl);
       if (Array.isArray(copy.references)) {
         copy.references = await Promise.all(copy.references.map(async (item) => ({
           ...item,
-          url: await persistMediaValue(item.url),
-          ...(item.previewUrl ? {previewUrl:await persistMediaValue(item.previewUrl)} : {}),
-          maskUrl: await persistMediaValue(item.maskUrl),
-          maskSelectionUrl: await persistMediaValue(item.maskSelectionUrl),
-          doodleUrl: await persistMediaValue(item.doodleUrl)
+          url: await store(item.url),
+          ...(item.previewUrl ? {previewUrl:await store(item.previewUrl)} : {}),
+          maskUrl: await store(item.maskUrl),
+          maskSelectionUrl: await store(item.maskSelectionUrl),
+          doodleUrl: await store(item.doodleUrl)
         })));
       }
       return copy;
@@ -22898,6 +22944,10 @@ ${formatInstruction}`;
 
     async function cleanLoadedNode(node, mediaCache = new Map()) {
       if (!node) return;
+      if (node.receivingImageUrl) {
+        node.imageReceiptError = "图片接收尚未完成";
+        delete node.receivingImageUrl;
+      }
       if (node.type === "audio" && node.audioGenerating) {
         node.audioGenerating = false;
         node.status = "上次音频生成已中断，请重新点击生成。";

@@ -48,6 +48,71 @@
       reader.onerror = () => reject(reader.error || new Error('本地原图转换失败')); reader.readAsDataURL(blob);
     });
   }
+  async function downloadRaster(url, signal) {
+    const response = await fetchMediaWithTimeout(url, {signal, cache:'default'}, 60000);
+    return response.blob();
+  }
+  async function receiveRaster(url, signal) {
+    let blob;
+    try {
+      blob = await downloadRaster(url, signal);
+    } catch (error) {
+      const transient = error?.mediaDownload && (error.name === 'TimeoutError' || /连接中断|HTTP 50[234]/.test(error.message));
+      if (signal?.aborted || !transient) throw error;
+      blob = await downloadRaster(url, signal);
+    }
+    const header = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+    const prefix = String.fromCharCode(...header);
+    let mime = blob.type.split(';')[0].toLowerCase();
+    if (prefix.startsWith('\x89PNG\r\n\x1a\n')) mime = 'image/png';
+    else if (header[0] === 255 && header[1] === 216 && header[2] === 255) mime = 'image/jpeg';
+    else if (prefix.startsWith('GIF8')) mime = 'image/gif';
+    else if (prefix.startsWith('RIFF') && prefix.endsWith('WEBP')) mime = 'image/webp';
+    if (!mime.startsWith('image/') || mime === 'image/svg+xml') throw new Error('图片链接返回了无法读取的图片内容。');
+    const raster = mime === blob.type ? blob : blob.slice(0, blob.size, mime);
+    const preview = URL.createObjectURL(raster);
+    try {
+      const dimensions = await getImageDimensions(preview);
+      if (!dimensions.width || !dimensions.height) throw new Error('下载的图片无法解码。');
+      signal?.throwIfAborted();
+      return await blobToDataUrl(raster);
+    } finally {
+      URL.revokeObjectURL(preview);
+    }
+  }
+  async function retryReceivedRaster(node) {
+    const source = node.sourceUrl;
+    if (!node.imageReceiptError || node.receivingImageUrl || !/^https?:\/\//i.test(source)) return;
+    const project = activeProjectId;
+    const current = () => project === activeProjectId && nodes.includes(node) && node.sourceUrl === source;
+    node.receivingImageUrl = source;
+    refreshRenderedNode(node.id);
+    try {
+      const raw = await receiveRaster(source);
+      if (!current()) return;
+      const thumbnail = await createPreviewImageUrl(raw, 320, true);
+      const dimensions = await getImageDimensions(raw);
+      if (!current()) return;
+      Object.assign(node, dimensions, {sourceUrl:raw, fullUrl:raw, mediaUrl:raw, previewUrl:thumbnail || raw, status:""});
+      node.references = [{url:raw, mediaType:"image", ...dimensions, name:node.title || "扩图"}];
+      delete node.imageReceiptError;
+      for (const link of links.filter(item => item.to === node.id)) {
+        const parent = nodes.find(item => item.id === link.from && item.type === 'outpaint');
+        if (!parent || !/^\d+ 张扩图尚未下载/.test(parent.status || '')) continue;
+        const children = new Set(links.filter(item => item.from === parent.id).map(item => item.to));
+        const count = nodes.filter(item => children.has(item.id) && item.imageReceiptError).length;
+        setNodeStatus(parent.id, count ? count + " 张扩图尚未下载，可在结果卡片重新下载原图。" : "");
+      }
+    } catch (error) {
+      if (current()) node.imageReceiptError = error?.message || "下载中断";
+    } finally {
+      delete node.receivingImageUrl;
+      if (project === activeProjectId && nodes.includes(node)) {
+        refreshRenderedNode(node.id);
+        await saveCanvasState();
+      }
+    }
+  }
   async function materializeReferences(references = []) {
     const cache = new Map(), result = [];
     for (const reference of references) {
@@ -78,5 +143,5 @@
     return result;
   }
   global.WandouMediaUrls = { isRuntimeUrl: value => Boolean(storedReference(value)), storedReference, resolve, toDataUrl, materializeReferences, materializeMessages,
-    retainHistory, forgetHistory, historyValue: id => history.get(id) || '' };
+    receiveRaster, retryReceivedRaster, retainHistory, forgetHistory, historyValue: id => history.get(id) || '' };
 })(window);
