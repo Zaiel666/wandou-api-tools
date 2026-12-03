@@ -4,7 +4,10 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(process.env.WANDOU_TEST_APP_ROOT||require('node:path').join(__dirname,'../app'),'ai-node-canvas.html'), 'utf8');
 const save = source.slice(source.indexOf('async function saveCanvasStateNow('), source.indexOf('function saveCanvasState()'));
-const close = source.slice(source.indexOf('window.wandouSaveBeforeClose ='), source.indexOf('document.addEventListener("visibilitychange"'));
+const closeStart = source.indexOf('window.wandouSaveBeforeClose =');
+const closeEnd = source.indexOf('document.addEventListener("visibilitychange"', closeStart);
+assert.ok(closeStart >= 0 && closeEnd > closeStart, 'Actual save-before-close hook required');
+const close = source.slice(closeStart, closeEnd);
 async function run({desktop = true, backup = true, serializeFailure = false, empty = false, queueHang = false, browserHang = false, applying = false} = {}) {
   const context = {projectId: 'test', state: {nodes: empty ? [] : [{id: 1}], savedAt: 1}};
   const quota = () => { throw new Error('QuotaExceededError'); };

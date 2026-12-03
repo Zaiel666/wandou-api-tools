@@ -92,7 +92,7 @@
       button.setAttribute('role', 'switch');
       button.setAttribute('aria-checked', String(!!node[property]));
       button.setAttribute('aria-label', name);
-      button.title = button.disabled ? '当前模型不支持透明背景' : `${name}：${node[property] ? '已开启' : '已关闭'}`;
+      button.title = button.disabled ? (property === 'autoSplit' ? '当前输出格式仅支持单次生成' : '当前模型不支持透明背景') : `${name}：${node[property] ? '已开启' : '已关闭'}`;
       button.innerHTML = '<span class="test-switch-knob" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="test-switch-off" d="M7.5 7.5l9 9M16.5 7.5l-9 9"/><path class="test-switch-on" d="M5.5 12.5l4.5 4.5 8.5-9"/></svg></span>';
       if(node.type === 'generator') {
         button.classList.add('test-pill-toggle');
@@ -426,7 +426,7 @@
     const summary = document.createElement('p');
     summary.className = 'test-skill-summary';
     summary.textContent = skillName + ' · ' + (creativeName === '无选择' ? '未选择创作技能' : creativeName);
-    tools.after(summary);
+    if (node.skillId || creativeName !== '无选择') tools.after(summary);
     const prompt = element.querySelector('[data-field="prompt"]');
     if (prompt) {
       const counter = document.createElement('span');
@@ -658,10 +658,10 @@
       }
     });
     canvasWrap.addEventListener('pointerdown', event => {
-      if (mode !== 'pan' || event.button !== 0 || event.target.closest('.topbar,button,input,textarea,select')) return;
+      if (mode !== 'pan' || event.button !== 0 || event.target.closest('.topbar,button,input,textarea,select,summary,.generator-annotation-list,.canvas-wire')) return;
       event.stopImmediatePropagation();
       event.preventDefault();
-      panState = { startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y };
+      panState = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y };
       canvasWrap.classList.add('is-panning');
       document.body.classList.add('no-select');
       canvasWrap.setPointerCapture(event.pointerId);
@@ -826,7 +826,7 @@
         const x1=(from.x+a.width)*view.zoom+view.x,x2=to.x*view.zoom+view.x,y1=(from.y+a.height/2)*view.zoom+view.y,y2=(to.y+b.height/2)*view.zoom+view.y,pad=240*view.zoom;
         hide=!intersects({left:Math.min(x1,x2)-pad,right:Math.max(x1,x2)+pad,top:Math.min(y1,y2),bottom:Math.max(y1,y2)},ctx.viewport);
       }
-      lineChanges.push({path,cut:path.nextElementSibling?.matches('.line-cut')?path.nextElementSibling:null,hide});
+      lineChanges.push({group:path.parentElement, path, hide});
     }
     let restored=0,updated=0,remaining=false,changed=false;
     for(const {element,node,size,hide,reason,previewRequested} of changes){
@@ -840,7 +840,11 @@
         restore(element,node);restored++;changed=true;updated++;
       }else remaining=true;
     }
-    for(const {path,cut,hide}of lineChanges){const visibility=hide?'hidden':'';if(path.style.visibility!==visibility)path.style.visibility=visibility;if(cut&&cut.style.visibility!==visibility)cut.style.visibility=visibility;}
+    for (const {group, path, hide} of lineChanges) {
+      const visibility = hide ? 'hidden' : '';
+      if (group.style.visibility !== visibility) group.style.visibility = visibility;
+      if (path.style.visibility !== visibility) path.style.visibility = visibility;
+    }
     if(changed){updatePendingPort();scheduleGroupSelectionFrame();}
     if(changed||viewChanged)scheduleDrawLinks();
     const skipped=canvas.querySelectorAll('.viewport-placeholder').length;

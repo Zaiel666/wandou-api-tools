@@ -135,7 +135,9 @@ test('large graphs batch geometry reads before SVG writes and retain moved node 
     const result = await page.evaluate(async () => {
       scheduleCanvasSave = () => {}; nodes = []; links = [];
       const base = { ...createNode('result', 0, 0, { _deferRender: true, mediaType: 'image', mediaUrl: '', width: 64, height: 64 }) };
-      nodes = Array.from({ length: 400 }, (_, i) => ({ ...base, id: 'graph-' + i, x: i % 10 * 400, y: Math.floor(i / 10) * 350 }));
+      // Keep all endpoints on screen so this measures batching for all 399 wires.
+      view = {x:0,y:0,zoom:1};
+      nodes = Array.from({ length: 400 }, (_, i) => ({ ...base, id: 'graph-' + i, x: i % 10 * 18, y: Math.floor(i / 10) * 5 }));
       links = nodes.slice(1).map((node, i) => ({ from: nodes[i].id, to: node.id }));
       render({ skipSave: true }); await new Promise(requestAnimationFrame);
       const element = canvas.querySelector('[data-id="graph-0"]');

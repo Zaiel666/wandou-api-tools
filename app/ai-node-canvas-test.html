@@ -7387,7 +7387,9 @@
 <link rel="stylesheet" href="./ai-node-canvas-test-motion.css">
 <link rel="stylesheet" href="./ai-node-canvas-test-controls.css">
 <link rel="stylesheet" href="./ai-node-canvas-test-assistant.css">
-<link rel="stylesheet" href="./director-test.css"><link rel="stylesheet" href="./action-motion.css"><script defer src="./action-motion.js"></script></head>
+<link rel="stylesheet" href="./director-test.css"><link rel="stylesheet" href="./action-motion.css"><script defer src="./action-motion.js"></script><script src="./canvas-wire.js"></script>
+<link rel="stylesheet" href="./canvas-wire.css">
+</head>
 <body class="node-canvas-page canvas-test-page">
   <div class="app assistant-open">
     <aside class="sidebar">
@@ -10942,7 +10944,7 @@
     function canvasMediaSourceFor(element) {
       const owner = nodes.find((item) => item.id === element.dataset.canvasMedia);
       if (!owner || owner.pending || owner.mediaType === "text") return "";
-      return owner.previewUrl || owner.mediaUrl || "";
+      return owner.previewUrl || owner.mediaUrl || owner.fullUrl || owner.sourceUrl || "";
     }
 
     function setDeferredNodeMedia(nodeElement, active) {
@@ -10950,7 +10952,7 @@
         const source = active ? canvasMediaSourceFor(media) : "";
         if (media.tagName === "IMG" && window.WandouCanvasPreview) {
           const owner = active && nodes.find((item) => item.id === media.dataset.canvasMedia);
-          window.WandouCanvasPreview.setSource(media, source, owner ? [owner.mediaUrl, owner.fullUrl] : []);
+          window.WandouCanvasPreview.setSource(media, source, owner ? [owner.mediaUrl, owner.fullUrl, owner.sourceUrl] : []);
           return;
         }
         if (active && source) {
@@ -11136,7 +11138,12 @@
       });
     }
 
+    let wireZoom;
     function applyCanvasTransform() {
+      if (wireZoom !== view.zoom) {
+        wireZoom = view.zoom;
+        lines.style.setProperty("--wire-inverse-zoom", String(1 / wireZoom));
+      }
       canvas.style.transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.zoom})`;
       const zoomLabel = `${Math.round(view.zoom * 100)}%`;
       if (zoomValue.textContent !== zoomLabel) {
@@ -11468,11 +11475,11 @@
       if (target.closest(".reference-empty-visual") && !target.closest("button, input, label")) return false;
       if (target.closest(".node.image .upload-box") && !target.closest("button, input, label, .thumb, img, [data-resize-handle]")) return false;
       if (target.closest(".node.result .preview") && !target.closest("button, video[controls], .result-transfer-zone")) return false;
-      return Boolean(target.closest("button, input, textarea, select, label, .port, video, img, .preview, .thumb, [data-resize-handle]"));
+      return Boolean(target.closest("button, summary, .generator-annotation-list, input, textarea, select, label, .port, video, img, .preview, .thumb, [data-resize-handle]"));
     }
 
     function isGroupDragBlockedTarget(target) {
-      return Boolean(target.closest("button, input, textarea, select, label, .port, [data-resize-handle]"));
+      return Boolean(target.closest("button, summary, .generator-annotation-list, input, textarea, select, label, .port, [data-resize-handle]"));
     }
 
     async function optimizeKeywordOutput(node) {
@@ -12581,7 +12588,7 @@
       wrap.querySelectorAll("[data-style-preview]").forEach((preview) => preview.addEventListener("click", (event) => {
         if (event.target.closest("label, button, input")) return;
         const reference = styleTransferReferenceItems(node)[Number(preview.dataset.stylePreview)];
-        if (reference?.url) openLightbox(reference.url, { mode: "image", nodeId: node.id });
+        if (reference?.url) openLightbox(reference.url, { mode: "image", nodeId: node.id, previewSrc: preview.querySelector("img")?.currentSrc || "" });
       }));
       wrap.querySelectorAll("[data-style-select-toggle]").forEach((toggle) => toggle.addEventListener("click", (event) => {
         event.stopPropagation();
@@ -12786,33 +12793,44 @@
       setSketchEditorTool(node.sketchTool || "brush");
     }
 
+    let sketchEditorLoadToken = 0;
+    let sketchEditorReady = false;
+    let sketchEditorSession = null;
     async function openSketchEditor(nodeIdValue) {
       const node = nodes.find((item) => item.id === nodeIdValue && item.type === "sketch");
       if (!node) return;
+      if (sketchEditor.classList.contains("open")) closeSketchEditor();
+      const token = ++sketchEditorLoadToken, project = activeProjectId, source = node.mediaUrl;
       ensureSketchEditorBound();
+      sketchEditorReady = false;
       activeSketchNodeId = node.id;
-      updateSketchEditorControls(node);
-      const context = sketchEditorCanvas.getContext("2d", { alpha:false });
-      context.fillStyle = sketchBackgroundColor;
-      context.fillRect(0, 0, sketchEditorCanvas.width, sketchEditorCanvas.height);
-      if (node.mediaUrl) {
-        const image = new Image();
-        image.src = node.mediaUrl;
-        try { await image.decode(); } catch (_error) {}
-        if (image.naturalWidth) {
-          context.drawImage(image, 0, 0, sketchEditorCanvas.width, sketchEditorCanvas.height);
+      let loaded;
+      try {
+        if (source) loaded = await loadImageForCanvas(source);
+        if (token !== sketchEditorLoadToken || project !== activeProjectId || !nodes.includes(node) || node.mediaUrl !== source) return;
+        updateSketchEditorControls(node);
+        const context = sketchEditorCanvas.getContext("2d", { alpha:false });
+        context.fillStyle = sketchBackgroundColor;
+        context.fillRect(0, 0, sketchEditorCanvas.width, sketchEditorCanvas.height);
+        if (loaded) {
+          context.drawImage(loaded.image, 0, 0, sketchEditorCanvas.width, sketchEditorCanvas.height);
           migrateLegacySketchBackground(context);
         }
-      }
-      sketchEditorUndoStack = [sketchEditorSnapshot()];
-      sketchEditorRedoStack = [];
-      sketchEditor.classList.add("open");
-      sketchEditor.setAttribute("aria-hidden", "false");
+        sketchEditorUndoStack = [sketchEditorSnapshot()];
+        sketchEditorRedoStack = [];
+        sketchEditorSession = { node, project, source };
+        sketchEditorReady = true;
+        sketchEditor.classList.add("open");
+        sketchEditor.setAttribute("aria-hidden", "false");
+      } catch (error) {
+        if (token === sketchEditorLoadToken) { activeSketchNodeId = null; showToast("画板原图暂时无法读取，请稍后重试", "error"); }
+      } finally { loaded?.revoke(); }
     }
 
     function closeSketchEditor() {
+      sketchEditorLoadToken++;
       const node = nodes.find((item) => item.id === activeSketchNodeId);
-      if (node) {
+      if (node && sketchEditorReady && sketchEditorSession?.node === node && sketchEditorSession.project === activeProjectId && sketchEditorSession.source === node.mediaUrl) {
         pushHistory();
         node.mediaUrl = sketchEditorCanvas.toDataURL("image/png");
         node.mediaType = "image";
@@ -12826,6 +12844,8 @@
       sketchEditor.setAttribute("aria-hidden", "true");
       hideSketchBrushPreview();
       activeSketchNodeId = null;
+      sketchEditorReady = false;
+      sketchEditorSession = null;
       render();
     }
 
@@ -12836,6 +12856,7 @@
         <button class="sketch-node-preview" data-sketch-open type="button" aria-label="打开画板编辑器"><img src="${node.mediaUrl}" alt="当前画板内容"><span>点击中心放大编辑</span></button>
         <div class="sketch-note">此节点用于展示和连线；点击图片进入画板。</div>
       </div>`;
+      window.WandouCanvasPreview?.setSource(wrap.querySelector("[data-sketch-open] img"), node.mediaUrl);
       wrap.querySelector("[data-sketch-open]").addEventListener("click", () => openSketchEditor(node.id));
       return wrap;
     }
@@ -13210,7 +13231,7 @@
               ${promptReferenceCount ? `<div class="prompt-token-overlay" data-prompt-token-overlay aria-hidden="true">${renderPromptReferenceTokens(node.prompt, promptReferenceCount)}</div>` : ""}
               <textarea class="prompt-textarea${promptReferenceCount ? " prompt-token-input" : ""}" data-field="prompt" data-autogrow style="${node.promptHeight ? `height:${node.promptHeight}px;` : ""}" placeholder="描述要生成的${isVideoNode ? "视频" : "图片"}内容">${escapeHtml(node.prompt)}</textarea>
             </div>
-            ${linkedAnnotations.length ? `<div class="generator-annotation-list" aria-label="关联图片批注">${linkedAnnotations.map((item) => `<div class="generator-annotation-item"><span class="generator-annotation-number">图${item.referenceNumber} · ${item.commentNumber}</span><span class="generator-annotation-text">${escapeHtml(item.text)}</span></div>`).join("")}</div>` : ""}
+            ${linkedAnnotations.length ? `<details class="annotation-details"><summary>图片批注（${linkedAnnotations.length}）</summary><div class="generator-annotation-list" aria-label="关联图片批注">${linkedAnnotations.map((item) => `<div class="generator-annotation-item"><span class="generator-annotation-number">图${item.referenceNumber} · ${item.commentNumber}</span><span class="generator-annotation-text">${escapeHtml(item.text)}</span></div>`).join("")}</div></details>` : ""}
             ${!isVideoNode ? `<div class="prompt-composer-footer"><div class="prompt-corner-tools"><button class="prompt-corner-button ${node.skillId ? "skill-active" : ""}" data-skill-picker-toggle type="button" data-tooltip="${node.skillId ? `正在使用：${escapeHtml(selectedSkillName)}` : "Skill 工具"}" aria-label="Skill 工具" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 8.5h16v10H4z"/><path d="M9 8.5V6h6v2.5"/><path d="M4 12h16"/><path d="M10 12v2h4v-2"/></svg></button><button class="prompt-corner-button" data-prompt-library type="button" data-tooltip="提示词管理" aria-label="提示词管理" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M6 3.5h12v17l-6-3.6-6 3.6v-17Z"/></svg></button><button class="prompt-corner-button" data-prompt-refine-open type="button" data-tooltip="AI 修改提示词" aria-label="AI 修改提示词"><svg viewBox="0 0 24 24"><path d="m13 2-8 12h7l-1 8 8-12h-7l1-8Z"/></svg></button></div><span class="prompt-composer-caption">Skill · 提示词库 · AI 修改</span></div>` : ""}
           </div>
         </section>
@@ -13280,10 +13301,10 @@
           </div>
         </div>
         ${renderAutoSplitPlanHtml(node)}`}
-        ${!isVideoNode ? `<div class="status image-resolution-hint" data-resolution-hint>${escapeHtml(imageResolutionHint(node))}</div>` : ""}
+        ${!isVideoNode ? `<div class="status image-resolution-hint" data-resolution-hint hidden>${escapeHtml(imageResolutionHint(node))}</div>` : ""}
         <button data-generate class="wide-button ${autoSplitAnalyzing || /^正在生成|^正在分析/.test(node.status || "") ? "generating" : ""}" type="button" ${autoSplitAnalyzing || imageGenerationJobs.has(node.id) ? "disabled" : ""}>${autoSplitAnalyzing ? `分析并自动拆分 ${Math.max(1, Math.min(99, Number(node.autoSplitProgress) || 1))}%` : node.autoSplit && !isVideoNode ? "分析并自动拆分" : actionText}</button>
         ${generatorTaskActionsHtml(node)}
-        <div class="status">${escapeHtml(node.status || referenceHint)}</div>
+        <div class="status" data-generator-status>${escapeHtml(generatorStatusText(node.status || (node.type === "generator" ? "" : referenceHint)))}</div>
         ${promptRefinePanelHtml}
       `;
 
@@ -13292,6 +13313,10 @@
         isBusy:() => imageGenerationJobs.has(node.id),
         onBeforeChange:() => pushHistory(),
         onChange:() => render()
+      });
+      wrap.querySelector(".annotation-details")?.addEventListener("toggle", () => {
+        window.WandouCanvasViewport?.refresh();
+        scheduleDrawLinks();
       });
       const promptField = wrap.querySelector('[data-field="prompt"]');
       const promptOverlay = wrap.querySelector("[data-prompt-token-overlay]");
@@ -13681,7 +13706,7 @@
         const openReferencePreview = () => {
           const index = Number(thumb.dataset.generatorRefIndex);
           const ref = generatorReferenceItems(node)[index];
-          if (ref?.url) openLightbox(ref.url, { mode: "image", nodeId: node.id, refIndex: index });
+          if (ref?.url) openLightbox(ref.url, { mode: "image", nodeId: node.id, refIndex: index, previewSrc: thumb.querySelector("img:not(.reference-mask-overlay):not(.reference-doodle-overlay)")?.currentSrc || "" });
         };
         thumb.addEventListener("click", (event) => {
           if (event.target.closest("button, input")) return;
@@ -15159,21 +15184,26 @@
       return { left: extraX * xShare, right: extraX * (1 - xShare), top: extraY * yShare, bottom: extraY * (1 - yShare) };
     }
 
+    let outpaintEditorLoadToken = 0;
     async function openOutpaintEditor(nodeId) {
       const node = nodes.find((item) => item.id === nodeId && item.type === "outpaint");
       if (!node) return;
       const reference = outpaintSourceReference(node);
       if (!reference) return;
-      if (!reference.width || !reference.height) {
-        try {
-          const dimensions = await getImageDimensions(reference.url);
-          reference.width = dimensions?.width || 1024;
-          reference.height = dimensions?.height || 1024;
-        } catch (error) {
-          node.status = "无法读取原图尺寸，请重新上传图片后调整扩图画布。";
-          render();
-          return;
+      const token = ++outpaintEditorLoadToken, project = activeProjectId, originalSource = reference.url;
+      let displaySource = originalSource;
+      try {
+        if (typeof displaySource === "string" && displaySource.startsWith(localMediaPrefix)) {
+          displaySource = await getLocalMedia(displaySource);
+          if (!displaySource || displaySource.startsWith(localMediaPrefix)) throw new Error("原图无法读取");
         }
+        const dimensions = !reference.width || !reference.height ? await getImageDimensions(displaySource) : reference;
+        if (!dimensions.width || !dimensions.height) throw new Error("原图尺寸无法读取");
+        if (token !== outpaintEditorLoadToken || project !== activeProjectId || !nodes.includes(node) || outpaintSourceReference(node)?.url !== originalSource) return;
+        reference.width = dimensions.width; reference.height = dimensions.height;
+      } catch (error) {
+        if (token === outpaintEditorLoadToken && project === activeProjectId && nodes.includes(node)) showToast("扩图原图暂时无法读取，请稍后重试", "error");
+        return;
       }
       document.querySelector(".outpaint-editor-overlay")?.remove();
       const overlay = document.createElement("div");
@@ -15208,7 +15238,7 @@
         const width = layout.sourceWidth * (1 + insets.left + insets.right);
         const height = layout.sourceHeight * (1 + insets.top + insets.bottom);
         if (!stage.querySelector(".outpaint-editor-frame")) {
-          stage.innerHTML = `<div class="outpaint-editor-frame"></div><img class="outpaint-editor-source" data-outpaint-source src="${escapeHtml(reference.url)}" alt="原图，可拖动位置" draggable="false">${["nw","n","ne","e","se","s","sw","w"].map((edge) => `<span class="outpaint-editor-handle" data-edge="${edge}" aria-label="拖动${edge}边缘"></span>`).join("")}`;
+          stage.innerHTML = `<div class="outpaint-editor-frame"></div><img class="outpaint-editor-source" data-outpaint-source src="${escapeHtml(displaySource)}" alt="原图，可拖动位置" draggable="false">${["nw","n","ne","e","se","s","sw","w"].map((edge) => `<span class="outpaint-editor-handle" data-edge="${edge}" aria-label="拖动${edge}边缘"></span>`).join("")}`;
         }
         Object.assign(stage.querySelector(".outpaint-editor-frame").style, { left:`${left}px`, top:`${top}px`, width:`${width}px`, height:`${height}px` });
         Object.assign(stage.querySelector("[data-outpaint-source]").style, { left:`${layout.sourceLeft}px`, top:`${layout.sourceTop}px`, width:`${layout.sourceWidth}px`, height:`${layout.sourceHeight}px` });
@@ -15217,7 +15247,7 @@
         overlay.querySelector("[data-outpaint-size]").textContent = `${frame.size} px · 左 ${Math.round(insets.left*100)}% / 右 ${Math.round(insets.right*100)}% / 上 ${Math.round(insets.top*100)}% / 下 ${Math.round(insets.bottom*100)}%`;
         overlay.querySelectorAll("[data-outpaint-ratio]").forEach((button) => button.classList.toggle("active", button.dataset.outpaintRatio === node.outpaintRatioPreset));
       };
-      const close = () => { overlay.remove(); window.removeEventListener("keydown", onKeydown); window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onPointerMove); window.removeEventListener("pointerup", onPointerUp); render(); };
+      const close = () => { outpaintEditorLoadToken++; overlay.remove(); window.removeEventListener("keydown", onKeydown); window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onPointerMove); window.removeEventListener("pointerup", onPointerUp); render(); };
       const onKeydown = (event) => { if (event.key === "Escape") close(); };
       const onResize = () => paint(true);
       overlay.querySelector("[data-outpaint-close]").addEventListener("click", close);
@@ -15759,6 +15789,10 @@
     }
 
     function generatorReferenceItems(node) {
+      if (node.type === "generator") {
+        return collectReferenceItems([...getInputMediaList(node.id), node], true)
+          .filter(item => isRenderableImageUrl(item.url));
+      }
       const limit = node.type === "video" && node.videoMode === "firstLast" ? 2 : 8;
       return [
         ...getInputMediaList(node.id).flatMap((source) => normalizeReferences(source)),
@@ -15766,8 +15800,8 @@
       ].filter((item) => isRenderableImageUrl(item?.url)).slice(0, limit);
     }
 
-    function generatorAnnotationItems(node) {
-      return generatorReferenceItems(node).flatMap((reference, referenceIndex) =>
+    function generatorAnnotationItems(node, references = generatorReferenceItems(node)) {
+      return references.flatMap((reference, referenceIndex) =>
         (Array.isArray(reference.comments) ? reference.comments : []).flatMap((comment, commentIndex) => {
           const text = String(comment?.text || "").trim();
           return text ? [{ referenceNumber:referenceIndex + 1, commentNumber:commentIndex + 1, text, region:imageCommentRegion(comment) }] : [];
@@ -15775,9 +15809,9 @@
       );
     }
 
-    function generatorPromptWithAnnotations(node, prompt, references = []) {
+    function generatorPromptWithAnnotations(node, prompt, references = generatorReferenceItems(node)) {
       if (node.type !== "generator") return prompt;
-      const annotations = generatorAnnotationItems(node);
+      const annotations = generatorAnnotationItems(node, references);
       if (!annotations.length) return prompt;
       const requirements = annotations.map((item) => {
         const percent = (value) => `${Math.round(value * 100)}%`;
@@ -16161,7 +16195,7 @@
     }
 
     function isRenderableImageUrl(url) {
-      return typeof url === "string" && (/^data:image\//i.test(url) || /^blob:/i.test(url) || /^https?:\/\//i.test(url) || window.WandouMediaUrls?.isRuntimeUrl(url));
+      return typeof url === "string" && (/^data:image\//i.test(url) || /^blob:/i.test(url) || /^https?:\/\//i.test(url) || /^indexed-media:[a-zA-Z0-9_-]+$/.test(url) || window.WandouMediaUrls?.isRuntimeUrl(url));
     }
 
     async function readImageFileAsDataUrl(file) {
@@ -16604,14 +16638,14 @@
       const link = links.find((item) => item.to === targetId);
       if (!link) return null;
       const source = nodes.find((node) => node.id === link.from);
-      return source && (source.mediaUrl || normalizeReferences(source).length) ? source : null;
+      return source && (source.mediaUrl || source.fullUrl || source.previewUrl || normalizeReferences(source).length) ? source : null;
     }
 
     function getInputMediaList(targetId) {
       return links
         .filter((item) => item.to === targetId)
         .map((item) => nodes.find((node) => node.id === item.from))
-        .filter((node) => node && (node.mediaUrl || normalizeReferences(node).length));
+        .filter((node) => node && (node.mediaUrl || node.fullUrl || node.previewUrl || normalizeReferences(node).length));
     }
 
     function handlePortClick(nodeIdValue, port) {
@@ -16670,10 +16704,11 @@
       const normalized = normalizeConnectionDirection(from, to);
       from = normalized.from;
       to = normalized.to;
+      if (links.some(link => link.from === from && link.to === to)) return;
       pushHistory();
-      links = links.filter((link) => !(link.from === from && link.to === to));
       links.push({ from, to });
       refreshRenderedNode(to);
+      updatePendingPort();
       scheduleCanvasSave();
       showToast("节点已连接");
     }
@@ -16708,6 +16743,7 @@
       pushHistory();
       links = links.filter((link) => !(link.from === from && link.to === to));
       refreshRenderedNode(to);
+      updatePendingPort();
       drawLinks();
       scheduleCanvasSave();
       showToast("连线已断开");
@@ -16792,45 +16828,15 @@
         if (!from || !to) return;
         let entry = linkElements.get(key);
         if (!entry) {
-          const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-          path.setAttribute("class", "line-path");
-          path.dataset.from = link.from;
-          path.dataset.to = link.to;
-          const cut = document.createElementNS("http://www.w3.org/2000/svg", "g");
-          cut.setAttribute("class", "line-cut");
-          cut.dataset.from = link.from;
-          cut.dataset.to = link.to;
-          const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-          circle.setAttribute("r", "11");
-          const label = document.createElementNS("http://www.w3.org/2000/svg", "path");
-          label.setAttribute("class", "line-cut-mark");
-          label.setAttribute("d", "M -3.5 -3.5 L 3.5 3.5 M 3.5 -3.5 L -3.5 3.5");
-          cut.append(circle, label);
-          path.addEventListener("pointerdown", (event) => event.stopPropagation());
-          path.addEventListener("dblclick", (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            disconnectLink(link.from, link.to);
-          });
-          cut.addEventListener("pointerdown", (event) => event.stopPropagation());
-          cut.addEventListener("click", (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            disconnectLink(link.from, link.to);
-          });
-          entry = { path, cut };
+          entry = createCanvasWire(link, disconnectLink);
           linkElements.set(key, entry);
-          lines.append(path, cut);
+          lines.append(entry.group);
         }
-        const pathData = linkPathData(from, to);
-        const cutTransform = `translate(${(from.x + to.x) / 2} ${(from.y + to.y) / 2})`;
-        if (entry.path.getAttribute("d") !== pathData) entry.path.setAttribute("d", pathData);
-        if (entry.cut.getAttribute("transform") !== cutTransform) entry.cut.setAttribute("transform", cutTransform);
+        entry.update(linkPathData(from, to), from, to);
       });
       linkElements.forEach((entry, key) => {
         if (activeKeys.has(key)) return;
-        entry.path.remove();
-        entry.cut.remove();
+        entry.group.remove();
         linkElements.delete(key);
       });
       if (!portDragState) {
@@ -17504,6 +17510,21 @@
       render();
       showToast(`已创建 ${created.length} 张参考图，可点击图片编辑并使用批注模式`);
     });
+    function finishCanvasPan(event) {
+      if (event?.pointerId !== undefined && panState?.pointerId !== undefined && event.pointerId !== panState.pointerId) return;
+      const pointerId = panState?.pointerId;
+      const wasPanning = Boolean(panState || canvasWrap.classList.contains("is-panning"));
+      panState = null;
+      canvasWrap.classList.remove("is-panning");
+      if (!dragState && !resizeState && !boxSelectState) document.body.classList.remove("no-select");
+      if (pointerId !== undefined && canvasWrap.hasPointerCapture(pointerId)) canvasWrap.releasePointerCapture(pointerId);
+      if (wasPanning) { flushDeferredCanvasMedia(); window.WandouCanvasViewport?.refresh(); scheduleCanvasSave(); }
+    }
+    window.addEventListener("pointercancel", finishCanvasPan);
+    canvasWrap.addEventListener("lostpointercapture", event => { if (event.target === canvasWrap) finishCanvasPan(event); });
+    window.addEventListener("blur", () => finishCanvasPan());
+    document.addEventListener("visibilitychange", () => { if (document.hidden) finishCanvasPan(); });
+
     canvasWrap.addEventListener("pointerdown", (event) => {
       if (beginBoxSelection(event)) return;
       if (event.target.closest(".node") || event.target.closest(".topbar") || event.target.closest(".project-hub") || event.target.closest(".toast") || event.target.closest(".context-menu")) return;
@@ -17515,6 +17536,7 @@
       }
       clearTextSelection();
       panState = {
+        pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
         viewX: view.x,
@@ -17698,7 +17720,13 @@
         const timer = setTimeout(() => finish({}), 12000);
         img.onload = () => finish({ width: img.naturalWidth, height: img.naturalHeight });
         img.onerror = () => finish({});
-        img.src = src;
+        if (typeof src === "string" && src.startsWith(localMediaPrefix)) {
+          Promise.resolve().then(() => getLocalMedia(src)).then(readable => {
+            if (settled) return;
+            if (!readable || readable.startsWith(localMediaPrefix)) { finish({}); return; }
+            img.src = readable;
+          }).catch(() => finish({}));
+        } else img.src = src;
       });
     }
 
@@ -18207,7 +18235,7 @@
         ];
       let references = node.type === "style"
         ? styleTransferReferenceItems(node).slice(0, 2).filter(Boolean)
-        : collectReferenceItems(referenceSources);
+        : node.type === "generator" ? formatReferences : collectReferenceItems(referenceSources);
       if (node.type === "outpaint") references = collectReferenceItems([node, ...inputMediaList]);
       if (node.type === "upscale" || node.type === "outpaint") references = references.slice(0, 1);
       await ensureReferenceDimensions(references);
@@ -18376,7 +18404,7 @@
           width: parsed.width,
           height: parsed.height,
           frameWidth: isLandscapeResult ? 360 : 240,
-          prompt: generatorPromptWithAnnotations(node, confirmedAutoSplitPlan[index]?.prompt || creativeStylePrompt(node, node.prompt)),
+          prompt: generatorPromptWithAnnotations(node, confirmedAutoSplitPlan[index]?.prompt || creativeStylePrompt(node, node.prompt), references),
           generationPrompt: "",
           autoSplitIndex: confirmedAutoSplitPlan.length ? index + 1 : 0,
           autoSaveBatchFolder: confirmedAutoSplitPlan.length ? String(node.autoSplitBatchFolder || "") : "",
@@ -18447,7 +18475,7 @@
           const generatedPrompt = planItem
             ? generatorPromptWithAnnotations(node, autoSplitGenerationPrompt(node, planItem, planIndex, confirmedAutoSplitPlan.length, Boolean(motherReference)), references)
             : batchSource.prompt;
-          pending.prompt = planItem ? generatorPromptWithAnnotations(node, planItem.prompt) : batchSource.prompt;
+          pending.prompt = planItem ? generatorPromptWithAnnotations(node, planItem.prompt, references) : batchSource.prompt;
           pending.generationPrompt = generatedPrompt;
           const sourceForResult = planItem
             ? {
@@ -18986,13 +19014,19 @@
       }
     }
 
+    function generatorStatusText(text) {
+      // The generate button/result card already show progress. Keep actionable errors.
+      const value = String(text || '');
+      return /^(?:已连接参考图，可直接生成图片。|可上传参考图。|正在生成，已创建效果图窗口\.{3}|正在生成透明 PNG：已启用真实 Alpha 透明通道\.{3})$/.test(value) ? '' : value;
+    }
+
     function setNodeStatus(id, text) {
       const node = nodes.find((item) => item.id === id);
       if (!node) return;
       const publicText = publicNodeStatus(text);
       node.status = publicText;
       const el = canvas.querySelector(`[data-id="${id}"] .status:not([data-resolution-hint])`);
-      if (el) el.textContent = publicText;
+      if (el) el.textContent = el.hasAttribute("data-generator-status") ? generatorStatusText(publicText) : publicText;
       const generateButton = canvas.querySelector(`[data-id="${id}"] [data-generate]`);
       if (generateButton) {
         generateButton.classList.toggle("generating", imageGenerationJobs.has(id) || /^正在生成/.test(publicText));
@@ -20142,7 +20176,7 @@ ${formatInstruction}`;
 
       const transparentPngRequested = node.type === "png"
         ? node.transparentBackground !== false
-        : Boolean(node.transparentBackground) || promptRequestsTransparentPng(node.prompt);
+        : !specialImageRequested(node) && (Boolean(node.transparentBackground) || promptRequestsTransparentPng(node.prompt));
       const transparentEditPrompt = [
         node.prompt || "",
         "这是严格的图片抠图任务，不是重新生成图片。必须以用户上传的原图为唯一依据，只移除背景。",
@@ -20153,10 +20187,14 @@ ${formatInstruction}`;
       const requestResolution = node._forceBaseGeneration ? "1K" : imageNativeResolutionForModel(node.model, selectedResolution);
       const maskedReference = node.type === "outpaint" ? null : references.find((item) => item?.maskUrl && item?.url) || null;
       const markupReference = references.find(item => item?.markupUrl && item?.url) || null;
+      const svgFiles = new Map();
+      if (nativeSvgRequested(node)) {
+        for (let index = 0; index < references.length; index++) svgFiles.set(references[index], await svgEditReferenceFile(references[index], index, signal));
+      }
       let preparedMarkup = null;
       if (markupReference) {
-        const original = await referenceToFile(markupReference, 0);
-        const overlay = await referenceToFile({url:markupReference.markupUrl}, 1);
+        const original = svgFiles.get(markupReference) || await referenceToFile(markupReference, 0);
+        const overlay = nativeSvgRequested(node) ? await svgEditReferenceFile({url:markupReference.markupUrl}, 0, signal) : await referenceToFile({url:markupReference.markupUrl}, 1);
         if (!original || !overlay) throw new Error('圈画原图或标注无法读取，请重新打开圈画编辑器。');
         preparedMarkup = await window.WandouImageMarkup.prepare(original, overlay, {signal, mask:maskedReference?.maskUrl});
       }
@@ -20241,9 +20279,10 @@ ${formatInstruction}`;
       if (nativeSvgRequested(node)) {
         imagePayload.output_format = 'svg';
         imagePayload.n = 1;
-        imagePayload.prompt = String(node.prompt || '') + '\n输出可编辑的静态 SVG 矢量图，使用路径、形状与分组，保持完整构图。';
+        imagePayload.prompt += '\n输出可编辑的静态 SVG 矢量图，使用路径、形状与分组，保持完整构图。';
         delete imagePayload.resolution; delete imagePayload.response_format;
-        return {body:JSON.stringify(imagePayload),isFormData:false,forceGenerationEndpoint:true};
+        delete imagePayload.stream; delete imagePayload.partial_images; delete imagePayload.output_compression;
+        if (!references.length) return {body:JSON.stringify(imagePayload),isFormData:false,forceGenerationEndpoint:true};
       }
 
       if (node.type === "outpaint" && references[0]?.url) {
@@ -20275,11 +20314,13 @@ ${formatInstruction}`;
       for (let index = 0; index < orderedImageReferences.length; index++) {
         const reference = orderedImageReferences[index];
         const file = markupReference && reference === markupReference ? preparedMarkup.imageFile : maskedReference && reference === maskedReference
-          ? await referenceToPngFile(reference, index, maskedReference.maskWidth, maskedReference.maskHeight)
-          : await referenceToFile(reference, index);
+          ? await referenceToPngFile(svgFiles.has(reference) ? {...reference,url:await blobToDataUrl(svgFiles.get(reference))} : reference, index, maskedReference.maskWidth, maskedReference.maskHeight)
+          : svgFiles.get(reference) || await referenceToFile(reference, index);
         if (file) {
-          form.append("image", file, file.name);
+          form.append(nativeSvgRequested(node) ? "image[]" : "image", file, file.name);
           fileCount += 1;
+        } else if (nativeSvgRequested(node)) {
+          throw new Error(`第 ${index + 1} 张 SVG 参考图读取失败，未发送生成请求；请重新上传这张参考图。`);
         } else if (/^https?:\/\//i.test(orderedImageReferences[index].url)) {
           form.append("image", orderedImageReferences[index].url);
           form.append("image_url", orderedImageReferences[index].url);
@@ -20287,9 +20328,10 @@ ${formatInstruction}`;
           urlFallbackCount += 1;
         }
       }
+      if (nativeSvgRequested(node) && fileCount !== orderedImageReferences.length) throw new Error('SVG 参考图未全部准备完成，未发送生成请求。');
       if (preparedMarkup) form.append('markup', preparedMarkup.markupFile, 'markup.png');
       if (maskedReference) {
-        const maskFile = await referenceToFile({ url: maskedReference.maskUrl }, 999);
+        const maskFile = nativeSvgRequested(node) ? await svgEditReferenceFile({url:maskedReference.maskUrl}, 0, signal) : await referenceToFile({ url: maskedReference.maskUrl }, 999);
         if (!maskFile) throw new Error("局部遮罩无法转换为接口可读取的 PNG，请重新涂抹并保存遮罩。");
         form.append("mask", maskFile, "mask.png");
       }
@@ -20318,15 +20360,16 @@ ${formatInstruction}`;
       };
     }
 
-    function collectReferenceItems(inputMediaList) {
+    function collectReferenceItems(inputMediaList, forEditor = false) {
       const seen = new Set();
       const items = [];
       (inputMediaList || []).forEach((source) => {
-        referenceCandidatesForSource(source).forEach((item) => {
+        referenceCandidatesForSource(source, forEditor).forEach((item) => {
           if (!item?.url || item.mediaType === "video" || item.mediaType === "audio" || seen.has(item.url)) return;
           seen.add(item.url);
-          items.push({
+          items.push(forEditor ? item : {
             ...item,
+            ...(item.comments ? {comments:structuredClone(item.comments)} : {}),
             width: item.width || source.width,
             height: item.height || source.height
           });
@@ -20335,14 +20378,24 @@ ${formatInstruction}`;
       return items;
     }
 
-    function referenceCandidatesForSource(source) {
+    function referenceCandidatesForSource(source, forEditor = false) {
       if (!source) return [];
-      const refs = normalizeReferences(source).map((item) => ({ ...item }));
-      const direct = [];
-      if (source.fullUrl) direct.push({ url: source.fullUrl, mediaType: source.mediaType || "image", width: source.width, height: source.height, name: source.title || "效果图原图" });
-      if (source.mediaUrl) direct.push({ url: source.mediaUrl, mediaType: source.mediaType || "image", width: source.width, height: source.height, name: source.title || "效果图" });
-      if (source.previewUrl) direct.push({ url: source.previewUrl, mediaType: source.mediaType || "image", width: source.width, height: source.height, name: source.title || "效果图预览" });
-      return source.type === "result" ? [...direct, ...refs] : [...refs, ...direct];
+      const refs = normalizeReferences(source);
+      let items = refs;
+      if (source.type === "result" || !refs.length) {
+        // A rendered result has one logical image. Its thumbnail is a fallback.
+        const url = source.fullUrl || source.mediaUrl || refs[0]?.url || source.previewUrl;
+        if (!url) return [];
+        let ref = refs.find(item => item.url === url);
+        if (!ref) {
+          const displayed = refs.find(item => item.url === source.mediaUrl || item.url === source.previewUrl);
+          ref = {mediaType:source.mediaType || "image", name:source.title, ...displayed, url, width:source.width, height:source.height};
+          // Markup edits must belong to a persisted reference, including older results with only a thumbnail entry.
+          if (forEditor) refs.unshift(ref);
+        }
+        items = [ref];
+      }
+      return forEditor ? items : items.map(item => ({...item}));
     }
 
     async function referenceToFile(reference, index) {
@@ -21264,7 +21317,11 @@ ${formatInstruction}`;
       }
     }
 
-    function loadCanvasImage(src) {
+    async function loadCanvasImage(src) {
+      if (typeof src === "string" && src.startsWith(localMediaPrefix)) {
+        const loaded = await loadImageForCanvas(src);
+        return { image: loaded.image, release: loaded.revoke };
+      }
       return new Promise(async (resolve, reject) => {
         let objectUrl = "";
         const image = new Image();
@@ -21475,7 +21532,11 @@ ${formatInstruction}`;
       }
     }
 
-    function makeTransparentPngDataUrl(src, targetSize) {
+    async function makeTransparentPngDataUrl(src, targetSize) {
+      if (typeof src === "string" && src.startsWith(localMediaPrefix)) {
+        src = await getLocalMedia(src);
+        if (!src || src.startsWith(localMediaPrefix)) throw new Error("本地原图暂时无法读取，请稍后重试");
+      }
       const { width, height } = parseSize(targetSize);
       return new Promise(async (resolve) => {
         let objectUrl = "";
@@ -21605,7 +21666,12 @@ ${formatInstruction}`;
       }
     }
 
-    function loadImageForCanvas(src) {
+    async function loadImageForCanvas(src) {
+      if (typeof src === "string" && src.startsWith(localMediaPrefix)) {
+        const resolved = await getLocalMedia(src);
+        if (!resolved || resolved.startsWith(localMediaPrefix)) throw new Error("本地图片暂时无法读取，请关闭后重试");
+        src = resolved;
+      }
       return new Promise(async (resolve, reject) => {
         let objectUrl = "";
         const img = new Image();
@@ -21950,14 +22016,24 @@ ${formatInstruction}`;
       const animated = /^(gif|apng|webp)$/i.test(String(previewNode?.imageOutputFormat || previewNode?.outputFormat || "")) || /^image\/(gif|webp|apng)$/i.test(String(previewNode?.mimeType || "")) || /^data:image\/(gif|webp|apng)[;,]/i.test(String(src || ""));
       const previewSrc = activeLightbox.mode === "image" && !animated && options.previewSrc && options.previewSrc !== src ? options.previewSrc : "";
       const lightboxSession = activeLightbox;
-      lightboxImage.src = isVideo ? "" : (previewSrc || src);
+      const storedOriginal = typeof src === "string" && src.startsWith(localMediaPrefix);
+      lightboxImage.src = isVideo ? "" : (previewSrc || (storedOriginal ? "" : src));
       lightboxVideo.src = isVideo ? src : "";
-      if (previewSrc) requestAnimationFrame(() => {
+      if (!isVideo && (previewSrc || storedOriginal)) requestAnimationFrame(async () => {
+        if (activeLightbox !== lightboxSession || !lightbox.classList.contains("open")) return;
+        let readable = src;
+        try {
+          if (storedOriginal) readable = await getLocalMedia(src);
+          if (!readable || readable.startsWith(localMediaPrefix)) throw new Error("原图暂时无法读取");
+        } catch (error) {
+          if (activeLightbox === lightboxSession && lightbox.classList.contains("open")) showToast("原图暂时无法读取，请稍后重试", "error");
+          return;
+        }
         if (activeLightbox !== lightboxSession || !lightbox.classList.contains("open")) return;
         const original = new Image();
-        original.onload = () => { if (activeLightbox === lightboxSession && lightbox.classList.contains("open")) lightboxImage.src = src; };
+        original.onload = () => { if (activeLightbox === lightboxSession && lightbox.classList.contains("open")) lightboxImage.src = readable; };
         original.onerror = () => { if (activeLightbox === lightboxSession) showToast("原图加载失败，当前显示预览图", "error"); };
-        original.src = src;
+        original.src = readable;
       });
       lightboxCopy.hidden = isVideo;
       lightboxPrompt.hidden = isVideo || !activeLightboxPromptText();
@@ -21970,7 +22046,7 @@ ${formatInstruction}`;
       if (activeLightbox.mode === "paint") {
         loadPaintCanvas(src).catch((error) => {
           console.warn("Reference mask editor could not load", error);
-          if (activeLightbox.mode === "paint" && activeLightbox.src === src) {
+          if (activeLightbox === lightboxSession && activeLightbox.mode === "paint" && activeLightbox.src === src) {
             paintReady = false;
             paintCanvas.classList.remove("is-loading");
             showToast("参考图加载失败，请关闭后重试");
@@ -22077,8 +22153,11 @@ ${formatInstruction}`;
           savedSelection.revoke();
         } catch (error) {
           console.warn("Mask preview could not be restored", error);
+          if (loadToken !== paintLoadToken || activeLightbox.mode !== "paint" || activeLightbox.src !== src) return;
+          throw new Error("已保存的选区暂时无法读取，请关闭后重试");
         }
       }
+      if (loadToken !== paintLoadToken || activeLightbox.mode !== "paint" || activeLightbox.src !== src) return;
       const doodleCtx = paintDoodleCanvas.getContext("2d");
       doodleCtx.clearRect(0, 0, width, height);
       if (reference?.doodleUrl) {
@@ -22086,7 +22165,7 @@ ${formatInstruction}`;
           const savedDoodle = await loadImageForCanvas(reference.doodleUrl);
           if (loadToken === paintLoadToken && activeLightbox.mode === "paint" && activeLightbox.src === src) doodleCtx.drawImage(savedDoodle.image, 0, 0, width, height);
           savedDoodle.revoke();
-        } catch (error) { console.warn("Doodle preview could not be restored", error); }
+        } catch (error) { console.warn("Doodle preview could not be restored", error); if (loadToken !== paintLoadToken || activeLightbox.mode !== "paint" || activeLightbox.src !== src) return; throw new Error("已保存的涂鸦暂时无法读取，请关闭后重试"); }
       }
       if (loadToken !== paintLoadToken || activeLightbox.mode !== "paint" || activeLightbox.src !== src) return;
       renderPaintComposite();
@@ -22952,6 +23031,10 @@ ${formatInstruction}`;
     }
 
     async function imageToSizedBlobUrl(src, width, height, keepTransparent = false) {
+      if (typeof src === "string" && src.startsWith(localMediaPrefix)) {
+        src = await getLocalMedia(src);
+        if (!src || src.startsWith(localMediaPrefix)) throw new Error("本地原图暂时无法读取，请稍后重试");
+      }
       return new Promise(async (resolve) => {
         let objectUrl = "";
         const img = new Image();
@@ -23821,8 +23904,11 @@ ${formatInstruction}`;
 
     function resolveLoadedMedia(value, mediaCache) {
       if (typeof value !== "string" || !value.startsWith(localMediaPrefix)) return Promise.resolve(value || "");
-      if (!mediaCache) return getLocalMedia(value);
-      if (!mediaCache.has(value)) mediaCache.set(value, getLocalMedia(value));
+      // A temporarily unavailable file is not a deleted reference. Keep its
+      // durable identifier so a later read/save cannot erase the original link.
+      const read = () => getLocalMedia(value).then(resolved => resolved || value);
+      if (!mediaCache) return read();
+      if (!mediaCache.has(value)) mediaCache.set(value, read());
       return mediaCache.get(value);
     }
 
@@ -24424,6 +24510,7 @@ ${formatInstruction}`;
       galleryPreviewRequest += 1;
       clearTimeout(galleryCardClickTimer);
       galleryOverlay.classList.remove("open");
+      window.WandouCanvasPreview?.release(galleryGrid);
       galleryMenu.classList.remove("open");
     }
 
@@ -24441,6 +24528,7 @@ ${formatInstruction}`;
           ? node.mediaType === "video" || node.title === "效果视频"
           : node.mediaType === "image" && node.title !== "效果视频";
       }) : resultNodes();
+      window.WandouCanvasPreview?.release(galleryGrid);
       galleryGrid.innerHTML = items.length ? items.map((node) => {
         const preview = node.mediaType === "video"
           ? `<video src="${favoriteMediaUrl(node)}" muted playsinline preload="metadata"></video>`
@@ -24454,6 +24542,7 @@ ${formatInstruction}`;
           </article>
         `;
       }).join("") : `<div class="hint">${galleryTab === "deleted" ? "暂无已删除效果图。" : `还没有生成${galleryMode === "video" ? "视频" : "效果图"}。`}</div>`;
+      for (const image of galleryGrid.querySelectorAll('img[src^="indexed-media:"]')) window.WandouCanvasPreview?.setSource(image, image.getAttribute("src"));
     }
 
     function resultMetaText(node) {
@@ -24465,7 +24554,7 @@ ${formatInstruction}`;
     function favoriteNodes(mode = favoriteMode) {
       return nodes.filter((node) => {
         if (!node.favorite) return false;
-        if (mode === "image") return node.mediaType === "image" && (node.mediaUrl || normalizeReferences(node).length);
+        if (mode === "image") return node.mediaType === "image" && (node.mediaUrl || node.fullUrl || node.previewUrl || normalizeReferences(node).length);
         return node.type === "keyword" || node.mediaType === "text" || Boolean(node.prompt || node.text);
       });
     }
@@ -24479,6 +24568,7 @@ ${formatInstruction}`;
     function closeFavorites() {
       clearTimeout(favoriteCardClickTimer);
       favoriteOverlay.classList.remove("open");
+      window.WandouCanvasPreview?.release(favoriteGrid);
     }
 
     function renderFavorites() {
@@ -24501,7 +24591,9 @@ ${formatInstruction}`;
       });
       const imageCards = savedImages.map((item) => `<article class="favorite-card" data-fav-image="${escapeHtml(item.url)}"><img src="${escapeHtml(item.url)}" alt="单图收藏"><div class="meta-line">${escapeHtml(item.name || "图片收藏")}</div></article>`);
       const cards = [...imageCards, ...nodeCards];
+      window.WandouCanvasPreview?.release(favoriteGrid);
       favoriteGrid.innerHTML = cards.length ? cards.join("") : `<div class="hint">还没有${favoriteMode === "image" ? "图片收藏" : "提示词收藏"}。</div>`;
+      for (const image of favoriteGrid.querySelectorAll('img[src^="indexed-media:"]')) window.WandouCanvasPreview?.setSource(image, image.getAttribute("src"));
     }
 
     function galleryNode() {

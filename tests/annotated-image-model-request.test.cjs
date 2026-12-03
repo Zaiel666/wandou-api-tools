@@ -12,7 +12,7 @@ assert.ok(start >= 0 && end > start, "image request builder must exist");
 const editModelStart = source.indexOf("    function imageEditModelError(");
 const editModelEnd = source.indexOf("\n    async function callApi(", editModelStart);
 assert.ok(editModelStart >= 0 && editModelEnd > editModelStart, "masked-edit model validation must exist");
-const promptStart = source.indexOf("    function generatorPromptWithAnnotations(node, prompt, references = []) {");
+const promptStart = source.indexOf("    function generatorPromptWithAnnotations(");
 const promptEnd = source.indexOf("\n    async function appendGeneratorAnnotationGuide(", promptStart);
 assert.ok(promptStart >= 0 && promptEnd > promptStart, "annotation prompt builder must exist");
 
@@ -28,6 +28,10 @@ class TestFormData {
 }
 
 const context = {
+  window: {WandouImageCapabilities:require(path.join(app, 'image-model-capabilities.js'))},
+  imageNativeRequestSize: (node, target) => context.window.WandouImageCapabilities.nativeSize(node.model, node.resolution, target),
+  imageNativeResolutionForModel: (_model, tier) => tier,
+  nativeImageApiHost: () => "",
   FormData: TestFormData,
   imageGenerationApiModel: (model) => model,
   isGptImageModel: (model) => /^gpt-image-2(?:$|[-.])/i.test(model),
@@ -40,6 +44,7 @@ const context = {
   referenceToPngFile: async () => ({ name:"reference.png" }),
   referenceToFile: async () => ({ name:"mask.png" })
 };
+context.window.WandouImageOptions = require(path.join(app, "image-generation-options.js"));
 vm.runInNewContext(`${source.slice(editModelStart, editModelEnd)}\n${source.slice(start, end)}\nthis.buildApiRequest = buildApiRequest;`, context);
 const promptContext = {
   generatorAnnotationItems: () => [

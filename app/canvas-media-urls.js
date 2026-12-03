@@ -34,6 +34,11 @@
     return result;
   }
   async function toDataUrl(value) {
+    if (typeof value === 'string' && value.startsWith('indexed-media:')) {
+      const readable = typeof getLocalMedia === 'function' ? await getLocalMedia(value) : await resolve(value.slice('indexed-media:'.length));
+      if (!readable || readable.startsWith('indexed-media:')) throw new Error('本地参考图暂时无法读取，请恢复图片后重试，未发送生成请求');
+      return toDataUrl(readable);
+    }
     if (!storedReference(value)) return value;
     const response = await fetch(value);
     if (!response.ok) throw new Error('本地原图读取失败，请重新打开项目或恢复原图');
@@ -49,7 +54,7 @@
       const copy = { ...reference };
       for (const field of fields) {
         const value = copy[field];
-        if (!storedReference(value)) continue;
+        if (!storedReference(value) && !(typeof value === 'string' && value.startsWith('indexed-media:'))) continue;
         if (!cache.has(value)) cache.set(value, toDataUrl(value));
         copy[field] = await cache.get(value);
       }
@@ -64,7 +69,7 @@
       const content = [];
       for (const item of message.content) {
         const value = item?.image_url?.url;
-        if (!storedReference(value)) { content.push(item); continue; }
+        if (!storedReference(value) && !(typeof value === 'string' && value.startsWith('indexed-media:'))) { content.push(item); continue; }
         if (!cache.has(value)) cache.set(value, toDataUrl(value));
         content.push({ ...item, image_url: { ...item.image_url, url: await cache.get(value) } });
       }

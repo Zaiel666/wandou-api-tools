@@ -145,7 +145,8 @@
   async function download(source, entry) {
     const controller = new AbortController();
     entry.controller = controller;
-    const timer = setTimeout(() => controller.abort(), 8000);
+    // Local verified files can queue behind other large originals on a slow disk.
+    const timer = setTimeout(() => controller.abort(), source.startsWith('wandou-media:') ? 60000 : 8000);
     try {
       const response = await fetch(source, {signal:controller.signal});
       if (!response.ok) return null;
@@ -216,7 +217,6 @@
     record.request=entry;inflight.set(source,entry);
     // Remote slots cover download AND decode, so at most three original Blobs
     // wait in memory. Local/small previews still bypass the remote queue.
-    const remote = /^(https?:|wandou-media:)/i.test(source);
     const task=sourceCacheKey(source).then(async key=>{
       let releaseRemote;
       try {
@@ -224,12 +224,19 @@
       if(!hasConsumers(entry))return null;
       const cached=cache.get(key);
       if(cached){cache.delete(key);cache.set(key,cached);return cached.result;}
+      let readable=source;
+      const stored=source.startsWith('indexed-media:') ? source : global.WandouMediaUrls?.storedReference(source);
+      if(stored && typeof getLocalMedia==='function')readable=await getLocalMedia(stored);
+      if(!readable || readable.startsWith('indexed-media:'))return null;
+      if(!hasConsumers(entry))return null;
+      const remote = /^(https?:|wandou-media:)/i.test(readable);
       if(remote) {
         releaseRemote=await acquireRemoteWork(entry);
         if(!releaseRemote || !hasConsumers(entry))return null;
       }
-      const blob=remote ? await download(source,entry) : null;
-      if (!hasConsumers(entry) || (remote && !blob)) return null; // Native img may still load a non-CORS URL.
+      const blob=remote ? await download(readable,entry) : null;
+      if (!hasConsumers(entry)) return null;
+      if(remote && !blob)return {displaySource:readable}; // Native img may still load a non-CORS URL.
       if(blob) {
         entry.bufferedBytes=blob.size;remoteBufferedBytes+=blob.size;
         peakRemoteBufferedBytes=Math.max(peakRemoteBufferedBytes,remoteBufferedBytes);
@@ -247,12 +254,12 @@
         try {
           const decoder=getWorker(),id=++nextId;
           const timer=setTimeout(()=>{pending.delete(id);resolve(null);decoder.terminate();if(worker===decoder)worker=null;URL.revokeObjectURL(workerUrl);},10000);
-          pending.set(id,{resolve,timer});decoder.postMessage({id,source,blob});
+          pending.set(id,{resolve,timer});decoder.postMessage({id,source:readable,blob});
           completedDecodes++;
         } catch (_) { resolve(null); }
         });
       });
-      queue=decoded;return await decoded;
+      queue=decoded;return await decoded || {displaySource:readable};
       } finally {releaseRemote?.();}
     }).then(result=>{
       if(!entry.noCache && hasConsumers(entry))cacheResult(entry.cacheKey,result);
@@ -303,7 +310,7 @@
       await Promise.all(record.sources.map(async source=>dropCached(await sourceCacheKey(source))));
       if(records.get(image)!==record || !image.isConnected)return;
       button.remove();record.retry=null;record.index=0;record.source=record.sources[0];
-      record.failed=false;record.started=false;record.finished=false;activate(image,record);
+      record.autoRetries=0;record.failed=false;record.started=false;record.finished=false;activate(image,record);
     });
     record.retry=button;image.after(button);
   }
@@ -311,17 +318,23 @@
     const record={image,sources,index:0,source:sources[0]||'',active,started:false,generation:0};
     record.onLoad=()=>{
       if(records.get(image)!==record)return;
+      record.autoRetries=0;
       clearTimeout(record.loadTimer);record.retry?.remove();record.retry=null;
     };
     record.onError=()=>{
       if(records.get(image)!==record || !record.active || record.failed || !record.source)return;
       record.generation++;detachRequest(record);
+      const failedSource=record.source;sourceCacheKey(failedSource).then(dropCached).catch(()=>{});
       clearTimeout(record.loadTimer);clearTimeout(record.timer);
       if(record.objectUrl){URL.revokeObjectURL(record.objectUrl);record.objectUrl=null;}
       image.removeAttribute('src');record.started=false;record.finished=false;
       record.width=record.height=undefined;
       if(++record.index<record.sources.length){record.source=record.sources[record.index];activate(image,record);}
-      else {record.failed=true;showRetry(image,record);}
+      else if((record.autoRetries||0)<2){
+        record.autoRetries=(record.autoRetries||0)+1;
+        record.index=0;record.source=record.sources[0];
+        record.timer=setTimeout(()=>activate(image,record),record.autoRetries*500);
+      }else {record.failed=true;showRetry(image,record);}
     };
     image.addEventListener('load',record.onLoad);image.addEventListener('error',record.onError);
     records.set(image,record);return record;
@@ -335,8 +348,10 @@
     // Visibility is already managed by our observer; native lazy loading can
     // otherwise leave a freshly replaced result waiting indefinitely.
     image.loading='eager';image.decoding='async';
-    clearTimeout(record.loadTimer);record.loadTimer=setTimeout(record.onError,12000);
-    image.src=record.objectUrl || record.source;
+    const displaySource=record.objectUrl || result?.displaySource || record.source;
+    if(displaySource.startsWith('indexed-media:')){record.onError();return;}
+    clearTimeout(record.loadTimer);record.loadTimer=setTimeout(record.onError,/^(wandou-media:|indexed-media:)/.test(record.source)?60000:12000);
+    image.src=displaySource;
   }
   function activate(image,record) {
     if(records.get(image)!==record || !record.source || !record.active || record.failed)return;
@@ -367,9 +382,9 @@
         else suspend(entry.target,record);
       }
     },{root:document.querySelector('.canvas-wrap'),rootMargin:'300px'});
-    for(const image of root.querySelectorAll('.preview img:not(.ui-icon), .thumb img:not(.ui-icon)')){
+    for(const image of root.querySelectorAll('.preview img:not(.ui-icon), .thumb img:not(.ui-icon), img[src^="indexed-media:"]')){
       const source=image.getAttribute('src');
-      if(!source || !/^(data:image|blob:|https?:|wandou-media:)/i.test(source))continue;
+      if(!source || !/^(data:image|blob:|https?:|wandou-media:|indexed-media:)/i.test(source))continue;
       image.removeAttribute('src');image.decoding='async';
       const previous=records.get(image);if(previous)clearRecord(image,previous);
       const record=makeRecord(image,[source],!observer);

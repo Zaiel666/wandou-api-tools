@@ -91,10 +91,10 @@ for(const format of ['svg','gif'])check(`${format} new entry rejects invalid ori
  const value=await page.evaluate(()=>{const n=nodes.find(n=>n.type==='result');return{full:n?.fullUrl,status:n?.status};});assert.equal(calls.length,1);assert.ok(!value.full);assert.match(value.status,/失败.*未自动重复/);assert.deepEqual(errors,[]);
 });
 
-check('SVG sidebar blocks reference editing and unsupported models locally, while PNG remains selectable',async t=>{
+check('SVG sidebar builds reference editing and blocks unsupported models locally, while PNG remains selectable',async t=>{
  const{page,calls,errors}=await fixture(t);await entry(page,'svg');
- const value=await page.evaluate(async png=>{generator.references=[{url:png,mediaType:'image'}];await generateFromNode(generator.id);const reference=generator.status;generator.references=[];generator.model='gpt-image-2.5-1k';await generateFromNode(generator.id);const model=generator.status;render({skipSave:true});return{reference,model};},'data:image/png;base64,'+png.toString('base64'));
- assert.equal(calls.length,0);assert.match(value.reference,/参考图/);assert.match(value.model,/2\.6/);await page.locator('[data-image-format="png"]').click();assert.equal(await page.evaluate(()=>generator.imageOutputFormat),'png');assert.doesNotMatch(await page.evaluate(()=>generator.title),/SVG|GIF/);assert.deepEqual(errors,[]);
+ const value=await page.evaluate(async png=>{generator.references=[{url:png,mediaType:'image'}];const request=await buildApiRequest(generator,generator.references),files=request.body.getAll('image[]'),reference={format:request.body.get('output_format'),files:await Promise.all(files.map(async file=>Array.from(new Uint8Array(await file.arrayBuffer()))))};generator.references=[];generator.model='gpt-image-2.5-1k';await generateFromNode(generator.id);const model=generator.status;render({skipSave:true});return{reference,model};},'data:image/png;base64,'+png.toString('base64'));
+ assert.equal(calls.length,0);assert.equal(value.reference.format,'svg');assert.equal(value.reference.files.length,1);assert.equal(hash(Buffer.from(value.reference.files[0])),hash(png));assert.match(value.model,/2\.6/);await page.locator('[data-image-format="png"]').click();assert.equal(await page.evaluate(()=>generator.imageOutputFormat),'png');assert.doesNotMatch(await page.evaluate(()=>generator.title),/SVG|GIF/);assert.deepEqual(errors,[]);
 });
 
 for(const listed of [true,false])check(`new SVG/GIF entries preserve compatible channel-two selection ${listed?'in the catalog':'missing from cached catalog'}`,async t=>{

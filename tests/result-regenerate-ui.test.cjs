@@ -17,8 +17,8 @@ const { chromium } = require("playwright");
     const seeded = await page.evaluate(() => {
       const makeImage = (color) => {
         const canvas = document.createElement("canvas");
-        canvas.width = 96;
-        canvas.height = 128;
+        canvas.width = 768;
+        canvas.height = 1024;
         const context = canvas.getContext("2d");
         context.fillStyle = color;
         context.fillRect(0, 0, canvas.width, canvas.height);
@@ -47,8 +47,8 @@ const { chromium } = require("playwright");
         mediaUrl: originalUrl,
         previewUrl: originalUrl,
         fullUrl: originalUrl,
-        width: 96,
-        height: 128,
+        width: 768,
+        height: 1024,
         autoSplitIndex: 1,
         autoSaveBatchFolder: "ui-regenerate-test",
         pending: false,

@@ -1,0 +1,23 @@
+.canvas-wire .line-path { pointer-events: none; }
+.canvas-wire .wire-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: calc(18px * var(--wire-inverse-zoom, 1));
+  pointer-events: visibleStroke;
+  cursor: pointer;
+}
+.canvas-wire .line-cut { pointer-events: none; }
+.canvas-wire:is(:hover, :focus-within) .line-cut {
+  pointer-events: visiblePainted;
+  opacity: 1;
+}
+.canvas-wire .line-cut > * { transform: scale(var(--wire-inverse-zoom, 1)); }
+.canvas-wire .line-cut:focus-visible circle { stroke: var(--blue); stroke-width: 3; }
+.node.generator .annotation-details { margin: 3px 0; font-size: 12px; }
+.node.generator .annotation-details > summary { width: fit-content; padding: 3px 0; cursor: pointer; }
+.node.generator .annotation-details .generator-annotation-list {
+  max-height: 9em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 3px 0;
+}

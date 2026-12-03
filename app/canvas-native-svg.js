@@ -10,7 +10,7 @@ function nativeSvgModelSupported(model) {
 
 function nativeSvgFormatRowHtml(node) {
   if (node.type !== 'generator') return '';
-  return window.WandouImageOptions.render({...node, model:imageGenerationApiModel(node.model)}, {includeFormat:true, disabled:imageGenerationJobs.has(node.id)});
+  return window.WandouImageOptions.render({...node, model:imageGenerationApiModel(node.model)}, {includeFormat:true, compact:true, disabled:imageGenerationJobs.has(node.id)});
 }
 
 function nativeSvgRequestError(node, references = []) {
@@ -18,7 +18,7 @@ function nativeSvgRequestError(node, references = []) {
   if (node.type !== 'generator') return '原生 SVG 请使用图片生成节点；图片编辑、抠图和扩图请使用 PNG。';
   if (!nativeSvgModelSupported(node.model)) return '原生 SVG 需要 GPT-Image-2.6 Flare 或 Sunburst。请切换模型或选择 PNG。';
   if (node.autoSplit) return '原生 SVG 暂不使用自动拆分，请关闭自动拆分后生成。';
-  if (references.length) return '原生 SVG 当前支持文字生成。请移除参考图及图片连线，或选择 PNG 进行图片编辑。';
+  if (references.length > 16) return 'SVG 编辑最多支持 16 张参考图，请减少参考图后再生成。';
   return '';
 }
 
@@ -34,6 +34,32 @@ async function nativeSvgReferenceFile(blob, index) {
   if (vector.previewFallback || !vector.previewUrl.startsWith('data:image/png')) throw new Error('SVG 参考图转换失败，原件已保留；请先导出 PNG 副本再作为参考图。');
   const raster = await fetch(vector.previewUrl).then(response => response.blob());
   return new File([raster], `reference-${index + 1}.png`, {type:'image/png'});
+}
+
+async function svgEditReferenceFile(reference, index, signal) {
+  try {
+    if (signal?.aborted) throw new DOMException('已取消', 'AbortError');
+    if (!reference?.url) throw new Error('缺少图片');
+    const response = await fetchMaybeProxied(reference.url, {signal});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blob = await response.blob();
+    if (signal?.aborted) throw new DOMException('已取消', 'AbortError');
+    const type = await window.WandouImageExport.detectFileType(blob);
+    let file;
+    if (type === 'image/svg+xml') file = await nativeSvgReferenceFile(blob, index);
+    else {
+      if (!['image/png','image/jpeg','image/webp'].includes(type)) throw new Error('请使用 PNG、JPEG、WebP 或 SVG 图片');
+      file = new File([blob], `reference-${index + 1}.${type === 'image/jpeg' ? 'jpg' : type.split('/')[1]}`, {type});
+    }
+    const bitmap = await createImageBitmap(file);
+    try { if (!(bitmap.width > 0 && bitmap.height > 0)) throw new Error('图片无法解码'); }
+    finally { bitmap.close(); }
+    if (signal?.aborted) throw new DOMException('已取消', 'AbortError');
+    return file;
+  } catch (error) {
+    if (signal?.aborted || error?.name === 'AbortError') throw error;
+    throw new Error(`第 ${index + 1} 张 SVG 参考图读取失败：${error.message}。未发送生成请求，请重新上传这张图片。`);
+  }
 }
 
 async function completeNativeSvgResult({sourceNode, pending, rawUrl, signal, ensureCurrent, apiSeconds, startedAt}) {

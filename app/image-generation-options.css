@@ -29,3 +29,17 @@ html[data-wd-theme] body .fixed[class*="bottom"] .wd-workbench-generation button
 .wd-animation-toggle { display: inline-flex; align-items: center; min-height: 30px; margin: 6px; padding: 5px 10px; border: 1px solid currentColor; border-radius: 7px; font-size: 12px; }
 @media (max-width: 1100px) { .wd-generation-animation { grid-template-columns: 1fr; } .wd-workbench-generation .wd-generation-options { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .wd-generation-options * { transition: none !important; animation: none !important; } }
+/* Compact node controls; workbench and result-card feedback retain their layout. */
+.node.generator [data-resolution-hint], .node.generator [data-generator-status]:empty { display:none !important; }
+.node.generator .prompt-composer-shell .generator-reference-field { margin:0 0 4px; }
+.node.generator .prompt-composer-shell .generator-reference-field .upload-box { min-height:0; padding:0 0 4px; gap:6px; }
+.node.generator .prompt-composer-shell .generator-reference-field :is(.thumb,.add-thumb) { width:72px; min-width:72px; height:68px; min-height:68px; flex:0 0 72px; }
+.node.generator .prompt-composer-shell .generator-reference-field .add-thumb { gap:4px; }
+.node.generator .prompt-composer-shell .generator-reference-field .add-thumb svg { width:20px; height:20px; }
+.node.generator .prompt-composer-shell .generator-reference-field .add-thumb > span { font-size:11px; }
+.node.generator .prompt-composer-footer { padding-top:6px; }
+.node.generator .wd-generation-options .wd-generation-row { margin:4px 0; }
+.node.generator .wd-generation-help { margin:4px 0 6px; }
+.node.generator .test-generator-options { margin:4px 0 6px; gap:8px; }
+.node.generator :is(.auto-split-hint,.transparent-background-hint,.wd-generation-help) { display:none; }
+.node.generator .test-generator-options .form-row { padding:5px 8px; gap:0 6px; }

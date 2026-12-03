@@ -54,14 +54,13 @@ test('SVG save/reopen and download cancellation preserve original UTF8 bytes and
  assert.equal(Buffer.from(output.exported[0].bytes).toString('utf8'),svg);assert.equal(output.processing,'native-vector');assert.match(output.status,/取消/);
 }));
 
-test('SVG references and unsupported model reject before any request',()=>fixture(async(page,calls)=>{
+test('unsupported SVG model rejects before any request',()=>fixture(async(page,calls)=>{
  const result=await page.evaluate(async()=>{
-  generator.imageOutputFormat='svg';generator.references=[{url:'data:image/png;base64,AA==',mediaType:'image'}];
-  await generateFromNode(generator.id);const referenceStatus=generator.status;
+  generator.imageOutputFormat='svg';
   generator.references=[];generator.model='gpt-image-2.5-1k';await generateFromNode(generator.id);
-  return{referenceStatus,modelStatus:generator.status,count:nodes.filter(n=>n.type==='result').length};
+  return{modelStatus:generator.status,count:nodes.filter(n=>n.type==='result').length};
  });
- assert.equal(calls.length,0);assert.match(result.referenceStatus,/参考图/);assert.match(result.modelStatus,/2\.6/);assert.equal(result.count,0);
+ assert.equal(calls.length,0);assert.match(result.modelStatus,/2\.6/);assert.equal(result.count,0);
 }));
 
 test('invalid SVG response never becomes a visible result or retries a paid request',()=>fixture(async(page,calls,external)=>{

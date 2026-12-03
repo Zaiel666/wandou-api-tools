@@ -11,13 +11,13 @@
   function normalise(node = {}) {
     return {format: String(node.imageOutputFormat || node.outputFormat || 'png').toLowerCase(), quality: node.imageQuality || 'high', complexity: node.imageComplexity || 'high', frameCount: node.gifFrameCount == null ? 9 : Number(node.gifFrameCount), frameDurationMs: node.gifFrameDurationMs == null ? 200 : Number(node.gifFrameDurationMs)};
   }
-  function validate(node, references = []) {
+  function validate(node, references = [], options = {}) {
     const value = normalise(node), cap = capabilities(node);
     if (!formats.includes(value.format)) return '请选择 PNG、SVG 或 GIF 输出格式。';
     if (value.format !== 'png' && !cap[value.format]) return 'SVG 矢量和 GIF 动图需要 GPT-Image-2.6 Flare 或 Sunburst；请切换模型或选择 PNG。';
     if (cap.quality && !levels.includes(value.quality)) return '生成质量应选择低、中或高。';
     if (cap.complexity && !levels.includes(value.complexity)) return '复杂度应选择低、中或高。';
-    if (value.format === 'svg' && references?.length) return 'SVG 目前仅支持文字生成，请移除参考图，或改用 PNG / GIF。';
+    if (value.format === 'svg' && references?.length && !options.svgReferenceEditing) return 'SVG 目前仅支持文字生成，请移除参考图，或改用 PNG / GIF。';
     if (value.format === 'gif') {
       if (!Number.isInteger(value.frameCount) || value.frameCount < 2 || value.frameCount > 16) return 'GIF 帧数应为 2–16 的整数。';
       if (!Number.isInteger(value.frameDurationMs) || value.frameDurationMs < 20 || value.frameDurationMs > 2000 || value.frameDurationMs % 10) return 'GIF 每帧时长应为 20–2000 毫秒，且为 10 的倍数。';
@@ -43,10 +43,10 @@
     if (options.includeFormat) html += `<div class="form-row wd-generation-row"><label>输出格式</label><div class="choice-options wd-generation-formats">${formats.map((format, index) => `<button type="button" class="choice-option ${value.format === format ? 'active' : ''}" data-image-format="${format}" aria-pressed="${value.format === format}"${disabled || (format !== 'png' && !cap[format] ? ' disabled title="需要 GPT-Image-2.6 Flare 或 Sunburst"' : '')}>${['PNG 图片','SVG 矢量','GIF 动图'][index]}</button>`).join('')}</div></div>`;
     if (cap.quality) html += select('生成质量', 'imageQuality', value.quality);
     if (cap.complexity) html += select('内容复杂度', 'imageComplexity', value.complexity);
-    if (cap.quality) html += '<p class="wd-generation-help">生成质量影响细节与耗时；输出尺寸单独设置。</p>';
-    if (value.format === 'svg') html += '<p class="wd-generation-help">SVG 保留矢量原文件；仅文字生成，单次 1 张，不进行像素放大。需当前渠道开放对应模型。本软件的透明背景选项仅用于 PNG。</p>';
+    if (!options.compact && cap.quality) html += '<p class="wd-generation-help">生成质量影响细节与耗时；输出尺寸单独设置。</p>';
+    if (!options.compact && value.format === 'svg') html += '<p class="wd-generation-help">SVG 保留可编辑矢量原文件，单次 1 张；节点画布支持参考图编辑，需渠道开放 SVG 编辑权限。需当前渠道开放对应模型。本软件的透明背景选项仅用于 PNG。</p>';
     if (value.format === 'gif') html += `<div class="wd-generation-animation"><div class="form-row wd-generation-row"><label>帧数</label><input class="wd-generation-input" type="number" aria-label="GIF 帧数" data-image-option="gifFrameCount" min="2" max="16" step="1" value="${escape(value.frameCount)}"${disabled}></div><div class="form-row wd-generation-row"><label>每帧时长（毫秒）</label><input class="wd-generation-input" type="number" aria-label="GIF 每帧时长（毫秒）" data-image-option="gifFrameDurationMs" min="20" max="2000" step="10" value="${escape(value.frameDurationMs)}"${disabled}></div></div><p class="wd-generation-help">GIF 单次生成 1 个动画，尺寸由模型自动选择；保留原始帧，不做 1K / 2K / 4K 本地放大。</p>`;
-    if (value.format === 'gif') html += '<p class="wd-generation-help">GIF 需渠道开通对应模型的 GIF 预览权限。本软件不提供 GIF 透明背景选项；如返回透明像素，将保留在原件中。</p>';
+    if (!options.compact && value.format === 'gif') html += '<p class="wd-generation-help">GIF 需渠道开通对应模型的 GIF 预览权限。本软件不提供 GIF 透明背景选项；如返回透明像素，将保留在原件中。</p>';
     const error = validate(node);
     html += `<p class="wd-generation-error" role="status"${error ? '' : ' hidden'}>${escape(error)}</p>`;
     return `<div class="wd-generation-options${cap.complexity ? ' wd-generation-has-complexity' : ''}" data-image-options>${html}</div>`;

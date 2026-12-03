@@ -6,7 +6,7 @@ function specialImageRequested(node) { return nativeSvgRequested(node) || native
 function requestedImageMime(node) { return nativeSvgRequested(node) ? 'image/svg+xml' : nativeGifRequested(node) ? 'image/gif' : 'image/png'; }
 function imageGenerationOptionsError(node, references = []) {
   if (['video','keyword','audio'].includes(node.type)) return '';
-  const optionError = window.WandouImageOptions.validate({...node,model:imageGenerationApiModel(node.model)}, references);
+  const optionError = window.WandouImageOptions.validate({...node,model:imageGenerationApiModel(node.model)}, references, {svgReferenceEditing:node.type === 'generator'});
   if (optionError) return optionError;
   if (nativeGifRequested(node)) {
     if (node.type !== 'generator') return 'GIF 动图请使用图片生成节点；抠图和扩图请使用 PNG。';
@@ -16,7 +16,7 @@ function imageGenerationOptionsError(node, references = []) {
   const annotated = references.filter(ref => ref?.markupUrl);
   if (annotated.length) {
     if (!/^gpt-image-2\.[56]-(?:sunburst|flare)$/i.test(imageGenerationApiModel(node.model))) return '圈画修改需要 GPT-Image-2.5 或 2.6 Flare / Sunburst。';
-    if (node.type !== 'generator' || specialImageRequested(node)) return '圈画修改请使用图片生成节点并选择 PNG。';
+    if (node.type !== 'generator' || nativeGifRequested(node)) return '圈画修改请使用图片生成节点并选择 PNG 或 SVG。';
     if (annotated.length > 1) return '一次圈画修改只能标注一张原图；其余图片可作为普通参考图。';
     if (references.some(ref => ref?.maskUrl)) return '圈画标注和局部遮罩不能同时发送，请先清除其中一种。';
   }
