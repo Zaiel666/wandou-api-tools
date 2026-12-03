@@ -38,22 +38,46 @@ async function open(t, modern) {
 
 for (const modern of [true,false]) {
   const label = modern ? 'modern' : 'compatibility';
-  test(label+' real hover and click at three zoom levels, annotation collapse and saved disconnection', async t => {
+  test(label+' prompt box and request keep reference order across edits, deletion and model choice', async t=>{
+    const page=await open(t,modern);
+    const state=await page.evaluate(()=>{
+      const src=nodes.find(n=>n.id===qa.src), gen=nodes.find(n=>n.id===qa.gen);
+      const comment=(id,text)=>({id,text,shape:'rect',x:.1,y:.2,w:.3,h:.2});
+      src.references[0].comments=[comment('a','移动蓝点'),comment('b','保留边框')];
+      gen.references[0].comments=[comment('c','换成紫色')];gen.prompt='';
+      const rows=()=>[...document.querySelectorAll('[data-id="'+gen.id+'"] .annotated-prompt .generator-annotation-item')]
+        .map(e=>[e.firstElementChild.textContent,e.lastElementChild.textContent]);
+      render();const first=rows();
+      src.references[0].comments[0].text='左移蓝点';src.references[0].comments.pop();render();const edited=rows();
+      src.references[0].comments=[];render();const secondOnly=generatorReferenceItems(gen);
+      const multi=applyGeneratorAnnotationMask(gen,secondOnly);
+      const sources=multi.map(r=>r.url);
+      const prompt=generatorPromptWithAnnotations(gen,'',multi);
+      const annotated=secondOnly[1];
+      const nano={...gen,model:'gemini-nano-banana-2.1'};
+      const explicit={...annotated,maskUrl:'real-mask'};
+      return {first,edited,sameOrder:sources[0]===qa.a&&sources[1]===qa.b,
+        prompt,secondMasked:multi.some(r=>r.maskUrl),auto:!!applyGeneratorAnnotationMask(nano,[annotated])[0].maskUrl,
+        manual:applyGeneratorAnnotationMask(nano,[explicit])[0].maskUrl,promptValue:gen.prompt};
+    });
+    assert.deepEqual(state.first,[['图1 · 1','移动蓝点'],['图1 · 2','保留边框'],['图2 · 1','换成紫色']]);
+    assert.deepEqual(state.edited,[['图1 · 1','左移蓝点'],['图2 · 1','换成紫色']]);
+    assert.ok(state.sameOrder);assert.match(state.prompt,/图2 黄色批注1.*换成紫色/);
+    assert.equal(state.secondMasked,false);assert.equal(state.auto,false);assert.equal(state.manual,'real-mask');assert.equal(state.promptValue,'');
+  });
+  test(label+' real hover and click at three zoom levels, inline annotations and saved disconnection', async t => {
     const page = await open(t, modern);
-    const details = page.locator('.annotation-details');
+    const details = page.locator('.annotated-prompt');
     const checkPort = () => page.waitForFunction(() => {
       const path = document.querySelector('.canvas-wire .line-path');
       const end = path.getPointAtLength(path.getTotalLength());
       const port = getPortCenter(qa.gen,'in');
       return Math.hypot(end.x-port.x,end.y-port.y) < 2;
     });
-    assert.equal(await details.getAttribute('open'), null);
-    assert.match(await details.locator('summary').innerText(), /6/);
-    await details.locator('summary').click();
+    assert.equal(await details.locator('textarea[data-field="prompt"]').count(), 1);
+    assert.equal(await details.locator('.generator-annotation-item').first().isVisible(), true);
     assert.equal(await details.locator('.generator-annotation-text').count(), 6);
     assert.ok(await details.locator('.generator-annotation-list').evaluate(e => e.scrollHeight > e.clientHeight && e.clientHeight <= 160));
-    await checkPort();
-    await details.locator('summary').click();
     await checkPort();
     for (const zoom of [.35,.7,1]) {
       await page.evaluate(zoom => {

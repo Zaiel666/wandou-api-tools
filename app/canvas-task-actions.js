@@ -134,7 +134,7 @@ async function retryResultResolution(id) {
     Object.assign(node, {mediaUrl:output.url, fullUrl:output.url, previewUrl:preview || output.url,
       width:output.width, height:output.height, originalWidth:output.originalWidth, originalHeight:output.originalHeight,
       resolutionProcessing:output.processing, outputLongEdgeTarget:edge, resolutionError:"", errorDetails:"",
-      status:output.nonNative ? "尺寸处理完成：本地放大（非原生生成），原图已保留。" : "尺寸核验完成，原图已保留。"});
+      status:""});
     node.references = [{url:output.url, mediaType:"image", width:output.width, height:output.height, name:node.title || "效果图"}];
   } catch (error) {
     if (activeProjectId === job.projectId && nodes.includes(node)) {

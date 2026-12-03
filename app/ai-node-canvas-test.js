@@ -147,6 +147,11 @@
     // fits even very tall/wide files and previously saved square node frames.
     image.style.height = 'auto';
     image.style.borderRadius = '0';
+    if (reference) {
+      const ref = node.references?.[0];
+      const width = Number(ref?.width || node.width), height = Number(ref?.height || node.height);
+      image.style.aspectRatio = width > 0 && height > 0 ? 'auto ' + width + ' / ' + height : 'auto 1 / 1';
+    }
     const sync = () => {
       if (reference && typeof positionReferenceCommentMarkers === 'function') positionReferenceCommentMarkers(reference.parentElement);
       if (typeof scheduleDrawLinks === 'function') scheduleDrawLinks();
@@ -432,7 +437,9 @@
       const counter = document.createElement('span');
       counter.className = 'test-character-count';
       // No invented 1000-character limit: the original editor supports long prompts.
-      const sync = () => counter.textContent = prompt.value.length + ' 字';
+      const annotationLength = Array.from(element.querySelectorAll('.annotated-prompt .generator-annotation-text'))
+        .reduce((total, item) => total + item.textContent.length, 0);
+      const sync = () => counter.textContent = (prompt.value.length + annotationLength) + ' 字';
       prompt.after(counter);
       prompt.addEventListener('input', sync);
       sync();
@@ -693,22 +700,35 @@
   let frame=0, measure=false, stopped=false, lastView=null, renderContext=null;
   const FULL_CONTENT_BUDGET=96, OVERVIEW_IMAGE_BUDGET=96, MIN_CONTENT_WIDTH=112, MIN_CONTENT_HEIGHT=56;
   const overviewPreviews=new WeakMap();
+  const elements=new WeakMap();
+  let lastVisible=new Set();
+  let lastWireView=null, deferredWireRefresh=false;
   let totals={nodes:0,skipped:0,links:0,skippedLinks:0,mountedContents:0};
   const intersects=(a,b)=>a.right>=b.left&&a.left<=b.right&&a.bottom>=b.top&&a.top<=b.bottom;
   // v2 uses the base .node width for keyword editors; the legacy placement
   // helper still reports 460px. Match the actual CSS before the first mount.
   const layoutWidth=node=>Number(node.frameWidth)||(node.type==='keyword'?400:nodeWidth(node));
+  const virtualPhoto=node=>nodes.length>=2000 && (node.type==='image'||node.type==='result') && (!node.mediaType||node.mediaType==='image');
+  function worldSize(node){
+    const saved=geometry.get(node);
+    if(saved)return saved;
+    const width=layoutWidth(node),ref=node.type==='image'&&node.references?.length===1?node.references[0]:node;
+    const height=ref?.width>0&&ref?.height>0?width*ref.height/ref.width:Number(node.frameHeight)||360;
+    return {width,height};
+  }
   function context(withBudget=false){
     const ctx={viewport:{left:-280,top:-280,right:canvasWrap.clientWidth+280,bottom:canvasWrap.clientHeight+280},active:document.activeElement?.closest('.node')?.dataset.id};
     if(withBudget&&nodes.length>=80){
       const centerX=(ctx.viewport.left+ctx.viewport.right)/2,centerY=(ctx.viewport.top+ctx.viewport.bottom)/2;
       const candidates=[],visible=[];
+      ctx.nearby=new Set();
       for(const node of nodes){
-        if(pinned(node,ctx))continue;
-        const width=layoutWidth(node),size=geometry.get(node)||{width,height:node.type==='result'&&node.width>0&&node.height>0?width*node.height/node.width:360};
+        if(pinned(node,ctx)){ctx.nearby.add(node);continue;}
+        const size=worldSize(node);
         if(outside(node,size,ctx))continue;
+        ctx.nearby.add(node);
         const dx=(node.x+size.width/2)*view.zoom+view.x-centerX,dy=(node.y+size.height/2)*view.zoom+view.y-centerY;
-        const candidate={id:node.id,distance:dx*dx+dy*dy};visible.push(candidate);if(!tooSmall(size))candidates.push(candidate);
+        const candidate={id:node.id,distance:dx*dx+dy*dy};if(node.type==='image'||node.type==='result')visible.push(candidate);if(!tooSmall(size))candidates.push(candidate);
       }
       candidates.sort((a,b)=>a.distance-b.distance);ctx.fullContentIds=new Set(candidates.slice(0,FULL_CONTENT_BUDGET).map(item=>item.id));
       visible.sort((a,b)=>a.distance-b.distance);ctx.previewIds=new Set(visible.filter(item=>!ctx.fullContentIds.has(item.id)).slice(0,OVERVIEW_IMAGE_BUDGET).map(item=>item.id));
@@ -750,13 +770,14 @@
     if(tooSmall(size))return 'detail';
     return ctx.fullContentIds&&!ctx.fullContentIds.has(node.id)?'budget':'';
   }
-  function visibleLinks(items,metricCache){
+  function visibleLinks(items,metricCache,nodeById){
     if(nodes.length<80)return items;
     const viewport=context().viewport;
     return items.filter(link=>{
-      const a=metricCache.get(link.from),b=metricCache.get(link.to);if(!a||!b)return true;
-      const x1=(a.x+a.width)*view.zoom+view.x,x2=b.x*view.zoom+view.x;
-      const y1=(a.y+a.height/2)*view.zoom+view.y,y2=(b.y+b.height/2)*view.zoom+view.y,pad=240*view.zoom;
+      const from=nodeById?.get(link.from),to=nodeById?.get(link.to);
+      const a=metricCache?.get(link.from)||(from&&worldSize(from)),b=metricCache?.get(link.to)||(to&&worldSize(to));if(!a||!b)return true;
+      const x1=((from?.x??a.x)+a.width)*view.zoom+view.x,x2=(to?.x??b.x)*view.zoom+view.x;
+      const y1=((from?.y??a.y)+a.height/2)*view.zoom+view.y,y2=((to?.y??b.y)+b.height/2)*view.zoom+view.y,pad=240*view.zoom;
       return intersects({left:Math.min(x1,x2)-pad,right:Math.max(x1,x2)+pad,top:Math.min(y1,y2),bottom:Math.max(y1,y2)},viewport);
     });
   }
@@ -767,13 +788,18 @@
     element.dataset.viewportPreviewRequested=String(previewRequested);
     element.setAttribute('aria-label',(node.title||'画布节点')+(reason==='outside'?'，移入视口后显示':'，简化预览，单击显示完整控件'));
     Object.assign(element.style,{left:`${node.x}px`,top:`${node.y}px`,width:`${size.width}px`,height:`${size.height}px`});
-    element.innerHTML='<div class="port in" data-port="in"></div><div class="port out" data-port="out"></div>';
-    // Only an existing small static preview is eligible. Never decode an original
-    // 4K image or start a GIF merely to decorate an overview placeholder.
-    let preview='';
-    if(previewRequested){let cached=overviewPreviews.get(node);if(!cached||cached.source!==node.previewUrl){cached={source:node.previewUrl,value:window.WandouCanvasPreview?.smallStaticPreview(node.previewUrl)||''};overviewPreviews.set(node,cached);}preview=cached.value;}
-    if(preview){
-      const image=document.createElement('img');image.className='viewport-node-preview';image.alt='';image.loading='lazy';image.decoding='async';image.src=preview;element.prepend(image);
+    if(reason!=='outside'||nodes.length<2000)element.innerHTML='<div class="port in" data-port="in"></div><div class="port out" data-port="out"></div>';
+    const ref=node.type==='image'?node.references?.find(item=>item?.url):null;
+    const source=previewRequested && (!node.mediaType||node.mediaType==='image') && (ref?.previewUrl || ref?.url || node.previewUrl || node.mediaUrl || node.fullUrl);
+    if(source){
+      let cached=overviewPreviews.get(node);
+      if(!cached||cached.source!==source){
+        cached={source,value:window.WandouCanvasPreview?.smallStaticPreview(source)||''};
+        overviewPreviews.set(node,cached);
+      }
+      const image=document.createElement('img');image.className='viewport-node-preview';image.alt='';image.decoding='async';element.prepend(image);
+      if(cached.value)image.src=cached.value;
+      else queueMicrotask(()=>{if(image.isConnected)window.WandouCanvasPreview?.setOverview(image,[source,ref?.url,node.mediaUrl,node.fullUrl,ref?.sourceUrl,node.sourceUrl],ref?.previewUrl || (node.previewUrl!==node.fullUrl && node.previewUrl!==node.mediaUrl?node.previewUrl:null));});
     }else if(reason!=='outside'){
       const symbol=document.createElement('span');symbol.className='viewport-node-symbol';symbol.setAttribute('aria-hidden','true');symbol.textContent=['image','result'].includes(node.type)?'▧':'✦';element.prepend(symbol);
     }
@@ -781,21 +807,34 @@
     // restores its real controls and begins ordinary selection/dragging.
     element.addEventListener('pointerdown',event=>{
       if(event.button!==0)return;
-      restore(element,node);activePasteNodeId=node.id;
-      if(event.target.dataset.port)beginPortDrag(event,node.id,event.target.dataset.port);
-      else startDrag(event,node.id);
+      const current=nodes.find(item=>item.id===element.dataset.id);
+      if(!current||!element.isConnected)return;
+      restore(element,current);activePasteNodeId=current.id;
+      if(event.target.dataset.port)beginPortDrag(event,current.id,event.target.dataset.port);
+      else startDrag(event,current.id);
     });
-    geometry.set(node,size);return element;
+    elements.set(node,element);geometry.set(node,size);return element;
+  }
+  function movingPhoto(node,ctx){
+    return virtualPhoto(node)&&!pinned(node,ctx)&&(ctx.fullContentIds?.has(node.id)||ctx.previewIds?.has(node.id))
+      && (!node.mediaType||node.mediaType==='image') && (node.type==='result'||node.references?.length===1);
+  }
+  function bindRetained(node,element){
+    if(elements.get(node)===element)return;
+    elements.set(node,element);
+    if(element.dataset.viewportSkipped==='true'){
+      geometry.set(node,{key:element.dataset.renderKey,width:parseFloat(element.style.width),height:parseFloat(element.style.height)});
+    }
   }
   function restore(element,node){
     const replacement=fullRenderNode(node,nodeRenderKey(node));
     window.WandouCanvasPreview?.prepare(replacement);releaseMountedNode(element);
-    element.replaceWith(replacement);geometry.delete(node);baseStabilize(replacement,node);return replacement;
+    element.replaceWith(replacement);elements.set(node,replacement);geometry.delete(node);baseStabilize(replacement,node);return replacement;
   }
   renderNode=function(node,key=nodeRenderKey(node)){
     const ctx=renderContext||context(true),size=metrics(node,key),reason=size?skipReason(node,size,ctx):'';
     if(reason)return shell(node,key,size,reason,Boolean(ctx.previewIds?.has(node.id)));
-    return fullRenderNode(node,key);
+    const element=fullRenderNode(node,key);geometry.delete(node);elements.set(node,element);return element;
   };
   stabilizeMountedNode=function(element,node){if(element.dataset.viewportSkipped!=='true')baseStabilize(element,node);};
   function flush(){
@@ -803,10 +842,28 @@
     const interacting=canvasWrap.matches('.is-zooming,.is-panning');
     const readSizes=measure,viewChanged=!lastView||view.x!==lastView.x||view.y!==lastView.y||view.zoom!==lastView.zoom;
     measure=false;lastView={...view};
-    const ctx=context(true),byId=new Map(nodes.map(node=>[node.id,node]));
-    const changes=[],mounted=new Map(),lineChanges=[];
+    const ctx=context(true),large=nodes.length>=2000,byId=new Map(nodes.map(node=>[node.id,node]));
+    const changes=[],mounted=new Map(),lineChanges=[],newPortRoots=[];
     // One batched read phase. Offscreen shells have no images/listeners to keep.
-    for(const element of canvas.querySelectorAll('.node')){
+    const considered=large ? new Set(ctx.nearby) : null;
+    if(large)for(const previous of lastVisible){const current=byId.get(previous.id);if(current)considered.add(current);}
+    const visibleNow=new Set(ctx.nearby);
+    let restored=0,updated=0,remaining=false,changed=false;
+    if(large){
+      for(const node of ctx.nearby){
+        if(!virtualPhoto(node)||elements.get(node)?.isConnected)continue;
+        if((interacting?updated>=4:restored>=12)&&!pinned(node,ctx)){remaining=true;continue;}
+        const key=nodeRenderKey(node),size=worldSize(node);
+        const reason=(interacting && movingPhoto(node,ctx))?'moving':skipReason(node,size,ctx);
+        const element=reason?shell(node,key,size,reason,reason==='moving'||Boolean(ctx.previewIds?.has(node.id))):fullRenderNode(node,key);
+        elements.set(node,element);window.WandouCanvasPreview?.prepare(element);
+        canvas.append(element);stabilizeMountedNode(element,node);newPortRoots.push(element);
+        if(!reason)geometry.delete(node);
+        updated++;restored++;changed=true;
+      }
+    }
+    const inspected=large ? Array.from(considered,node=>elements.get(node)).filter(element=>element?.isConnected) : canvas.querySelectorAll('.node');
+    for(const element of inspected){
       const node=byId.get(element.dataset.id);if(!node)continue;
       const key=element.dataset.renderKey,isShell=element.dataset.viewportSkipped==='true';
       let size=geometry.get(node);
@@ -815,8 +872,9 @@
       }
       if(!size)size={key,width:element.offsetWidth,height:element.offsetHeight};
       mounted.set(node.id,size);
-      const reason=skipReason(node,size,ctx),hide=Boolean(reason);
-      const previewRequested=Boolean(ctx.previewIds?.has(node.id));
+      const moving=interacting&&isShell&&movingPhoto(node,ctx)&&!outside(node,size,ctx);
+      const reason=moving?'moving':skipReason(node,size,ctx),hide=Boolean(reason);
+      const previewRequested=moving||Boolean(ctx.previewIds?.has(node.id));
       if(hide!==isShell||(hide&&(element.dataset.viewportReason!==reason||element.dataset.viewportPreviewRequested!==String(previewRequested))))changes.push({element,node,size,hide,reason,previewRequested});
     }
     for(const path of lines.querySelectorAll('.line-path:not(.temp-line)')){
@@ -828,27 +886,49 @@
       }
       lineChanges.push({group:path.parentElement, path, hide});
     }
-    let restored=0,updated=0,remaining=false,changed=false;
+    let removed=0;
     for(const {element,node,size,hide,reason,previewRequested} of changes){
+      if(hide && element.dataset.viewportSkipped==='true' && reason!=='outside'
+        && element.dataset.viewportReason!=='outside'
+        && element.dataset.viewportPreviewRequested===String(previewRequested)){
+        // The same overview image and ports remain valid after the gesture ends.
+        element.dataset.viewportReason=reason;continue;
+      }
       // Keep entering nodes visible during a continuous pan/zoom, but bound
       // both teardown and restoration work instead of rebuilding a whole band.
-      if(interacting&&updated>=4&&!pinned(node,ctx)){remaining=true;continue;}
+      if(reason==='outside' && virtualPhoto(node) && removed<16){
+        geometry.set(node,size);releaseMountedNode(element);element.remove();elements.delete(node);changed=true;removed++;continue;
+      }
+      if(updated>=(interacting?4:16)&&!pinned(node,ctx)){remaining=true;visibleNow.add(node);continue;}
       if(hide){
+        if(reason==='outside'&&virtualPhoto(node)){
+          geometry.set(node,size);releaseMountedNode(element);element.remove();elements.delete(node);changed=true;updated++;continue;
+        }
         const replacement=shell(node,element.dataset.renderKey,size,reason,previewRequested);
-        releaseMountedNode(element);element.replaceWith(replacement);changed=true;updated++;
+        releaseMountedNode(element);element.replaceWith(replacement);newPortRoots.push(replacement);changed=true;updated++;
       }else if(restored<12||pinned(node,ctx)){
-        restore(element,node);restored++;changed=true;updated++;
-      }else remaining=true;
+        newPortRoots.push(restore(element,node));restored++;changed=true;updated++;
+      }else {remaining=true;visibleNow.add(node);}
     }
     for (const {group, path, hide} of lineChanges) {
       const visibility = hide ? 'hidden' : '';
       if (group.style.visibility !== visibility) group.style.visibility = visibility;
       if (path.style.visibility !== visibility) path.style.visibility = visibility;
     }
-    if(changed){updatePendingPort();scheduleGroupSelectionFrame();}
-    if(changed||viewChanged)scheduleDrawLinks();
-    const skipped=canvas.querySelectorAll('.viewport-placeholder').length;
-    totals={nodes:mounted.size,skipped,mountedContents:mounted.size-skipped,fullContentBudget:FULL_CONTENT_BUDGET,overviewImageBudget:OVERVIEW_IMAGE_BUDGET,overviewImages:canvas.querySelectorAll('.viewport-node-preview').length,detailShells:canvas.querySelectorAll('[data-viewport-reason="detail"]').length,budgetShells:canvas.querySelectorAll('[data-viewport-reason="budget"]').length,links:links.length,mountedLinks:lineChanges.length,skippedLinks:links.length-lineChanges.filter(x=>!x.hide).length};
+    if(newPortRoots.length)updatePendingPort(newPortRoots);
+    if(changed)scheduleGroupSelectionFrame();
+    if(changed||viewChanged||deferredWireRefresh){
+      // Wires share the canvas transform. The padded viewport already holds
+      // nearby paths while a gesture moves within the current screen region.
+      const reuse=large && interacting && lastWireView
+        && Math.abs(view.x-lastWireView.x)<90 && Math.abs(view.y-lastWireView.y)<90
+        && Math.abs(view.zoom/lastWireView.zoom-1)<.10;
+      deferredWireRefresh=Boolean(reuse);
+      if(!reuse){lastWireView={...view};scheduleDrawLinks();}
+    }
+    lastVisible=visibleNow;
+    const full=large ? Array.from(considered).filter(node=>{const el=elements.get(node);return el?.isConnected&&!el.dataset.viewportSkipped;}).length : mounted.size-canvas.querySelectorAll('.viewport-placeholder').length;
+    totals={nodes:nodes.length,skipped:nodes.length-full,mountedContents:full,fullContentBudget:FULL_CONTENT_BUDGET,overviewImageBudget:OVERVIEW_IMAGE_BUDGET,overviewImages:canvas.querySelectorAll('.viewport-node-preview').length,detailShells:canvas.querySelectorAll('[data-viewport-reason="detail"]').length,budgetShells:canvas.querySelectorAll('[data-viewport-reason="budget"]').length,links:links.length,mountedLinks:lineChanges.length,skippedLinks:links.length-lineChanges.filter(x=>!x.hide).length};
     if(remaining)schedule(false,true);
   }
   function schedule(readSizes=false,force=false){
@@ -865,9 +945,12 @@
   updateSelection=function(...args){const result=originalSelection.apply(this,args);schedule(false,true);return result;};
   const originalLinks=drawLinks;
   drawLinks=function(...args){const result=originalLinks.apply(this,args);schedule(false,true);return result;};
+  new MutationObserver(()=>{if(nodes.length>=2000&&!canvasWrap.matches('.is-zooming,.is-panning'))schedule(false,true);}).observe(canvasWrap,{attributes:true,attributeFilter:['class']});
   new ResizeObserver(()=>schedule(true)).observe(canvasWrap);
   canvas.addEventListener('focusin',()=>schedule(false,true));canvas.addEventListener('focusout',()=>schedule(false,true));
   canvas.addEventListener('load',()=>schedule(true),true);window.addEventListener('pointerup',()=>schedule(true),true);
   window.addEventListener('pagehide',()=>{stopped=true;cancelAnimationFrame(frame);});
-  window.WandouCanvasViewport=Object.freeze({stats:()=>({...totals}),visibleLinks,refresh:()=>schedule(true)});schedule(true);
+  window.WandouCanvasViewport=Object.freeze({stats:()=>({...totals}),visibleLinks,bindRetained,worldSize,omit:node=>virtualPhoto(node)&&renderContext&&!renderContext.nearby.has(node),elementFor:node=>elements.get(node),refresh:()=>schedule(true)});
+  if(deferredLargeCanvasRender){const options=deferredLargeCanvasRender;deferredLargeCanvasRender=null;render(options);}
+  schedule(true);
 })();

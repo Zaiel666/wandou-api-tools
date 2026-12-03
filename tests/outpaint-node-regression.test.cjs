@@ -27,10 +27,8 @@ test("workflow empty-state copy is centered", () => {
 
 test("outpaint blends the original interior over the generated canvas", () => {
   assert.match(html, /function composeOutpaintImage\(/);
-  assert.match(html, /sourceCtx\.drawImage\(original\.image,/);
-  assert.match(html, /fadeOutpaintOriginalEdges\(sourceCtx, placement, expected, placement\.x, placement\.y\)/);
-  assert.match(html, /ctx\.drawImage\(sourceLayer, placement\.x, placement\.y\)/);
-  assert.match(html, /if \(outpaintGeneratedSourceMismatch\(generated\.image, original\.image, placement, expected\)\)/);
+  assert.match(html, /blendOutpaintSource\(ctx,original\.image,placement,expected,redrawn\)/);
+  assert.match(html, /outpaintGeneratedSourceMismatch\(layer,original\.image,placement,expected\)/);
   assert.match(html, /outpaintComposition\.sourcePreserved === false/);
   assert.match(html, /sourceNode\.type === "outpaint"/);
   assert.match(html, /outpaintPromptFor\(node, targetSize/);

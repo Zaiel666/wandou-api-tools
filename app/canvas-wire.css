@@ -13,11 +13,22 @@
 }
 .canvas-wire .line-cut > * { transform: scale(var(--wire-inverse-zoom, 1)); }
 .canvas-wire .line-cut:focus-visible circle { stroke: var(--blue); stroke-width: 3; }
-.node.generator .annotation-details { margin: 3px 0; font-size: 12px; }
-.node.generator .annotation-details > summary { width: fit-content; padding: 3px 0; cursor: pointer; }
-.node.generator .annotation-details .generator-annotation-list {
-  max-height: 9em;
+.node.generator .annotated-prompt {
+  border: 1px solid var(--ui-line, var(--line));
+  border-radius: 9px;
+  overflow: hidden;
+}
+.node.generator .annotated-prompt .prompt-field-wrap { border: 0; }
+.node.generator .annotated-prompt .generator-annotation-list {
+  max-height: 7em;
   overflow-y: auto;
   overscroll-behavior: contain;
-  margin: 3px 0;
+  margin: 0;
+  padding: 3px 8px 6px;
+  list-style: none;
+}
+.node.generator .annotated-prompt .generator-annotation-item {
+  margin: 0;
+  padding: 3px 4px;
+  align-items: baseline;
 }

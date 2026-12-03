@@ -172,7 +172,6 @@
           if(result.nonNative) {
             const record={id:await root.WandouMediaHash.idAsync(result.url),processing:'local-upscale',width:result.width,height:result.height,originalWidth:result.originalWidth,originalHeight:result.originalHeight,tier:options.plan.tier,originalBlob};
             await save(record);abort(options.signal);
-            entry.revised_prompt=[entry.revised_prompt,`本地放大 · 非原生生成；原图 ${result.originalWidth}×${result.originalHeight}，输出 ${result.width}×${result.height}`].filter(Boolean).join('\n');
           } else if(result.processing==='original-animation-preserved' && Math.max(result.width,result.height)<result.targetLongEdge) {
             await save({id:await root.WandouMediaHash.idAsync(result.url),processing:result.processing,width:result.width,height:result.height,originalWidth:result.width,originalHeight:result.height,tier:options.plan.tier});
             entry.revised_prompt=[entry.revised_prompt,'已保留动图原格式和尺寸，未将动画转换为静态放大图。'].filter(Boolean).join('\n');

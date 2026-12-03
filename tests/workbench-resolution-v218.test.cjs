@@ -41,13 +41,13 @@ test('workbench 4K output uses one paid request at legal 1K, preserves alpha and
   return {dimensions,alpha,metadata,revised:value.data[0].revised_prompt,note:document.querySelector('.wd-resolution-note')?.textContent};
  });
  assert.equal(requests.length,1);assert.equal(requests[0].size,'1024x1024');assert.equal(requests[0].quality,'low');
- assert.deepEqual(result.dimensions,[4096,4096]);assert.equal(result.alpha,0);assert.equal(result.metadata.processing,'local-upscale');assert.equal(result.metadata.originalWidth,32);assert.match(result.revised,/非原生生成/);assert.match(result.note,/非原生/);
+ assert.deepEqual(result.dimensions,[4096,4096]);assert.equal(result.alpha,0);assert.equal(result.metadata.processing,'local-upscale');assert.equal(result.metadata.originalWidth,32);assert.doesNotMatch(result.revised || "",/非原生/);assert.equal(result.note,undefined);
  await page.evaluate(async()=>{
   await new Promise((resolve,reject)=>{const r=indexedDB.open('gpt-image-playground',2);r.onsuccess=()=>{const db=r.result;const tx=db.transaction('images','readwrite');tx.objectStore('images').put({id:'resolution-fixture',dataUrl:qaOutput,width:4096,height:4096});tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);};r.onerror=()=>reject(r.error);});
   const card=document.createElement('div');card.id='qa-resolution-card';card.className='task-card-wrapper';card.innerHTML='<img class="saveable-image" data-image-id="resolution-fixture" style="width:160px;height:160px"><span>1024×1024</span>';card.querySelector('img').src=qaOutput;document.body.prepend(card);
  });
- await page.locator('#qa-resolution-card .wd-output-processing').waitFor();
- assert.match(await page.locator('#qa-resolution-card .wd-output-processing').textContent(),/非原生生成.*32×32/);
+ await page.waitForFunction(()=>document.querySelector('#qa-resolution-card > span')?.textContent==='4096×4096');
+ assert.equal(await page.locator('#qa-resolution-card .wd-output-processing').count(),0);
  assert.equal(await page.locator('#qa-resolution-card > span').textContent(),'4096×4096');
  await page.evaluate(async()=>{localStorage.setItem('qa-output-key',await WandouMediaHash.idAsync(qaOutput));});
  await page.reload();

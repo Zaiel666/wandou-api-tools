@@ -1301,13 +1301,7 @@ function rewriteQualityOptions() {
       const ariaSelected = isSelected ? "true" : "false";
       if (button.getAttribute("aria-selected") !== ariaSelected) button.setAttribute("aria-selected", ariaSelected);
     });
-    if (window.WandouWorkbenchOutput) {
-      const plan=window.WandouWorkbenchOutput.plan(modelToApiModel(readModel()),current,readVisibleSize()||'1024x1024');
-      let note=control.querySelector('.wd-resolution-note');
-      if(!note){note=document.createElement('p');note.className='wd-resolution-note';control.appendChild(note);}
-      const text=plan.mayUpscale ? `输出 ${plan.tier}，原生不足时本地放大（非原生生成）` : `优先原生 ${plan.tier}，返回不足时本地放大并标记`;
-      if(note.textContent!==text)note.textContent=text;
-    }
+
   }
 
   function syncNativeQuality(value = readQuality()) {
@@ -2256,11 +2250,14 @@ function rewriteQualityOptions() {
         const actual = await actualWorkbenchImageSize(image);
         if (!actual || image.getAttribute("data-image-id") !== imageId || image.src !== source) return;
         if(['local-upscale','original-animation-preserved','native-vector','native-animation'].includes(actual.processing?.processing)) {
-          let badge=scope.querySelector('.wd-output-processing');
-          if(!badge){badge=document.createElement('div');badge.className='wd-output-processing';scope.appendChild(badge);}
-          const baseLabel=actual.processing.processing==='native-animation' ? `GIF 动图 · ${actual.processing.animationFrameCount} 帧 · ${actual.width}×${actual.height} · 下载保留原始动画` : actual.processing.processing==='native-vector' ? 'SVG 矢量原件 · 可无损缩放' : actual.processing.processing==='local-upscale' ? `本地放大 · 非原生生成（原图 ${actual.processing.originalWidth}×${actual.processing.originalHeight}）` : '保留动图原格式和尺寸，未进行静态放大';
-          const label=baseLabel+(actual.processing.outputComparison?.message ? ' · '+actual.processing.outputComparison.message : '');
-          if(badge.textContent!==label)badge.textContent=label;
+          if(actual.processing.processing==='local-upscale')scope.querySelector('.wd-output-processing')?.remove();
+          else {
+            let badge=scope.querySelector('.wd-output-processing');
+            if(!badge){badge=document.createElement('div');badge.className='wd-output-processing';scope.appendChild(badge);}
+            const baseLabel=actual.processing.processing==='native-animation' ? `GIF 动图 · ${actual.processing.animationFrameCount} 帧 · ${actual.width}×${actual.height} · 下载保留原始动画` : actual.processing.processing==='native-vector' ? 'SVG 矢量原件 · 可无损缩放' : '保留动图原格式和尺寸，未进行静态放大';
+            const label=baseLabel+(actual.processing.outputComparison?.message ? ' · '+actual.processing.outputComparison.message : '');
+            if(badge.textContent!==label)badge.textContent=label;
+          }
           if(actual.processing.processing==='native-animation') attachAnimationPreview(scope,image,actual.processing,actual.originalSource);
           attachLocalCopyAction(scope,image,actual.processing,actual.originalSource);
         } else { scope.querySelector?.('.wd-output-processing')?.remove(); }

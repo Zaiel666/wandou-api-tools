@@ -9731,6 +9731,7 @@
         copy.references = await Promise.all(copy.references.map(async (item) => ({
           ...item,
           url: await portableProjectMedia(item.url),
+          ...(item.previewUrl ? {previewUrl:await portableProjectMedia(item.previewUrl)} : {}),
           maskUrl: await portableProjectMedia(item.maskUrl),
           maskSelectionUrl: await portableProjectMedia(item.maskSelectionUrl),
           doodleUrl: await portableProjectMedia(item.doodleUrl)
@@ -10436,6 +10437,7 @@
         copy.references = copy.references.map((item) => ({
           ...item,
           url: compactMediaForSnapshot(item.url),
+          ...(item.previewUrl ? {previewUrl:compactMediaForSnapshot(item.previewUrl)} : {}),
           maskUrl: compactMediaForSnapshot(item.maskUrl),
           maskSelectionUrl: compactMediaForSnapshot(item.maskSelectionUrl)
         }));
@@ -10792,7 +10794,7 @@
         const nodeEl = renderNode(node, renderKey);
         if (current) { window.WandouCanvasPreview?.release(current); current.replaceWith(nodeEl); }
         else canvas.appendChild(nodeEl);
-        for (const image of nodeEl.querySelectorAll('img[src^="indexed-media:"]')) window.WandouCanvasPreview?.setSource(image, image.getAttribute("src"));
+        restoreReferencePreviews(nodeEl,node);
         mountedNodes.delete(node.id);
         stabilizeMountedNode(nodeEl, node);
         canvasChanged = true;
@@ -10817,6 +10819,9 @@
 
     function stabilizeMountedNode(nodeEl, node) {
       observeDeferredNodeMedia(nodeEl);
+      if (node.type === "generator" && nodeEl.querySelector(".annotated-prompt") && typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(scheduleDrawLinks).observe(nodeEl);
+      }
       new Set([...nodeEl.querySelectorAll(".reference-comment-marker")].map((marker) => marker.closest(".thumb")).filter(Boolean)).forEach((thumb) => {
         const image = thumb.querySelector("img:not(.reference-mask-overlay):not(.reference-doodle-overlay)");
         image?.addEventListener("load", () => positionReferenceCommentMarkers(thumb));
@@ -10915,6 +10920,8 @@
     function centerOnNode(id) {
       const node = nodes.find((item) => item.id === id);
       if (!node) return;
+      canvasWrap.scrollLeft = 0;
+      canvasWrap.scrollTop = 0;
       const rect = canvasWrap.getBoundingClientRect();
       view.x = rect.width / 2 - (node.x + nodeWidth(node) / 2) * view.zoom;
       view.y = rect.height / 2 - (node.y + 180) * view.zoom;
@@ -11119,13 +11126,23 @@
       return el;
     }
 
+    function restoreReferencePreviews(element,node) {
+      for(const image of element.querySelectorAll('img[data-photo-ref], img[src^="indexed-media:"]')) {
+        const src=image.getAttribute("src");
+        const ref=image.hasAttribute("data-photo-ref") && node.references?.[Number(image.dataset.photoRef)];
+        if(src && (src.startsWith(localMediaPrefix)||ref?.previewUrl))window.WandouCanvasPreview?.setSource(image,src,[ref?.url]);
+      }
+    }
+
     function refreshRenderedNode(id) {
       const node = nodes.find((item) => item.id === id);
       const current = canvas.querySelector(`[data-id="${id}"]`);
       if (!node || !current) return;
       const replacement = renderNode(node);
       canvasMediaObserver?.unobserve(current);
+      window.WandouCanvasPreview?.release(current);
       current.replaceWith(replacement);
+      restoreReferencePreviews(replacement,node);
       stabilizeMountedNode(replacement, node);
       scheduleDrawLinks();
     }
@@ -12874,11 +12891,13 @@
             </div>
           </div>
           <div class="field prompt-composer-field">
+            ${linkedAnnotations.length ? `<div class="annotated-prompt" role="group" aria-label="生图提示词">` : ""}
             <div class="prompt-field-wrap">
               ${promptReferenceCount ? `<div class="prompt-token-overlay" data-prompt-token-overlay aria-hidden="true">${renderPromptReferenceTokens(node.prompt, promptReferenceCount)}</div>` : ""}
               <textarea class="prompt-textarea${promptReferenceCount ? " prompt-token-input" : ""}" data-field="prompt" data-autogrow style="${node.promptHeight ? `height:${node.promptHeight}px;` : ""}" placeholder="描述要生成的${isVideoNode ? "视频" : "图片"}内容">${escapeHtml(node.prompt)}</textarea>
             </div>
-            ${linkedAnnotations.length ? `<details class="annotation-details"><summary>图片批注（${linkedAnnotations.length}）</summary><div class="generator-annotation-list" aria-label="关联图片批注">${linkedAnnotations.map((item) => `<div class="generator-annotation-item"><span class="generator-annotation-number">图${item.referenceNumber} · ${item.commentNumber}</span><span class="generator-annotation-text">${escapeHtml(item.text)}</span></div>`).join("")}</div></details>` : ""}
+            ${linkedAnnotations.length ? `<ol class="generator-annotation-list" aria-label="关联图片批注">${linkedAnnotations.map((item) => `<li class="generator-annotation-item"><span class="generator-annotation-number">图${item.referenceNumber} · ${item.commentNumber}</span><span class="generator-annotation-text">${escapeHtml(item.text)}</span></li>`).join("")}</ol>` : ""}
+            ${linkedAnnotations.length ? "</div>" : ""}
             ${!isVideoNode ? `<div class="prompt-composer-footer"><div class="prompt-corner-tools"><button class="prompt-corner-button ${node.skillId ? "skill-active" : ""}" data-skill-picker-toggle type="button" data-tooltip="${node.skillId ? `正在使用：${escapeHtml(selectedSkillName)}` : "Skill 工具"}" aria-label="Skill 工具" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 8.5h16v10H4z"/><path d="M9 8.5V6h6v2.5"/><path d="M4 12h16"/><path d="M10 12v2h4v-2"/></svg></button><button class="prompt-corner-button" data-prompt-library type="button" data-tooltip="提示词管理" aria-label="提示词管理" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M6 3.5h12v17l-6-3.6-6 3.6v-17Z"/></svg></button><button class="prompt-corner-button" data-prompt-refine-open type="button" data-tooltip="AI 修改提示词" aria-label="AI 修改提示词"><svg viewBox="0 0 24 24"><path d="m13 2-8 12h7l-1 8 8-12h-7l1-8Z"/></svg></button></div><span class="prompt-composer-caption">Skill · 提示词库 · AI 修改</span></div>` : ""}
           </div>
         </section>
@@ -12954,10 +12973,6 @@
       `;
 
       bindFields(wrap, node);
-      wrap.querySelector(".annotation-details")?.addEventListener("toggle", () => {
-        window.WandouCanvasViewport?.refresh();
-        scheduleDrawLinks();
-      });
       const promptField = wrap.querySelector('[data-field="prompt"]');
       const promptOverlay = wrap.querySelector("[data-prompt-token-overlay]");
       const syncPromptReferenceTokens = () => {
@@ -15447,7 +15462,9 @@
       const annotated = references.filter((reference) => Array.isArray(reference.comments) && reference.comments.some((comment) => String(comment?.text || "").trim()));
       // A single image-edit mask can target only one source image. For multiple
       // annotated references, keep the coordinate instructions without guessing.
-      if (annotated.length !== 1 || annotated[0].maskUrl) return references;
+      if (annotated.length !== 1 || annotated[0] !== references[0]
+        || !isGptImageModel(imageGenerationApiModel(node.model)) || nativeGifRequested(node) || nativeSvgRequested(node)
+        || references.some(item => item?.maskUrl || item?.markupUrl)) return references;
       const reference = annotated[0];
       const width = Math.max(1, Math.round(Number(reference.width) || 0));
       const height = Math.max(1, Math.round(Number(reference.height) || 0));
@@ -15568,6 +15585,7 @@
     }
 
     function positionReferenceCommentMarkers(thumb) {
+      if (!thumb.querySelector(".reference-comment-marker")) return;
       const img = thumb.querySelector("img:not(.reference-mask-overlay):not(.reference-doodle-overlay)");
       if (!img?.naturalWidth || !img?.naturalHeight) return;
       const width = thumb.clientWidth;
@@ -15603,7 +15621,7 @@
       }
       return `<div class="upload-box ${visibleRefs.length === 1 ? "single-reference" : ""}">${visibleRefs.map(({ item, index }) => `
         <div class="thumb" style="--reference-color:${referenceTokenColor(index + 1)}" draggable="false" data-ref-index="${index}" title="点击放大，拖动移动节点；可用排序按钮调整顺序">
-          <img src="${item.url}" alt="参考图 ${index + 1}" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
+          <img src="${escapeHtml(item.previewUrl || item.url)}" data-photo-ref="${index}" alt="参考图 ${index + 1}" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
           ${referenceMaskOverlayHtml(item)}
           ${referenceAnnotationHtml(item)}
           <span class="thumb-index">${refs.length === 1 ? nodes.filter((entry) => entry.type === "image").indexOf(node) + 1 : index + 1}</span>
@@ -15710,23 +15728,12 @@
       return url;
     }
 
-    async function imageFileToReference(file) {
-      let originalDimensions = {};
-      if ("createImageBitmap" in window) {
-        try {
-          const bitmap = await createImageBitmap(file);
-          originalDimensions = { width: bitmap.width, height: bitmap.height };
-          bitmap.close?.();
-        } catch (error) {
-          originalDimensions = {};
-        }
-      }
-      let url = await compressImageFileToDataUrl(file);
-      let dimensions = await getImageDimensions(url);
-      if (!dimensions.width && originalDimensions.width) dimensions = originalDimensions;
-      const sourceName = file.name || `参考图-${Date.now()}`;
-      const jpgName = `${sourceName.replace(/\.[^.]+$/, "") || "参考图"}.jpg`;
-      return { url, mediaType: "image", name: jpgName, mimeType: "image/jpeg", ...dimensions, ...originalDimensions };
+    async function imageFileToReference(file, preserveOriginal = false) {
+      const metadata = {};
+      const url = await compressImageFileToDataUrl(file, {metadata, preserveOriginal});
+      const mimeType = url.slice(5,url.indexOf(";"));
+      const name = file.name || `参考图-${Date.now()}`;
+      return {url,mediaType:"image",name:mimeType==="image/jpeg"?name.replace(/\.[^.]+$/, "")+".jpg":name,mimeType,...metadata};
     }
 
     async function compressImageFileToDataUrl(file, options = {}) {
@@ -15760,6 +15767,25 @@
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext("2d");
+        if (options.metadata) {
+          options.metadata.width = sourceWidth;
+          options.metadata.height = sourceHeight;
+          const thumb = document.createElement("canvas");
+          const factor = Math.min(1,320 / Math.max(sourceWidth,sourceHeight));
+          thumb.width = Math.max(1,Math.round(sourceWidth*factor));
+          thumb.height = Math.max(1,Math.round(sourceHeight*factor));
+          thumb.getContext("2d").drawImage(source,0,0,thumb.width,thumb.height);
+          const jpeg = /^image\/jpe?g$/i.test(file.type);
+          options.metadata.previewUrl = thumb.toDataURL(jpeg?"image/jpeg":"image/png",.78);
+          if (options.preserveOriginal) return await readImageFileAsDataUrl(file);
+          if (!jpeg) {
+            ctx.drawImage(source,0,0,width,height);
+            const pixels=ctx.getImageData(0,0,width,height).data;
+            for(let i=3;i<pixels.length;i+=4) if(pixels[i]!==255){
+              return /^(image\/(png|webp))$/i.test(file.type) ? await readImageFileAsDataUrl(file) : canvas.toDataURL("image/png");
+            }
+          }
+        }
         ctx.fillStyle = options.background || "#ffffff";
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(source, 0, 0, width, height);
@@ -15905,7 +15931,7 @@
       }
       let reference;
       try {
-        reference = await imageFileToReference(file);
+        reference = await imageFileToReference(file, node.type === "outpaint");
       } catch (error) {
         node.status = error.message || "图片无法转换为 JPG。";
         return false;
@@ -16104,7 +16130,7 @@
         return `<span class="result-size-meta">${escapeHtml(String(node.audioFormat || "audio").toUpperCase())}</span><span class="result-time-meta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>${node.pending ? `${Number(node.elapsed) || 0}s` : seconds ? `${seconds}s` : "已完成"}</span>`;
       }
       const size = node.width && node.height
-        ? `${node.width}×${node.height}${node.resolutionProcessing === "local-upscale" ? " · 非原生" : ""}`
+        ? `${node.width}×${node.height}`
         : node.mediaUrl ? "识别中" : "--×--";
       const seconds = resultElapsedSeconds(node);
       const elapsed = node.pending
@@ -17967,6 +17993,8 @@
       const contentHeight = Math.max(1, bottom - top);
       const fittedZoom = Math.max(0.12, Math.min(0.9, (rect.width - 120) / contentWidth, (rect.height - 120) / contentHeight));
       if (onlyShrink && fittedZoom >= view.zoom) return;
+      canvasWrap.scrollLeft = 0;
+      canvasWrap.scrollTop = 0;
       view.zoom = fittedZoom;
       view.x = (rect.width - contentWidth * view.zoom) / 2 - left * view.zoom;
       view.y = (rect.height - contentHeight * view.zoom) / 2 - top * view.zoom;
@@ -18126,7 +18154,7 @@
         pending.outputRatioMismatch = sourceNode.type === "generator"
           && Math.abs(returnedRatio - requestedRatio) / Math.max(requestedRatio, .001) > .08;
         const previewUrl = apiResult.mediaType === "image" && url
-          ? await settleWithin(createPreviewImageUrl(url, 320, sourceNode.type === "png"), 12000, url, "预览图生成")
+          ? await settleWithin(createPreviewImageUrl(url, 320, sourceNode.type === "png" || sourceNode.type === "outpaint"), 12000, url, "预览图生成")
           : "";
         pending.mediaUrl = url;
         pending.previewUrl = previewUrl || url;
@@ -18157,7 +18185,6 @@
           ? (apiResult.fromApi ? "透明 PNG 已生成，可放大预览、收藏和下载。" : "透明 PNG 演示图已生成，可下载测试。")
           : apiResult.fromApi ? `接口生成完成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。` : "演示生成完成，可下载。";
         if (resolutionOutput?.processing === "original-animation-preserved") pending.status += " 已保留动图原文件与原尺寸，未执行静态放大。";
-        if (resolutionOutput?.nonNative) pending.status += " 本地等比放大：" + resolutionOutput.originalWidth + "×" + resolutionOutput.originalHeight + " → " + finalWidth + "×" + finalHeight + "（不增加 AI 细节）。";
         setNodeStatus(pending.id, pending.status);
         refreshRenderedNode(pending.id);
         if (!sourceNode._deferCanvasSave) {
@@ -19171,7 +19198,7 @@ ${formatInstruction}`;
       const requestedSize = node._targetSize || sizeFromRatio(node.ratio, node.resolution, references, { customWidth: node.customWidth, customHeight: node.customHeight });
       const { imageConfig, size: targetSize } = nanoBananaImageSettings(node, requestedSize);
       const inputReferences = node.type === "outpaint" && references[0]?.url
-        ? [{ url: (await createOutpaintGuide(references[0], targetSize, node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets)).imageUrl }]
+        ? [{ url: (await createOutpaintGuide(references[0], requestedSize, node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets)).imageUrl }]
         : references;
       const parts = [{
         text: [
@@ -19228,6 +19255,7 @@ ${formatInstruction}`;
       if (editModelError) throw new Error(editModelError);
       references = globalThis.WandouMediaUrls ? await globalThis.WandouMediaUrls.materializeReferences(references) : references;
       let targetSize = node._apiTargetSize || node._targetSize || (node.type === "png" ? transparentTargetSize(references, node.resolution) : sizeFromRatio(node.ratio, node.resolution, references));
+      const guideSize = node._targetSize || targetSize;
       if (!["keyword", "video"].includes(node.type)) {
         const capability = window.WandouImageCapabilities.resolve(imageGenerationApiModel(node.model));
         if (["openai-flex", "openai-standard", "gateway-1k"].includes(capability.kind)) targetSize = imageNativeRequestSize(node, targetSize);
@@ -19409,7 +19437,7 @@ ${formatInstruction}`;
       }
 
       if (node.type === "outpaint" && references[0]?.url) {
-        const guide = await createOutpaintGuide(references[0], targetSize, node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets);
+        const guide = await createOutpaintGuide(references[0], guideSize, node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets);
         const imageFile = await referenceToFile({ url: guide.imageUrl }, 0);
         if (!imageFile) throw new Error("无法准备扩图画布，请重新上传原图。");
         const form = new FormData();
@@ -20476,12 +20504,11 @@ ${formatInstruction}`;
     function outpaintPlacement(frame, expected) {
       const scaleX = expected.width / frame.targetWidth;
       const scaleY = expected.height / frame.targetHeight;
-      return {
-        x: Math.round(frame.x * scaleX),
-        y: Math.round(frame.y * scaleY),
-        width: Math.round(frame.originalWidth * scaleX),
-        height: Math.round(frame.originalHeight * scaleY)
-      };
+      const x = Math.min(expected.width - 1, Math.round(frame.x * scaleX));
+      const y = Math.min(expected.height - 1, Math.round(frame.y * scaleY));
+      const right = Math.round((frame.x + frame.originalWidth) * scaleX);
+      const bottom = Math.round((frame.y + frame.originalHeight) * scaleY);
+      return { x, y, width: Math.max(1, right - x), height: Math.max(1, bottom - y) };
     }
 
     function outpaintSeamWidth(placement) {
@@ -20517,8 +20544,9 @@ ${formatInstruction}`;
       ctx.putImageData(pixels, x - offsetX, y - offsetY);
     }
 
-    function outpaintReferenceMismatch(generatedPixels, originalPixels, size) {
+    function outpaintReferenceMismatch(generatedPixels, originalPixels, size, requireMatch = false) {
       let centerDifference = 0;
+      let matchedContent = 0;
       let centerCount = 0;
       let edgeDifference = 0;
       let edgeCount = 0;
@@ -20531,6 +20559,7 @@ ${formatInstruction}`;
             + Math.abs(generatedPixels[index + 1] - originalPixels[index + 1])
             + Math.abs(generatedPixels[index + 2] - originalPixels[index + 2])
           ) / 3;
+          if (difference < 12 && Math.min(originalPixels[index], originalPixels[index+1], originalPixels[index+2]) < 230) matchedContent++;
           if (x < size * .14 || x >= size * .86 || y < size * .14 || y >= size * .86) {
             edgeDifference += difference;
             edgeCount++;
@@ -20540,12 +20569,13 @@ ${formatInstruction}`;
           }
         }
       }
-      if (centerCount + edgeCount < size * size * .05) return false;
+      if (requireMatch && matchedContent < size * size * .1) return true;
+      if (centerCount + edgeCount < size * size * .05) return requireMatch;
       return (centerCount && centerDifference / centerCount > 18)
         || (edgeCount && edgeDifference / edgeCount > 12);
     }
 
-    function outpaintGeneratedSourceMismatch(generatedImage, originalImage, placement, expected) {
+    function outpaintGeneratedSourceMismatch(generatedImage, originalImage, placement, expected, requireMatch = false) {
       const sampleSize = 64;
       const generatedSample = document.createElement("canvas");
       generatedSample.width = sampleSize;
@@ -20555,8 +20585,8 @@ ${formatInstruction}`;
       originalSample.height = sampleSize;
       const generatedCtx = generatedSample.getContext("2d", { willReadFrequently: true });
       const originalCtx = originalSample.getContext("2d", { willReadFrequently: true });
-      const scaleX = generatedImage.naturalWidth / expected.width;
-      const scaleY = generatedImage.naturalHeight / expected.height;
+      const scaleX = (generatedImage.naturalWidth || generatedImage.width) / expected.width;
+      const scaleY = (generatedImage.naturalHeight || generatedImage.height) / expected.height;
       generatedCtx.drawImage(generatedImage,
         placement.x * scaleX, placement.y * scaleY,
         placement.width * scaleX, placement.height * scaleY,
@@ -20565,8 +20595,72 @@ ${formatInstruction}`;
       return outpaintReferenceMismatch(
         generatedCtx.getImageData(0, 0, sampleSize, sampleSize).data,
         originalCtx.getImageData(0, 0, sampleSize, sampleSize).data,
-        sampleSize
+        sampleSize, requireMatch
       );
+    }
+
+    function blendOutpaintSource(ctx, original, placement, expected, redrawn) {
+      const {x,y,width,height} = placement;
+      const strip = document.createElement("canvas");
+      strip.width = width;
+      strip.height = Math.min(96,height);
+      const source = strip.getContext("2d", {willReadFrequently:true});
+      const feather = outpaintSeamWidth(placement);
+      for (let top=0; top<height; top+=strip.height) {
+        const rows = Math.min(strip.height,height-top);
+        source.clearRect(0,0,width,strip.height);
+        source.drawImage(original,0,-top,width,height);
+        const src = source.getImageData(0,0,width,rows).data;
+        const pixels = ctx.getImageData(x,y+top,width,rows), out = pixels.data;
+        for (let row=0; row<rows; row++) {
+          const sy = top+row;
+          const vertical = Math.min(feather,y>0?sy:feather,y+height<expected.height?height-1-sy:feather);
+          for (let col=0; col<width; col++) {
+            const i=(row*width+col)*4;
+            const weight = out[i+3]===0 ? 1 : redrawn ? 0 :
+              Math.min(vertical,x>0?col:feather,x+width<expected.width?width-1-col:feather)/feather;
+            if (weight===0) continue;
+            if (weight===1) {
+              out[i]=src[i];out[i+1]=src[i+1];out[i+2]=src[i+2];out[i+3]=src[i+3];
+              continue;
+            }
+            const originalAlpha=src[i+3]*weight, generatedAlpha=out[i+3]*(1-weight);
+            const alpha=originalAlpha+generatedAlpha;
+            for(let channel=0;channel<3;channel++) out[i+channel]=alpha?(src[i+channel]*originalAlpha+out[i+channel]*generatedAlpha)/alpha:0;
+            out[i+3]=alpha;
+          }
+        }
+        ctx.putImageData(pixels,x,y+top);
+      }
+    }
+
+    function outpaintLetterbox(generated, original, placement, expected) {
+      const w=generated.naturalWidth, h=generated.naturalHeight;
+      const scale=Math.min(w/expected.width,h/expected.height);
+      const cw=Math.round(expected.width*scale), ch=Math.round(expected.height*scale);
+      const x=Math.floor((w-cw)/2), y=Math.floor((h-ch)/2);
+      if (x<1 && y<1 || cw<2 || ch<2) return null;
+      // Inspect every gutter pixel. A contrasting boundary on both sides and a
+      // matching source inside the proposed crop distinguish padding from artwork.
+      const probe=document.createElement("canvas");probe.width=w;probe.height=h;
+      const ctx=probe.getContext("2d",{willReadFrequently:true});ctx.drawImage(generated,0,0);
+      const blank=(data,i)=>data[i+3]===0 || (data[i+3]===255 && data[i]>=250 && data[i+1]>=250 && data[i+2]>=250);
+      function fraction(left,top,width,height) {
+        let empty=0;
+        for(let row=0;row<height;row+=64){
+          const data=ctx.getImageData(left,top+row,width,Math.min(64,height-row)).data;
+          for(let i=0;i<data.length;i+=4) if(blank(data,i)) empty++;
+        }
+        return empty/(width*height);
+      }
+      if (x>0) {
+        if(fraction(0,0,x,h)!==1 || fraction(x+cw,0,w-x-cw,h)!==1 ||
+          fraction(x,0,1,h)>.8 || fraction(x+cw-1,0,1,h)>.8) return null;
+      } else if(fraction(0,0,w,y)!==1 || fraction(0,y+ch,w,h-y-ch)!==1 ||
+        fraction(0,y,w,1)>.8 || fraction(0,y+ch-1,w,1)>.8) return null;
+      const crop=document.createElement("canvas");crop.width=cw;crop.height=ch;
+      crop.getContext("2d").drawImage(generated,x,y,cw,ch,0,0,cw,ch);
+      return outpaintGeneratedSourceMismatch(crop,original,placement,expected,true) ? null : crop;
     }
 
     async function composeOutpaintImage(generatedSrc, reference, targetSize, direction, amount, customInsets = null, compositionInfo = null) {
@@ -20588,38 +20682,24 @@ ${formatInstruction}`;
         const placement = outpaintPlacement(frame, expected);
         const returnedRatio = generated.image.naturalWidth / generated.image.naturalHeight;
         const targetRatio = expected.width / expected.height;
+        let layer = generated.image;
         if (Math.abs(returnedRatio - targetRatio) / targetRatio > .02) {
-          if (compositionInfo) {
-            compositionInfo.sourcePreserved = false;
-            compositionInfo.reason = "ratio";
+          layer = outpaintLetterbox(generated.image,original.image,placement,expected);
+          if (!layer) {
+            if (compositionInfo) Object.assign(compositionInfo,{sourcePreserved:false,reason:"ratio"});
+            return generatedSrc;
           }
-          return generatedSrc;
         }
         const canvas = document.createElement("canvas");
-        canvas.width = expected.width;
-        canvas.height = expected.height;
-        const ctx = canvas.getContext("2d");
-        // Some gateways return only the edited area with a transparent center.
-        // The source underneath prevents an empty band when that happens.
-        ctx.drawImage(original.image, placement.x, placement.y, placement.width, placement.height);
-        ctx.drawImage(generated.image, 0, 0, expected.width, expected.height);
-        if (outpaintGeneratedSourceMismatch(generated.image, original.image, placement, expected)) {
-          if (compositionInfo) {
-            compositionInfo.sourcePreserved = false;
-            compositionInfo.reason = "redrawn";
-          }
-          return canvas.toDataURL("image/png");
+        canvas.width = expected.width; canvas.height = expected.height;
+        const ctx = canvas.getContext("2d",{willReadFrequently:true});
+        ctx.drawImage(layer,0,0,expected.width,expected.height);
+        const redrawn = outpaintGeneratedSourceMismatch(layer,original.image,placement,expected);
+        if (compositionInfo) {
+          compositionInfo.sourcePreserved = !redrawn;
+          if (redrawn) compositionInfo.reason = "redrawn";
         }
-        if (compositionInfo) compositionInfo.sourcePreserved = true;
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        const sourceLayer = document.createElement("canvas");
-        sourceLayer.width = placement.width;
-        sourceLayer.height = placement.height;
-        const sourceCtx = sourceLayer.getContext("2d");
-        sourceCtx.drawImage(original.image, 0, 0, placement.width, placement.height);
-        fadeOutpaintOriginalEdges(sourceCtx, placement, expected, placement.x, placement.y);
-        ctx.drawImage(sourceLayer, placement.x, placement.y);
+        blendOutpaintSource(ctx,original.image,placement,expected,redrawn);
         return canvas.toDataURL("image/png");
       } finally {
         generated.release();
@@ -22615,7 +22695,6 @@ ${formatInstruction}`;
       if (canvasRecoveryBlocked) return false;
       saveCanvasStateNow.started = (saveCanvasStateNow.started || 0) + 1;
       try {
-        clearTimeout(saveTimer);
         const storedNodes = await Promise.all(context.state.nodes.map(serializeNodeForStorage));
         const activeProject = projects.find((project) => project.id === context.projectId);
         if (activeProject) {
@@ -22794,6 +22873,7 @@ ${formatInstruction}`;
         copy.references = await Promise.all(copy.references.map(async (item) => ({
           ...item,
           url: await persistMediaValue(item.url),
+          ...(item.previewUrl ? {previewUrl:await persistMediaValue(item.previewUrl)} : {}),
           maskUrl: await persistMediaValue(item.maskUrl),
           maskSelectionUrl: await persistMediaValue(item.maskSelectionUrl),
           doodleUrl: await persistMediaValue(item.doodleUrl)
@@ -22876,11 +22956,12 @@ ${formatInstruction}`;
         node.references = (await Promise.all(node.references.map(async (item) => ({
           ...item,
           url: await resolveLoadedMedia(item.url, mediaCache),
+          ...(item.previewUrl ? {previewUrl:await resolveLoadedMedia(item.previewUrl, mediaCache)} : {}),
           maskUrl: await resolveLoadedMedia(item.maskUrl, mediaCache),
           maskSelectionUrl: await resolveLoadedMedia(item.maskSelectionUrl, mediaCache),
           doodleUrl: await resolveLoadedMedia(item.doodleUrl, mediaCache)
         })))).filter((item) => item?.url);
-        await Promise.all(node.references.flatMap((item) => [item.url, item.maskUrl, item.maskSelectionUrl, item.doodleUrl]).filter(Boolean).map(mirrorLargeLoadedMedia));
+        await Promise.all(node.references.flatMap((item) => [item.url, item.previewUrl, item.maskUrl, item.maskSelectionUrl, item.doodleUrl]).filter(Boolean).map(mirrorLargeLoadedMedia));
       } else {
         node.references = [];
       }

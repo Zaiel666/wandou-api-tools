@@ -3,10 +3,10 @@ const localOutputAdjustmentJobs=new Map();
 function outputAdjustmentActionsHtml(node){
   if(node.type!=='result'||node.pending||node.mediaType!=='image')return '';
   if(localOutputAdjustmentJobs.has(node.id)){const job=localOutputAdjustmentJobs.get(node.id);return job.phase==='processing'?'<div class="canvas-task-actions"><button type="button" class="ghost mini" data-cancel-output-adjustment>取消本地处理</button><small>正在处理本地文件，不会再次请求生图</small></div>':`<div class="canvas-task-actions"><small>${job.phase==='exporting'?'正在另存为，可在保存窗口取消。':'副本已创建，正在保存；副本将保留在画布中。'}</small></div>`;}
-  if(node.outputAdjustment?.nonNative&&node.sourceUrl)return '<div class="canvas-task-actions"><button type="button" class="ghost mini" data-download-channel-original>下载渠道原件</button><small>此节点为本地调整副本；图片上的下载按钮保存副本</small></div>';
+  if(node.outputAdjustment?.nonNative&&node.sourceUrl)return '<div class="canvas-task-actions"><button type="button" class="ghost mini" data-download-channel-original>下载渠道原件</button></div>';
   const choice=window.WandouImageOutputAdjustment?.plan(node.outputRequest,node);
   if(!choice?.eligible)return '';
-  return `<div class="canvas-task-actions"><button type="button" class="ghost mini" data-create-output-adjustment title="${escapeHtml(choice.reason)}">创建本地调整副本</button><small>${escapeHtml(choice.label)}</small></div>`;
+  return `<div class="canvas-task-actions"><button type="button" class="ghost mini" data-create-output-adjustment title="${escapeHtml(choice.reason)}">创建本地调整副本</button></div>`;
 }
 function cancelOutputAdjustmentForNode(id){const job=localOutputAdjustmentJobs.get(id);if(job?.phase==='processing')job.controller.abort(new DOMException('已取消本地副本处理','AbortError'));}
 function outputAdjustmentJob(node){

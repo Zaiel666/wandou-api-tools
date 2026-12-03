@@ -41,7 +41,7 @@ test('4K output is actual transparent 4096x2048, provenance survives save and re
  });
  await page.evaluate(()=>generation);
  const result=await page.evaluate(async()=>{const n=nodes.find(n=>n.type==='result');const dims=await getImageDimensions(n.fullUrl);const bitmap=await createImageBitmap(await fetch(n.fullUrl).then(r=>r.blob()));const c=document.createElement('canvas');c.width=1;c.height=1;c.getContext('2d').drawImage(bitmap,0,0);const alpha=c.getContext('2d').getImageData(0,0,1,1).data[3];bitmap.close();await saveCanvasState();window.resultId=n.id;return{dims,alpha,requests:apiCount,original:n.sourceUrl===nativeImage,processing:n.resolutionProcessing,tier:n.requestedResolution,status:n.status};});
- assert.deepEqual(result.dims,{width:4096,height:2048});assert.equal(result.alpha,0);assert.equal(result.requests,1);assert.equal(result.original,true);assert.equal(result.processing,'local-upscale');assert.equal(result.tier,'4K');assert.match(result.status,/本地等比放大/);
+ assert.deepEqual(result.dims,{width:4096,height:2048});assert.equal(result.alpha,0);assert.equal(result.requests,1);assert.equal(result.original,true);assert.equal(result.processing,'local-upscale');assert.equal(result.tier,'4K');assert.doesNotMatch(result.status,/本地等比放大|非原生/);
  const regeneration=await page.evaluate(async()=>{source.resolution='1K';await regenerateResultNode(resultId);const n=nodes.find(n=>n.regeneratedFromId===resultId);return{requests:apiCount,width:n.width,height:n.height,tier:n.requestedResolution};});
  assert.deepEqual(regeneration,{requests:2,width:4096,height:2048,tier:'4K'});
 }));
