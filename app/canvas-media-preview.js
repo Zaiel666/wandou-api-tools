@@ -293,8 +293,15 @@
     entry.task=task;
     return task;
   }
-  function interacting() {
-    return document.querySelector('.canvas-wrap:is(.is-panning,.is-zooming)') || document.body.classList.contains('desktop-tab-inactive');
+  function deferForGesture(record) {
+    if(document.body.classList.contains('desktop-tab-inactive'))return true;
+    if(record.overview || !document.querySelector('.canvas-wrap:is(.is-panning,.is-zooming)'))return false;
+    if(record.checkedSource!==record.source){
+      record.checkedSource=record.source;
+      record.canPaintMoving=Boolean(smallStaticPreview(record.source)) ||
+        (record.thumbnail===record.source && /^(indexed-media:|wandou-media:)/.test(record.source));
+    }
+    return !record.canPaintMoving;
   }
   function clearRecord(image,record) {
     record.active=false;record.generation=(record.generation||0)+1;detachRequest(record);
@@ -361,7 +368,7 @@
   }
   function assign(image,record,result) {
     if(records.get(image)!==record || !image.isConnected || !record.active)return;
-    if(!record.overview && interacting()){record.timer=setTimeout(()=>assign(image,record,result),180);return;}
+    if(deferForGesture(record)){clearTimeout(record.timer);record.timer=setTimeout(()=>assign(image,record,result),180);return;}
     if(record.overview && !result?.blob){record.onError();return;}
     record.width=result?.width;record.height=result?.height;
     if(record.objectUrl)URL.revokeObjectURL(record.objectUrl);
@@ -378,7 +385,7 @@
     if(records.get(image)!==record || !record.source || !record.active || record.failed)return;
     if(record.finished){if(!image.hasAttribute('src'))assign(image,record,record.result);return;}
     if(record.started)return;
-    if(!record.overview && interacting()){record.timer=setTimeout(()=>activate(image,record),180);return;}
+    if(deferForGesture(record)){clearTimeout(record.timer);record.timer=setTimeout(()=>activate(image,record),180);return;}
     record.started=true;
     const source=record.source,generation=record.generation;
     preview(source,record).then(result=>{
@@ -386,7 +393,7 @@
       record.finished=true;record.result=result;assign(image,record,result);
     });
   }
-  function setSource(image,source,fallbacks=[]) {
+  function setSource(image,source,fallbacks=[],thumbnail='') {
     if(image.tagName!=='IMG') {if(source)image.src=source;else image.removeAttribute('src');return;}
     const sources=source ? [...new Set([source,...fallbacks].filter(value=>typeof value==='string' && value))] : [];
     const previous=records.get(image);
@@ -394,28 +401,43 @@
     if(previous)clearRecord(image,previous);
     image.removeAttribute('src');
     const record=makeRecord(image,sources,true);
+    record.thumbnail=thumbnail;
     if(source)activate(image,record);
   }
-  function prepare(root) {
+  function prepare(root, owner, referencesOnly=false) {
     if(!observer && typeof IntersectionObserver==='function')observer=new IntersectionObserver(entries=>{
       for(const entry of entries){const record=records.get(entry.target);if(!record)continue;
         if(entry.isIntersecting){record.active=true;if(record.failed)showRetry(entry.target,record);else activate(entry.target,record);}
         else suspend(entry.target,record);
       }
     },{root:document.querySelector('.canvas-wrap'),rootMargin:'300px'});
-    for(const image of root.querySelectorAll('.preview img:not(.ui-icon), .thumb img:not(.ui-icon), img[src^="indexed-media:"]')){
-      const source=image.getAttribute('src');
+    let generatorRefs, linkedRefs, upstreamPreviews;
+    const selector = referencesOnly ? 'img[data-display-ref], img[data-photo-ref], img[src^="indexed-media:"]'
+      : '.preview img:not(.ui-icon), .thumb img:not(.ui-icon), img[src^="indexed-media:"]';
+    for(const image of root.querySelectorAll(selector)){
+      let candidates;
+      if (image.hasAttribute('data-photo-ref') || image.hasAttribute('data-display-ref')) {
+        const id=root.dataset?.id || image.closest('.node')?.dataset.id;
+        owner ||= typeof activeCanvasRenderIndex !== 'undefined' && activeCanvasRenderIndex?.nodeById.get(id) || nodes.find(node => node.id === id);
+        const kind=image.dataset.displayRef;
+        if (owner) {
+          const refs = kind === 'generator' ? (generatorRefs ||= generatorReferenceItems(owner))
+            : kind === 'linked' ? (linkedRefs ||= getInputMediaList(owner.id).flatMap(node => normalizeReferences(node))) : owner.references;
+          let ref=refs?.[Number(image.dataset.photoRef ?? image.dataset.displayIndex)];
+          if(ref?.url && !ref.previewUrl && (kind==='generator'||kind==='linked')){
+            upstreamPreviews ||= new Map(getInputMediaList(owner.id).filter(n=>n.type==='result' && n.previewUrl)
+              .map(n=>[n.fullUrl || n.mediaUrl || n.references?.[0]?.url,n.previewUrl]));
+            if(upstreamPreviews.has(ref.url)) ref={...ref,previewUrl:upstreamPreviews.get(ref.url)};
+          }
+          candidates=global.WandouMediaUrls.displaySources(ref);
+        }
+      }
+      const source=candidates?.[0] || image.getAttribute('src');
       if(!source || !/^(data:image|blob:|https?:|wandou-media:|indexed-media:)/i.test(source))continue;
       image.removeAttribute('src');image.decoding='async';
       const previous=records.get(image);if(previous)clearRecord(image,previous);
-      let original;
-      if(image.hasAttribute("data-photo-ref") && typeof nodes!=="undefined"){
-        const id=root.dataset?.id || image.closest('.node')?.dataset.id;
-        const owner=typeof activeCanvasRenderIndex!=="undefined" && activeCanvasRenderIndex?.nodeById.get(id) || nodes.find(node=>node.id===id);
-        original=owner?.references?.[Number(image.dataset.photoRef)]?.url;
-      }
-      const record=makeRecord(image,original&&original!==source?[source,original]:[source],!observer);
-      if(original && original!==source)record.thumbnail=source;
+      const record=makeRecord(image,candidates?.length ? candidates : [source],!observer);
+      if(candidates?.length>1)record.thumbnail=source;
       if(observer)observer.observe(image);else queueMicrotask(()=>activate(image,record));
     }
   }

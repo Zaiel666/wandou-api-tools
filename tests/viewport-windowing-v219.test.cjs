@@ -4,7 +4,7 @@ const {chromium}=require(path.resolve(__dirname,'../../../../desktop-client/node
 let browser;
 test.before(async()=>{browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});});
 test.after(async()=>browser?.close());
-async function open(){const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route(/^https?:/,r=>r.abort());await page.goto(pathToFileURL(path.resolve(__dirname,'../app/ai-node-canvas-test.html')).href+'?workspace=production');await page.waitForFunction(()=>document.body.dataset.testReady==='true'&&window.WandouCanvasViewport);await page.waitForTimeout(350);return{page,errors};}
+async function open(){const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route(/^https?:/,r=>r.abort());const app=process.env.WANDOU_TEST_APP_ROOT||path.resolve(__dirname,'../app');await page.goto(pathToFileURL(path.join(app,'ai-node-canvas-test.html')).href+'?workspace=production');await page.waitForFunction(()=>document.body.dataset.testReady==='true'&&document.body.dataset.canvasReady==='true'&&window.WandouCanvasViewport);await page.waitForTimeout(350);return{page,errors};}
 async function populate(page,count=100){await page.evaluate(count=>{
  nodes=[];links=[];nodeId=1;view={x:0,y:0,zoom:1};selectedNodeId=null;boxSelectedIds=[];
  const c=document.createElement('canvas');c.width=128;c.height=64;c.getContext('2d').fillRect(10,10,50,30);window.fixture=c.toDataURL();
@@ -14,6 +14,7 @@ async function populate(page,count=100){await page.evaluate(count=>{
 test('100 offscreen nodes unload real contents; overview stays lightweight and readable zoom restores within budget without writes',async()=>{
  const{page,errors}=await open();try{
   await populate(page);
+  await page.waitForFunction(()=>canvas.querySelector('[data-id="node-100"]')?.dataset.viewportReason==='outside',{},{timeout:5000});
   const initial=await page.evaluate(()=>{window.qaSnapshot=JSON.stringify(nodes);window.qaWrites=0;scheduleCanvasSave=()=>qaWrites++;return{stats:WandouCanvasViewport.stats(),children:canvas.querySelector('[data-id="node-100"]').childElementCount};});
   assert.equal(initial.children,2);assert.ok(initial.stats.skipped>80);
   const sweep=await page.evaluate(async()=>{for(let i=0;i<5;i++){view.x=i%2?-4500:0;view.y=i%2?-3600:0;applyCanvasTransform();await new Promise(r=>setTimeout(r,150));}return{same:JSON.stringify(nodes)===qaSnapshot,writes:qaWrites,pending:WandouCanvasPreview.stats().inflight};});

@@ -126,7 +126,16 @@ async function retryResultResolution(id) {
   try {
     const resolved = await getLocalMedia(source);
     if (!current()) return;
-    const output = await window.WandouImageOutput.process({url:resolved || source, targetSize:edge + "x" + edge, signal:job.controller.signal,
+    let original = resolved || source;
+    if (node.imageReceiptError && /^https?:/i.test(original)) {
+      node.receivingImageUrl = original;
+      refreshRenderedNode(id);
+      original = await WandouMediaUrls.receiveRaster(original, job.controller.signal);
+      if (!current()) return;
+      Object.assign(node, {sourceUrl:original, fullUrl:original, mediaUrl:original, previewUrl:original});
+      WandouMediaUrls.finishReceipt(node);
+    }
+    const output = await window.WandouImageOutput.process({url:original, targetSize:edge + "x" + edge, signal:job.controller.signal,
       fetch:(url, options) => fetchMediaWithTimeout(url, options, 20000)});
     if (!current()) return;
     const preview = await createPreviewImageUrl(output.url, 320, Boolean(node.transparent));
@@ -140,8 +149,10 @@ async function retryResultResolution(id) {
     if (activeProjectId === job.projectId && nodes.includes(node)) {
       node.status = job.controller.signal.aborted ? "尺寸处理已取消，原图已保留，可再次重试。" : (/^https?:/i.test(source) ? "图片下载或尺寸处理失败，原链接已保留：" : "尺寸处理失败，原图已保留：") + friendlyApiError(error);
       node.resolutionError = friendlyApiError(error);
+      if (node.imageReceiptError) node.imageReceiptError = node.resolutionError;
     }
   } finally {
+    delete node.receivingImageUrl;
     if (localResolutionJobs.get(id) === job) localResolutionJobs.delete(id);
     window.WandouMascotState?.set('resize:' + id, job.controller.signal.aborted ? 'idle' : node.resolutionProcessing === 'incomplete' ? 'error' : 'complete');
     if (activeProjectId === job.projectId) { render(); await saveCanvasState(); }

@@ -18,7 +18,13 @@ assert.doesNotMatch(source, /input_fidelity\s*=/);
 assert.match(source, /只允许修改遮罩透明区域/);
 assert.match(source, /composeMaskedEditImage\(rawUrl, maskedReference, targetSize\)/);
 assert.match(source, /const mix = selectionData\.data\[index \+ 3\] \/ 255/);
-assert.match(source, /maskUrl: await persistMediaValue\(item\.maskUrl\)/);
+const serialize = source.slice(source.indexOf("async function serializeNodeForStorage("), source.indexOf("function isLargeDataUrl(",source.indexOf("async function serializeNodeForStorage(")));
+const serializer = require("node:vm").runInNewContext(serialize+"; serializeNodeForStorage", {persistMediaValue: async value => value ? "saved:"+value : ""});
+require("node:test")("mask and original are serialized independently during receipt",async()=>{
+  const n={receivingImageUrl:"https://example.invalid/result",mediaUrl:"https://example.invalid/result",references:[{url:"image",maskUrl:"mask",maskSelectionUrl:"selection"}]};
+  const copy=await serializer(n); assert.equal(copy.mediaUrl,n.mediaUrl); assert.equal(copy.references[0].url,"saved:image");
+  assert.equal(copy.references[0].maskUrl,"saved:mask");assert.equal(copy.references[0].maskSelectionUrl,"saved:selection"); assert.equal(n.references[0].maskUrl,"mask");
+});
 assert.match(source, /maskSelectionUrl: await resolveLoadedMedia\(item\.maskSelectionUrl, mediaCache\)/);
 assert.match(source, /touch-action:\s*none/, "touch gestures must not interrupt mask painting");
 assert.match(source, /id="paintBrush"[\s\S]*?>画笔<\/button>/, "brush should have its own tool button");

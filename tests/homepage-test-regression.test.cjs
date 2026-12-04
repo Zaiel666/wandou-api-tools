@@ -16,7 +16,7 @@ test('homepage test version has the requested primary-card order', () => {
   const primary = html.split('id="home-tools"')[1].split('id="image-tools"')[0];
   const cards = cardAnchors(primary);
   assert.deepEqual(cards.map((card) => card.label), [
-    '节点无线画布',
+    '节点画布',
     '网格海报工作台',
     '录音转文字'
   ]);
@@ -39,8 +39,8 @@ test('AI workbench is moved below and prior tool entries remain', () => {
     './keyword-reverse.html',
     './plain-to-pro.html',
     './video-prompt-pro.html',
-    'https://wandou-video-workbench.netlify.app/',
-    './prompt-mind-map.html'
+    './prompt-mind-map.html',
+    'https://wandou-video-workbench.netlify.app/'
   ]);
   for (const card of cards) {
     if (!card.href.startsWith('./')) continue;

@@ -401,7 +401,7 @@ test("节点连接、紧凑工具栏、项目合集和右侧对话面板保持�
     node.y = 80;
     render();
   }, referenceLayout.nodeId);
-  const referenceSync = await page.evaluate(() => {
+  const referenceSync = await page.evaluate(async () => {
     const source = createNode("image", 1120, 900, {
       references: [
         { url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='21' height='11'%3E%3C/svg%3E", width: 21, height: 11 },
@@ -411,15 +411,23 @@ test("节点连接、紧凑工具栏、项目合集和右侧对话面板保持�
     const target = createNode("generator", 1460, 900);
     connectNodes(source.id, target.id);
     const targetSelector = `[data-id="${target.id}"] [data-generator-ref-index="0"] img`;
-    const before = document.querySelector(targetSelector)?.getAttribute("src") || "";
+    const previousView = {...view};
+    centerOnNode(target.id);
+    const decoded = async width => {
+      const deadline = performance.now() + 5000;
+      let img;
+      do { img=document.querySelector(targetSelector); if(img?.naturalWidth===width)return img.currentSrc; await new Promise(r=>setTimeout(r,35)); } while(performance.now()<deadline);
+      throw Error("Connected reference did not decode at expected width "+width+"; observed "+img?.naturalWidth);
+    };
+    const before = await decoded(21);
     reorderReference(source, 0, 1);
-    const afterMove = document.querySelector(targetSelector)?.getAttribute("src") || "";
+    const afterMove = await decoded(31);
     removeReference(source, 0);
     const afterRemoveCount = document.querySelectorAll(`[data-id="${target.id}"] [data-generator-ref-index]`).length;
-    return { before, afterMove, afterRemoveCount };
+    view=previousView;applyCanvasTransform(); return { before, afterMove, afterRemoveCount };
   });
-  assert.match(referenceSync.before, /width='21'/);
-  assert.match(referenceSync.afterMove, /width='31'/);
+  assert.ok(referenceSync.before);
+  assert.ok(referenceSync.afterMove);
   assert.equal(referenceSync.afterRemoveCount, 1);
   await page.locator(`[data-id="${referenceLayout.nodeId}"] .thumb`).nth(1).locator('[data-ref-move="-1"]').click();
   assert.equal(await page.evaluate((nodeId) => nodes.find((item) => item.id === nodeId).references[0].url.includes("width='3'"), referenceLayout.nodeId), true);

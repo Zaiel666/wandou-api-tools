@@ -43,7 +43,7 @@ test('media visibility churn waits for gestures and applies latest state in boun
   const context=vm.createContext({canvasWrap:{classList:{contains:()=>interacting}},clearTimeout(){},setTimeout:fn=>(timers.push(fn),timers.length),setDeferredNodeMedia:(el,on)=>applied.push([el.id,on])});
   const start=source.indexOf('    const pendingCanvasMedia = new Map();');
   vm.runInContext(source.slice(start,source.indexOf('    function canvasMediaSourceFor',start)),context);
-  vm.runInContext('for(let id=0;id<5;id++){const el={id,isConnected:true};pendingCanvasMedia.set(el,false);pendingCanvasMedia.set(el,true);}flushDeferredCanvasMedia();',context);
+  vm.runInContext('for(let id=0;id<5;id++){const el={id,isConnected:true,querySelector:()=>null};pendingCanvasMedia.set(el,false);pendingCanvasMedia.set(el,true);}flushDeferredCanvasMedia();',context);
   assert.equal(applied.length,0);
   interacting=false;timers.shift()();assert.equal(applied.length,2);
   timers.shift()();assert.equal(applied.length,4);

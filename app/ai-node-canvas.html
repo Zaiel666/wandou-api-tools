@@ -10708,19 +10708,17 @@
     function canvasMediaSourceFor(element) {
       const owner = nodes.find((item) => item.id === element.dataset.canvasMedia);
       if (!owner || owner.pending || owner.mediaType === "text") return "";
-      if (owner.mediaType === "image" && /^https?:/i.test(owner.previewUrl || owner.mediaUrl)) {
-        const local = [owner.mediaUrl, owner.fullUrl].find(url => /^(data:image\/|wandou-media:|indexed-media:)/i.test(url));
-        if (local) return local;
-      }
+      if (owner.mediaType === "image") return WandouMediaUrls.displaySources(owner)[0] || "";
       return owner.previewUrl || owner.mediaUrl || owner.fullUrl || owner.sourceUrl || "";
     }
 
     function setDeferredNodeMedia(nodeElement, active) {
       nodeElement.querySelectorAll("[data-canvas-media]").forEach((media) => {
         const source = active ? canvasMediaSourceFor(media) : "";
-        if (media.tagName === "IMG" && (source.startsWith(localMediaPrefix) || window.WandouCanvasPreview?.dimensions(media))) {
+        if (media.tagName === "IMG" && window.WandouCanvasPreview) {
           const owner = active && nodes.find(item => item.id === media.dataset.canvasMedia);
-          window.WandouCanvasPreview?.setSource(media, source, owner ? [owner.previewUrl, owner.mediaUrl, owner.fullUrl, owner.sourceUrl] : []);
+          window.WandouCanvasPreview?.setSource(media, source, owner ? WandouMediaUrls.displaySources(owner) : [],
+            owner && owner.previewUrl !== owner.fullUrl && owner.previewUrl !== owner.mediaUrl ? owner.previewUrl : "");
           return;
         }
         if (active && source) {
@@ -11132,11 +11130,7 @@
     }
 
     function restoreReferencePreviews(element,node) {
-      for(const image of element.querySelectorAll('img[data-photo-ref], img[src^="indexed-media:"]')) {
-        const src=image.getAttribute("src");
-        const ref=image.hasAttribute("data-photo-ref") && node.references?.[Number(image.dataset.photoRef)];
-        if(src && (src.startsWith(localMediaPrefix)||ref?.previewUrl))window.WandouCanvasPreview?.setSource(image,src,[ref?.url]);
-      }
+      window.WandouCanvasPreview?.prepare(element, node, true);
     }
 
     function refreshRenderedNode(id) {
@@ -15076,13 +15070,13 @@
         ? `<div class="loading-state"><span class="spinner"></span><strong>${isAudio ? "音频正在生成" : isVideo ? "视频正在生成" : "图片正在生成"}</strong></div>`
         : node.receivingImageUrl
         ? '<div class="loading-state" role="status"><span class="spinner"></span><strong>正在接收图片</strong></div>'
-        : node.imageReceiptError && /HTTP\s+\d{3}|解码|无法读取的图片/.test(node.imageReceiptError)
+        : node.imageReceiptError && /HTTP\s+\d{3}|解码|无法读取的图片|超时|已取消|已停止|连接中断|下载超过/.test(node.imageReceiptError)
         ? `<div class="loading-state" role="status"><strong>图片未下载</strong><span>${escapeHtml(node.imageReceiptError)}</span></div>`
         : node.type === "image"
         ? renderReferenceGallery(node)
         : node.mediaType === "text"
         ? `<div class="text-result">${escapeHtml(node.text || "提示词结果会显示在这里。")}</div>`
-        : node.mediaUrl
+        : node.mediaUrl || (node.type === "result" && node.mediaType === "image" && WandouMediaUrls.displaySources(node).length)
         ? isAudio
           ? node.type === "result"
             ? `<audio data-canvas-media="${escapeHtml(node.id)}" controls preload="none"></audio>`
@@ -15362,13 +15356,14 @@
     function normalizeReferences(node) {
       if (!Array.isArray(node.references)) node.references = [];
       const seen = new Set();
-      node.references = node.references.filter((item) => {
+      const valid = node.references.filter((item) => {
         const url = typeof item?.url === "string" ? item.url.trim() : "";
         if (!url || seen.has(url)) return false;
         seen.add(url);
         item.url = url;
         return true;
       });
+      if (valid.length !== node.references.length) node.references = valid;
       if (node.mediaUrl && !node.references.length) {
         node.references.unshift({ url: node.mediaUrl, mediaType: node.mediaType || "image" });
       }
@@ -15547,7 +15542,7 @@
           : `图${index + 1}`;
         return `
         <div class="thumb" style="--reference-color:${referenceTokenColor(index + 1)}" data-generator-ref-index="${index}" role="button" tabindex="0" aria-label="放大查看${label}" title="点击放大查看${label}">
-          <img src="${item.url}" alt="参考图 ${index + 1}" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
+          <img data-display-ref="generator" data-display-index="${index}" alt="参考图 ${index + 1}" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
           ${referenceMaskOverlayHtml(item)}
            ${referenceAnnotationHtml(item)}
           <span class="thumb-index">${label}</span>
@@ -15561,14 +15556,14 @@
       const ownRefs = normalizeReferences(node);
       const linkedHtml = linkedRefs.map((item, index) => `
         <div class="thumb" style="--reference-color:${referenceTokenColor(index + 1)}" title="连接参考图 ${index + 1}">
-          <img src="${item.url}" alt="连接参考图 ${index + 1}" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
+          <img data-display-ref="linked" data-display-index="${index}" alt="连接参考图 ${index + 1}" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
            ${referenceAnnotationHtml(item)}
           <span class="thumb-index">连${index + 1}</span>
         </div>
       `).join("");
       const ownHtml = ownRefs.map((item, index) => `
         <div class="thumb" style="--reference-color:${referenceTokenColor(linkedRefs.length + index + 1)}" draggable="true" data-ref-index="${index}" title="拖动调整顺序，点击放大或涂抹编辑">
-          <img src="${item.url}" alt="参考图 ${index + 1}" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
+          <img data-display-ref="own" data-display-index="${index}" alt="参考图 ${index + 1}" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
           ${referenceMaskOverlayHtml(item)}
            ${referenceAnnotationHtml(item)}
           <span class="thumb-index">${index + 1}</span>
@@ -15639,7 +15634,7 @@
       }
       return `<div class="upload-box ${visibleRefs.length === 1 ? "single-reference" : ""}">${visibleRefs.map(({ item, index }) => `
         <div class="thumb" style="--reference-color:${referenceTokenColor(index + 1)}" draggable="false" data-ref-index="${index}" title="点击放大，拖动移动节点；可用排序按钮调整顺序">
-          <img src="${escapeHtml(item.previewUrl || item.url)}" data-photo-ref="${index}" alt="参考图 ${index + 1}" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
+          <img data-photo-ref="${index}" alt="参考图 ${index + 1}" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
           ${referenceMaskOverlayHtml(item)}
           ${referenceAnnotationHtml(item)}
           <span class="thumb-index">${refs.length === 1 ? nodes.filter((entry) => entry.type === "image").indexOf(node) + 1 : index + 1}</span>
@@ -15817,29 +15812,57 @@
       }
     }
 
-    async function addImageUrlsToNode(node, urls) {
-      const cleanUrls = Array.from(new Set(urls || [])).filter(isRenderableImageUrl);
-      if (!cleanUrls.length) return 0;
-      const existing = normalizeReferences(node);
-      const videoReferenceLimit = node.type === "video"
+    function referenceUploadLimit(node) {
+      return node.type === "video"
         ? (node.videoMode === "firstLast" ? 2 : videoCapabilitiesForModel(node.model).maxReferences)
         : Number.POSITIVE_INFINITY;
-      const room = Math.max(0, Math.min(cleanUrls.length, videoReferenceLimit - existing.length));
-      const limitedUrls = cleanUrls.slice(0, room);
-      if (!limitedUrls.length) return 0;
-      const added = [];
-      for (const url of limitedUrls) {
-        const dimensions = await getImageDimensions(url);
-        if (!dimensions.width || !dimensions.height) continue;
-        added.push({ url, mediaType: "image", name: `剪贴板参考图-${added.length + 1}`, ...dimensions });
+    }
+
+    function appendLoadedReferences(node, added) {
+      const existing = normalizeReferences(node);
+      const limit = referenceUploadLimit(node);
+      const seen = new Set(existing.map(item => item.url));
+      const accepted = [];
+      for (const item of added) {
+        if (existing.length + accepted.length >= limit) break;
+        if (!item?.url || seen.has(item.url)) continue;
+        seen.add(item.url); accepted.push(item);
       }
-      existing.push(...added);
+      if (!accepted.length) return 0;
+      existing.push(...accepted);
       if (node.type === "image" && existing.length === 1) fitReferenceNodeToImage(node, existing[0]);
       node.mediaUrl = node.references[0]?.url || "";
       node.mediaType = "image";
       node.width = node.references[0]?.width || node.width;
       node.height = node.references[0]?.height || node.height;
-      return added.length;
+      return accepted.length;
+    }
+
+    async function addImageUrlsToNode(node, urls) {
+      const cleanUrls = Array.from(new Set(urls || [])).filter(isRenderableImageUrl);
+      if (!cleanUrls.length) return 0;
+      const project = activeProjectId, wasMounted = nodes.includes(node);
+      const existing = normalizeReferences(node);
+      const videoReferenceLimit = referenceUploadLimit(node);
+      const room = Math.max(0, Math.min(cleanUrls.length, videoReferenceLimit - existing.length));
+      const limitedUrls = cleanUrls.slice(0, room);
+      if (!limitedUrls.length) return 0;
+      const added = [];
+      for (const source of limitedUrls) {
+        let url = source;
+        if (/^https?:/i.test(source)) {
+          try { url = await WandouMediaUrls.receiveRaster(source); }
+          catch (_) { /* A cross-origin image can still be displayed by its original URL. */ }
+        } else if (source.startsWith("blob:")) {
+          try { url = await blobToDataUrl(await (await fetch(source)).blob()); } catch (_) {}
+        }
+        const dimensions = await getImageDimensions(url);
+        if (!dimensions.width || !dimensions.height) continue;
+        const previewUrl = /^https?:/i.test(url) ? "" : await createPreviewImageUrl(url, 320, true).catch(() => "");
+        added.push({url, previewUrl, mediaType:"image", name:`剪贴板参考图-${added.length + 1}`, ...dimensions});
+      }
+      if (activeProjectId !== project || (wasMounted && !nodes.includes(node))) return 0;
+      return appendLoadedReferences(node, added);
     }
 
     async function addFilesToNode(node, files) {
@@ -15848,10 +15871,9 @@
         node.status = "未识别到图片文件。";
         return 0;
       }
+      const project = activeProjectId, wasMounted = nodes.includes(node);
       const existing = normalizeReferences(node);
-      const videoReferenceLimit = node.type === "video"
-        ? (node.videoMode === "firstLast" ? 2 : videoCapabilitiesForModel(node.model).maxReferences)
-        : Number.POSITIVE_INFINITY;
+      const videoReferenceLimit = referenceUploadLimit(node);
       const room = Math.max(0, Math.min(list.length, videoReferenceLimit - existing.length));
       const limitedList = list.slice(0, room);
       if (!limitedList.length) {
@@ -15869,13 +15891,8 @@
         }
       }
       if (!added.length) return 0;
-      existing.push(...added);
-      if (node.type === "image" && existing.length === 1) fitReferenceNodeToImage(node, existing[0]);
-      node.mediaUrl = node.references[0]?.url || "";
-      node.mediaType = "image";
-      node.width = node.references[0]?.width || node.width;
-      node.height = node.references[0]?.height || node.height;
-      return added.length;
+      if (activeProjectId !== project || (wasMounted && !nodes.includes(node))) return 0;
+      return appendLoadedReferences(node, added);
     }
 
     function commitStyleTransferReference(node, role, reference) {
@@ -17889,7 +17906,7 @@
       const ratioMismatches = pendingNodes.filter((pending) => pending.outputRatioMismatch).length;
       const missingDownloads = pendingNodes.filter(pending => pending.imageReceiptError).length;
       node.status = missingDownloads
-        ? missingDownloads + " 张扩图尚未下载，可在结果卡片重新下载原图。"
+        ? missingDownloads + " 张图片尚未下载，可在结果卡片重试。"
         : failed
         ? `已完成，${failed} 张失败；其余图片已按 ${effectiveTargetSize} 输出。`
         : ratioMismatches
@@ -18114,8 +18131,11 @@
         pending.apiSeconds = apiSeconds;
         pending.pending = false;
         pausePerformanceMonitor(30000);
-        const receiveOutpaint = sourceNode.type === "outpaint" && apiResult.mediaType === "image" && /^https?:\/\//i.test(rawUrl);
-        if (receiveOutpaint) pending.receivingImageUrl = rawUrl;
+        const receiveImage = apiResult.mediaType === "image" && /^https?:\/\//i.test(rawUrl);
+        if (receiveImage) {
+          pending.receivingImageUrl = rawUrl;
+          pending.outputResolutionReady = true;
+        }
         pending.mediaUrl = rawUrl;
         pending.previewUrl = rawUrl;
         pending.fullUrl = rawUrl;
@@ -18133,9 +18153,9 @@
           : `接口已返回，用时 ${apiSeconds}s，正在处理图片显示...`;
         setNodeStatus(pending.id, pending.status);
         refreshRenderedNode(pending.id);
-        const firstSave = sourceNode._deferCanvasSave ? Promise.resolve()
+        const firstSave = sourceNode._deferCanvasSave && !receiveImage ? Promise.resolve()
           : settleWithin(saveCanvasState(), 8000, null, "生成结果初次保存");
-        if (receiveOutpaint) {
+        if (receiveImage) {
           try {
             rawUrl = await WandouMediaUrls.receiveRaster(rawUrl, controller.signal);
             if (controller.signal.aborted || !nodes.includes(pending)) return;
@@ -18144,14 +18164,16 @@
           } catch (error) {
             if (!nodes.includes(pending)) return;
             pending.imageReceiptError = error?.message || "下载中断";
-            pending.status = "扩图结果尚未下载。";
+            pending.status = "图片下载未完成：" + pending.imageReceiptError + " 原链接已保留。";
+            pending.resolutionProcessing = "incomplete";
+            pending.resolutionError = pending.imageReceiptError;
             return;
           } finally {
             delete pending.receivingImageUrl;
             if (nodes.includes(pending)) {
               refreshRenderedNode(pending.id);
               await firstSave;
-              if (!sourceNode._deferCanvasSave) await saveCanvasState();
+              await saveCanvasState();
             }
           }
         } else await firstSave;
@@ -21231,16 +21253,24 @@ ${formatInstruction}`;
       lightboxVideo.hidden = !isVideo;
       const previewNode = options.mediaNode || nodes.find(item => item.id === options.nodeId);
       const animated = /^(gif|apng|webp)$/i.test(String(previewNode?.imageOutputFormat || previewNode?.outputFormat || "")) || /^image\/(gif|webp|apng)$/i.test(String(previewNode?.mimeType || "")) || /^data:image\/(gif|webp|apng)[;,]/i.test(String(src || ""));
-      const previewSrc = activeLightbox.mode === "image" && !animated && options.previewSrc && options.previewSrc !== src ? options.previewSrc : "";
+      const candidate = options.previewSrc || (previewNode?.type === "result" ? previewNode.previewUrl : previewNode?.references?.find(item => item?.url === src)?.previewUrl);
+      const previewSrc = activeLightbox.mode === "image" && !animated && candidate && candidate !== src ? candidate : "";
       const lightboxSession = activeLightbox;
-      const storedOriginal = typeof src === "string" && src.startsWith(localMediaPrefix);
-      lightboxImage.src = isVideo ? "" : (previewSrc || (storedOriginal ? "" : src));
+      const originalReference = window.WandouMediaUrls?.storedReference(src) || src;
+      const storedOriginal = typeof originalReference === "string" && originalReference.startsWith(localMediaPrefix);
+      const previewReference = window.WandouMediaUrls?.storedReference(previewSrc) || previewSrc;
+      let originalShown = false;
+      const storedPreview = previewReference.startsWith(localMediaPrefix);
+      lightboxImage.src = isVideo || storedPreview ? "" : (previewSrc || (storedOriginal ? "" : src));
+      if (storedPreview && !isVideo) getLocalMedia(previewReference).then(readable => {
+        if (readable && !readable.startsWith(localMediaPrefix) && !originalShown && activeLightbox === lightboxSession) lightboxImage.src = readable;
+      }).catch(() => {});
       lightboxVideo.src = isVideo ? src : "";
       if (!isVideo && (previewSrc || storedOriginal)) requestAnimationFrame(async () => {
         if (activeLightbox !== lightboxSession || !lightbox.classList.contains("open")) return;
         let readable = src;
         try {
-          if (storedOriginal) readable = await getLocalMedia(src);
+          if (storedOriginal) readable = await getLocalMedia(originalReference);
           if (!readable || readable.startsWith(localMediaPrefix)) throw new Error("原图暂时无法读取");
         } catch (error) {
           if (activeLightbox === lightboxSession && lightbox.classList.contains("open")) showToast("原图暂时无法读取，请稍后重试", "error");
@@ -21248,7 +21278,7 @@ ${formatInstruction}`;
         }
         if (activeLightbox !== lightboxSession || !lightbox.classList.contains("open")) return;
         const original = new Image();
-        original.onload = () => { if (activeLightbox === lightboxSession && lightbox.classList.contains("open")) lightboxImage.src = readable; };
+        original.onload = () => { if (activeLightbox === lightboxSession && lightbox.classList.contains("open")) { originalShown = true; lightboxImage.src = readable; } };
         original.onerror = () => { if (activeLightbox === lightboxSession) showToast("原图加载失败，当前显示预览图", "error"); };
         original.src = readable;
       });
@@ -22933,6 +22963,7 @@ ${formatInstruction}`;
     }
 
     function resolveLoadedMedia(value, mediaCache) {
+      value = window.WandouMediaUrls?.storedReference(value) || value;
       if (typeof value !== "string" || !value.startsWith(localMediaPrefix)) return Promise.resolve(value || "");
       // A temporarily unavailable file is not a deleted reference. Keep its
       // durable identifier so a later read/save cannot erase the original link.

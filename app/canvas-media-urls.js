@@ -17,6 +17,14 @@
     if (value !== undefined) { historyBytes -= value.length * 2; history.delete(id); }
   }
   const fields = ['url', 'maskUrl', 'maskSelectionUrl', 'doodleUrl', 'markupUrl'];
+  function displaySources(item) {
+    if (!item) return [];
+    const ref = item.type === 'result' && item.references?.[0];
+    const output = [item.previewUrl, item.mediaUrl, item.fullUrl, item.url, ref?.previewUrl, ref?.url].filter(Boolean);
+    const remote = value => /^https?:/i.test(value);
+    return [...new Set([...output.filter(value => !remote(value)), ...output.filter(remote),
+      item.previewSourceUrl, item.mediaSourceUrl, item.fullSourceUrl, item.sourceUrl].filter(value => typeof value === 'string' && value))];
+  }
   function storedReference(value) {
     const match = typeof value === 'string' && pattern.exec(value);
     return match ? `indexed-media:${match[1]}` : '';
@@ -95,14 +103,8 @@
       if (!current()) return;
       Object.assign(node, dimensions, {sourceUrl:raw, fullUrl:raw, mediaUrl:raw, previewUrl:thumbnail || raw, status:""});
       node.references = [{url:raw, mediaType:"image", ...dimensions, name:node.title || "扩图"}];
-      delete node.imageReceiptError;
-      for (const link of links.filter(item => item.to === node.id)) {
-        const parent = nodes.find(item => item.id === link.from && item.type === 'outpaint');
-        if (!parent || !/^\d+ 张扩图尚未下载/.test(parent.status || '')) continue;
-        const children = new Set(links.filter(item => item.from === parent.id).map(item => item.to));
-        const count = nodes.filter(item => children.has(item.id) && item.imageReceiptError).length;
-        setNodeStatus(parent.id, count ? count + " 张扩图尚未下载，可在结果卡片重新下载原图。" : "");
-      }
+      delete node.resolutionProcessing;
+      finishReceipt(node);
     } catch (error) {
       if (current()) node.imageReceiptError = error?.message || "下载中断";
     } finally {
@@ -111,6 +113,18 @@
         refreshRenderedNode(node.id);
         await saveCanvasState();
       }
+    }
+  }
+  function finishReceipt(node) {
+    delete node.receivingImageUrl;
+    delete node.imageReceiptError;
+    delete node.retryDownloadWithResolution;
+    for (const link of links.filter(item => item.to === node.id)) {
+      const parent = nodes.find(item => item.id === link.from);
+      if (!parent || !/^\d+ 张(?:扩图|图片)尚未下载/.test(parent.status || '')) continue;
+      const children = new Set(links.filter(item => item.from === parent.id).map(item => item.to));
+      const count = nodes.filter(item => children.has(item.id) && item.imageReceiptError).length;
+      setNodeStatus(parent.id, count ? count + " 张图片尚未下载，可在结果卡片重试。" : "");
     }
   }
   async function materializeReferences(references = []) {
@@ -143,5 +157,5 @@
     return result;
   }
   global.WandouMediaUrls = { isRuntimeUrl: value => Boolean(storedReference(value)), storedReference, resolve, toDataUrl, materializeReferences, materializeMessages,
-    receiveRaster, retryReceivedRaster, retainHistory, forgetHistory, historyValue: id => history.get(id) || '' };
+    displaySources, receiveRaster, retryReceivedRaster, finishReceipt, retainHistory, forgetHistory, historyValue: id => history.get(id) || '' };
 })(window);
