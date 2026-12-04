@@ -1,0 +1,328 @@
+{
+  "source": "https://www.zayapi.top/pricing",
+  "capturedAt": "2026-10-19T15:33:12.941Z",
+  "mode": "标准价格 / 所有分组 / 1M Token",
+  "groups": [
+    {
+      "name": "Claude-反重力",
+      "multiplier": "1"
+    },
+    {
+      "name": "Claudecode-MAX",
+      "multiplier": "3"
+    },
+    {
+      "name": "GPT官渠",
+      "multiplier": "1"
+    },
+    {
+      "name": "banana4K",
+      "multiplier": "2.5"
+    },
+    {
+      "name": "image2官渠",
+      "multiplier": "2"
+    },
+    {
+      "name": "测试",
+      "multiplier": "1"
+    },
+    {
+      "name": "默认",
+      "multiplier": "1"
+    }
+  ],
+  "headers": [
+    "模型",
+    "计费类型",
+    "页面展示价格",
+    "缓存",
+    "供应商",
+    "标签",
+    "端点",
+    "分组"
+  ],
+  "rows": [
+    [
+      "claude-fable-5",
+      "按量计费",
+      "输入\n16\n输出\n80\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "Anthropic",
+      "-",
+      "openai",
+      "默认\nClaude-反重力"
+    ],
+    [
+      "claude-opus-4-6",
+      "动态计费",
+      "输入\n6\n输出\n30\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "Anthropic",
+      "-",
+      "openai",
+      "Claude-反重力\n默认"
+    ],
+    [
+      "claude-opus-5",
+      "动态计费",
+      "输入\n6\n输出\n30\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "Anthropic",
+      "-",
+      "openai",
+      "默认\nClaude-反重力"
+    ],
+    [
+      "claude-opus-5-5",
+      "动态计费",
+      "输入\n5\n输出\n25\nCNY / 1M Token",
+      "¥0.3\n/ 1M",
+      "Anthropic",
+      "-",
+      "openai",
+      "默认\nClaude-反重力"
+    ],
+    [
+      "codex-auto-review",
+      "按量计费",
+      "输入\n1\n输出\n6\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "OpenAI",
+      "-",
+      "openai",
+      "默认\nGPT官渠"
+    ],
+    [
+      "gemini-3-pro-image-preview",
+      "动态计费",
+      "每次调用\n0.09/请求\nCNY",
+      "—",
+      "Google",
+      "-",
+      "gemini\nopenai",
+      "默认\nbanana4K"
+    ],
+    [
+      "gemini-3.1-flash-image-preview",
+      "动态计费",
+      "每次调用\n0.09/请求\nCNY",
+      "—",
+      "Google",
+      "-",
+      "gemini\nopenai",
+      "默认\nbanana4K"
+    ],
+    [
+      "gemini-3.1-flash-lite",
+      "动态计费",
+      "输入\n0.25\n输出\n1.5\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "Google",
+      "-",
+      "gemini\nopenai",
+      "banana4K\n默认"
+    ],
+    [
+      "gemini-3.1-flash-tts-preview",
+      "动态计费",
+      "输入\n1.5\n输出\n30\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "Google",
+      "-",
+      "gemini\nopenai",
+      "banana4K\n默认"
+    ],
+    [
+      "gemini-3.1-pro-preview",
+      "按量计费",
+      "输入\n2\n输出\n12\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "Google",
+      "-",
+      "openai",
+      "默认"
+    ],
+    [
+      "gemini-3.8-flash",
+      "按量计费",
+      "输入\n2\n输出\n10\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "Google",
+      "-",
+      "openai\ngemini",
+      "banana4K\n默认"
+    ],
+    [
+      "gemini-4-argon",
+      "动态计费",
+      "输入\n3\n输出\n15\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "Google",
+      "-",
+      "gemini\nopenai",
+      "banana4K\n默认"
+    ],
+    [
+      "gemini-nano-banana-2.1",
+      "动态计费",
+      "每次调用\n0.09/请求\nCNY",
+      "—",
+      "Google",
+      "-",
+      "gemini\nopenai",
+      "默认\nbanana4K"
+    ],
+    [
+      "glm-5.2",
+      "按量计费",
+      "输入\n6\n输出\n24\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "智谱",
+      "-",
+      "openai",
+      "默认"
+    ],
+    [
+      "glm-5.3",
+      "按量计费",
+      "输入\n6\n输出\n24\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "智谱",
+      "-",
+      "openai",
+      "默认"
+    ],
+    [
+      "glm-5.3-flash",
+      "按量计费",
+      "输入\n1\n输出\n4\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "智谱",
+      "-",
+      "openai",
+      "默认"
+    ],
+    [
+      "gpt-5.6-sol",
+      "按量计费",
+      "输入\n2\n输出\n12\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "OpenAI",
+      "-",
+      "openai",
+      "默认\nGPT官渠"
+    ],
+    [
+      "gpt-6-astra",
+      "按量计费",
+      "输入\n3\n输出\n15\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "OpenAI",
+      "-",
+      "openai",
+      "默认\nGPT官渠"
+    ],
+    [
+      "gpt-6-sol",
+      "动态计费",
+      "输入\n2\n输出\n12\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "OpenAI",
+      "-",
+      "openai",
+      "默认\nGPT官渠"
+    ],
+    [
+      "gpt-6.1-sol",
+      "动态计费",
+      "输入\n2\n输出\n12\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "OpenAI",
+      "-",
+      "openai",
+      "GPT官渠\n默认"
+    ],
+    [
+      "gpt-image-2",
+      "动态计费",
+      "每次调用\n0.09/请求\nCNY",
+      "—",
+      "OpenAI",
+      "-",
+      "image-generation\nopenai",
+      "默认"
+    ],
+    [
+      "gpt-image-2.5-flare",
+      "动态计费",
+      "每次调用\n0.09/请求\nCNY",
+      "—",
+      "OpenAI",
+      "-",
+      "image-generation\nopenai",
+      "默认\nimage2官渠"
+    ],
+    [
+      "gpt-image-2.5-sunburst",
+      "动态计费",
+      "每次调用\n0.09/请求\nCNY",
+      "—",
+      "OpenAI",
+      "-",
+      "image-generation\nopenai",
+      "默认\nimage2官渠"
+    ],
+    [
+      "grok-4.6",
+      "按量计费",
+      "输入\n5\n输出\n30\nCNY / 1M Token",
+      "¥1\n/ 1M",
+      "xAI",
+      "-",
+      "openai",
+      "默认"
+    ],
+    [
+      "grok-imagine-image-2.0",
+      "按次计费",
+      "按次\n0.15\nCNY / 请求",
+      "—",
+      "xAI",
+      "-",
+      "openai",
+      "默认"
+    ],
+    [
+      "omni-flash",
+      "按次计费",
+      "按次\n0.15\nCNY / 请求",
+      "—",
+      "Google",
+      "-",
+      "gemini\nopenai",
+      "默认"
+    ],
+    [
+      "seedream-5.0",
+      "动态计费",
+      "每次调用\n0.19/请求\nCNY",
+      "—",
+      "即梦",
+      "-",
+      "openai",
+      "默认"
+    ],
+    [
+      "veo3.1-fast",
+      "按次计费",
+      "按次\n0.18\nCNY / 请求",
+      "—",
+      "Google",
+      "-",
+      "gemini\nopenai",
+      "默认"
+    ]
+  ],
+  "notice": "仅从已登录页面可见表格读取，不等于实际渠道清单或可用于结算的完整动态规则。"
+}

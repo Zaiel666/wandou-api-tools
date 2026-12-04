@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>豌豆 AI · 管理员登录</title><link rel="icon" href="/assets/logo.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/account-center.css"><link rel="stylesheet" href="/account-arcade.css"><link rel="stylesheet" href="/member-billing-v1.css"><script src="/wallet-admin-v2.js" defer></script><script src="/accounts-v2.js" defer></script></head>
+<body>
+<header class="topbar"><a class="brand" href="/"><img src="/assets/logo.png" alt="">豌豆 AI <span>管理入口</span></a><div class="top-actions"><button id="theme" aria-label="切换明暗主题" type="button">◐</button><a href="/login">账户中心</a></div></header>
+<main id="auth-view" class="auth-layout">
+  <section class="auth-card" aria-labelledby="auth-title">
+    <h1 id="auth-title">创建豌豆 AI 账户</h1>
+    <p class="muted" id="auth-subtitle">验证邮箱后，可以在不同设备使用同一账号登录。</p>
+    <div class="auth-tabs" role="group" aria-label="账户操作">
+      <button type="button" data-auth-mode="register" aria-pressed="true">注册账户</button>
+      <button type="button" data-auth-mode="login" aria-pressed="false">已有账号登录</button>
+    </div>
+    <form id="auth-form">
+      <label>邮箱<input id="email" type="email" autocomplete="username" required maxlength="254" placeholder="you@example.com"></label>
+      <label>密码<input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required placeholder="至少 12 位"></label>
+      <label id="confirm-label">确认密码<input id="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required placeholder="再次输入密码"></label>
+      <div id="auth-code-panel" hidden>
+        <div class="auth-code-row">
+          <label>邮箱验证码<input id="auth-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6 位验证码" aria-describedby="auth-code-status"></label>
+          <button class="secondary" id="send-auth-code" type="button">发送验证码</button>
+        </div>
+        <p id="auth-code-status" role="status"></p>
+      </div>
+      <p class="inline-error" id="auth-error" role="alert"></p>
+      <button class="primary wide" id="auth-submit" type="submit">注册并进入账户中心</button>
+    </form>
+    <p class="test-note" id="auth-note">密码至少 12 位。</p>
+  </section>
+  <picture class="auth-battle">
+    <source media="(orientation: portrait) and (max-width: 900px)" srcset="/assets/pea-arcade-portrait.png" width="216" height="384">
+    <img src="/assets/pea-arcade-landscape.png" width="384" height="216" alt="">
+  </picture>
+</main>
+<main id="signed-in" class="billing-admin" hidden>
+  <div class="billing-heading"><div><h1 id="account-title">管理员账户</h1><p id="verified-email" class="muted"></p></div><button id="sign-out" type="button" class="secondary">退出登录</button></div>
+  <p id="account-message" role="status"></p>
+  <div class="billing-admin-grid">
+    <section class="card billing-card" aria-labelledby="provider-key-title">
+      <h2 id="provider-key-title">ZayAPI 生图密钥</h2>
+      <p id="provider-key-current" class="muted" role="status">正在读取配置状态…</p>
+      <form id="provider-key-form" hidden>
+        <label>ZayAPI 密钥<input id="provider-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="12" maxlength="512" required></label>
+        <label>管理员密码<input id="provider-key-password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <button type="submit" class="primary">加密保存密钥</button>
+        <p class="small muted">换密钥后，账户生图与人工充值会暂停，直到新密钥验证通过并重新开启。</p>
+      </form>
+      <form id="provider-verify-form" hidden>
+        <label>管理员密码<input id="provider-verify-password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <label class="billing-check"><input id="provider-verify-charge" type="checkbox" required> 我确认生成 1 张 1K 测试图，费用由 ZayAPI 渠道扣除。</label>
+        <button type="submit" class="secondary">验证生图密钥</button>
+      </form>
+      <p id="provider-action-status" role="status"></p>
+    </section>
+    <section class="card billing-card" aria-labelledby="manual-credit-title">
+      <h2 id="manual-credit-title">人工充值</h2>
+      <p class="muted">在收款账单中确认交易后，按邮箱核对账户并入账。重复提交同一交易号只记录一次。</p>
+      <form id="member-lookup-form">
+        <label>会员邮箱<input id="manual-email" type="email" required maxlength="254"></label>
+        <button type="submit" class="secondary">查找并核对账户</button>
+      </form>
+      <p id="member-lookup-status" role="status"></p>
+      <form id="manual-credit-form" hidden>
+        <label>收款交易号<input id="manual-reference" minlength="6" maxlength="80" required></label>
+        <label>充值档位<select id="manual-plan">
+          <option value="990">体验 ¥9.90 · 200 算力</option>
+          <option value="5900">轻量 ¥59 · 1,192 算力</option>
+          <option value="19900">进阶 ¥199 · 4,020 算力</option>
+          <option value="69900">专业 ¥699 · 14,121 算力</option>
+          <option value="99900">旗舰 ¥999 · 19,980 算力</option>
+          <option value="custom">自定义 · ¥59–¥999</option>
+        </select></label>
+        <label id="manual-custom-label" hidden>实收金额（元）<input id="manual-custom" type="number" min="59" max="999" step="1" disabled required></label>
+        <label>管理员密码<input id="manual-password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <button type="submit" class="primary">确认到账并加算力</button>
+      </form>
+      <p id="manual-credit-status" role="status"></p>
+    </section>
+    <section class="card billing-card" aria-labelledby="image-settings-title">
+      <h2 id="image-settings-title">账户生图设置</h2>
+      <p id="image-settings-current" class="muted" role="status"></p>
+      <form id="image-settings-form">
+        <label>每张消耗算力<input id="image-settings-price" type="number" min="1" max="10000" step="1" required></label>
+        <label>所有会员每日最多生成（张）<input id="image-settings-limit" type="number" min="1" max="10" step="1" required></label>
+        <label class="billing-check"><input id="image-settings-enabled" type="checkbox"> 启用账户生图与人工充值</label>
+        <label>管理员密码<input id="image-settings-password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <button type="submit" class="primary">保存生图设置</button>
+      </form>
+      <p id="image-settings-status" role="status"></p>
+    </section>
+  </div>
+</main></body></html>

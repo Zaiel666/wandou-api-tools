@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>豌豆 AI · 账户中心</title><link rel="icon" href="/assets/logo.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/account-center.css"><link rel="stylesheet" href="/account-arcade.css"><link rel="stylesheet" href="/member-v1.css"><link rel="stylesheet" href="/wallet-v1.css"><link rel="stylesheet" href="/member-billing-v1.css"><script src="/member-images-v1.js" defer></script><script src="/member-v2.js" defer></script><script src="/accounts-v2.js" defer></script><script src="/wallet-v1.js" defer></script></head>
+<body>
+<header class="topbar"><a class="brand" href="/"><img src="/assets/logo.png" alt="">豌豆 AI <span>账户中心</span></a><div class="top-actions"><button id="theme" aria-label="切换明暗主题" type="button">◐</button><a id="admin-link" href="/admin">管理员登录</a><button id="header-account" class="header-account" aria-label="个人账户" type="button" hidden><img src="/assets/logo.png" alt=""></button><button class="secondary" id="mobile-logout" type="button" hidden>退出登录</button></div></header>
+<main id="auth-view" class="auth-layout">
+  <section class="auth-card" aria-labelledby="auth-title">
+    <h1 id="auth-title">创建豌豆 AI 账户</h1>
+    <p class="muted" id="auth-subtitle">验证邮箱后，可以在不同设备使用同一账号登录。</p>
+    <div class="auth-tabs" role="group" aria-label="账户操作">
+      <button type="button" data-auth-mode="register" aria-pressed="true">注册账户</button>
+      <button type="button" data-auth-mode="login" aria-pressed="false">已有账号登录</button>
+    </div>
+    <form id="auth-form">
+      <label>邮箱<input id="email" type="email" autocomplete="username" required maxlength="254" placeholder="you@example.com"></label>
+      <label>密码<input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required placeholder="至少 12 位"></label>
+      <label id="confirm-label">确认密码<input id="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required placeholder="再次输入密码"></label>
+      <div id="auth-code-panel" hidden>
+        <div class="auth-code-row">
+          <label>邮箱验证码<input id="auth-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6 位验证码" aria-describedby="auth-code-status"></label>
+          <button class="secondary" id="send-auth-code" type="button">发送验证码</button>
+        </div>
+        <p id="auth-code-status" role="status"></p>
+      </div>
+      <p class="inline-error" id="auth-error" role="alert"></p>
+      <button class="primary wide" id="auth-submit" type="submit">注册并进入账户中心</button>
+    </form>
+    <p class="test-note" id="auth-note">密码至少 12 位。</p>
+  </section>
+  <picture class="auth-battle">
+    <source media="(orientation: portrait) and (max-width: 900px)" srcset="/assets/pea-arcade-portrait.png" width="216" height="384">
+    <img src="/assets/pea-arcade-landscape.png" width="384" height="216" alt="">
+  </picture>
+</main>
+<div id="workspace" class="workspace" hidden>
+  <aside class="sidebar">
+    <span class="eyebrow">账户中心</span>
+    <nav aria-label="账户中心">
+      <button type="button" data-panel="models" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>模型广场</button>
+      <button type="button" data-panel="create" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 17 5-5 4 4 3-3 4 4"/><circle cx="16" cy="8" r="1"/></svg>账户生图</button>
+      <button type="button" data-panel="wallet" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18m-6 5h3"/></svg>充值</button>
+      <button type="button" data-panel="ledger" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6"/></svg>充值记录</button>
+      <button type="button" data-panel="history" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg>消费记录</button>
+      <button type="button" data-panel="account" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>个人账户</button>
+    </nav>
+    <div class="sidebar-account"><span class="avatar"><img src="/assets/logo.png" alt=""></span><strong id="account-email"></strong><small>邮箱已验证</small><button type="button" id="sign-out">退出登录</button></div>
+  </aside>
+  <main class="content">
+    <div class="workspace-heading"><div><h1 id="panel-title" tabindex="-1">个人账户</h1></div></div>
+    <p id="account-message" class="inline-error" role="alert"></p>
+    <section data-view="models" hidden>
+      <div class="section-heading"><p class="muted" id="model-source" role="status">正在读取价格目录…</p><a class="secondary" href="https://www.zayapi.top/pricing" target="_blank" rel="noopener noreferrer">ZayAPI 价格页 ↗</a></div>
+      <div class="filter-bar model-filters"><input id="model-search" type="search" aria-label="搜索模型" placeholder="搜索模型名称"><select id="model-provider" aria-label="供应商"><option value="">所有供应商</option></select><span id="model-count" class="muted" role="status"></span></div>
+      <div class="price-grid" id="platform-prices"></div>
+    </section>
+    <section data-view="create" hidden>
+      <div class="card billing-card member-generator">
+        <div class="billing-heading"><h2>文生图</h2><p>可用算力 <strong id="member-image-balance">—</strong></p></div>
+        <p class="muted" id="member-image-quote" role="status">正在读取生图设置…</p>
+        <p class="small muted">生成结果可在消费记录中查看，原图保留 7 天。</p>
+        <form id="member-image-form">
+          <label>提示词<textarea id="member-image-prompt" maxlength="1000" required rows="4" placeholder="描述你希望生成的画面"></textarea></label>
+          <button type="submit" class="primary" disabled>生成图片</button>
+        </form>
+        <p class="form-message" id="member-image-status" role="status"></p>
+        <div id="member-image-result"></div>
+      </div>
+    </section>
+    <section data-view="wallet" class="recharge-page" hidden>
+      <div class="recharge-toolbar">
+        <p id="recharge-status"><span aria-hidden="true"></span><strong>在线充值暂未开放</strong> <small id="manual-recharge-status">以下为套餐预览</small></p>
+        <div class="recharge-links"><a href="#recharge-consultation">微信咨询</a><button type="button" class="secondary" data-go-panel="ledger">查看充值记录</button></div>
+      </div>
+      <div id="recharge-plans" class="recharge-plans" role="group" aria-label="充值套餐"></div>
+
+      <div class="recharge-details">
+        <section class="recharge-custom recharge-sheet" aria-labelledby="custom-recharge-title">
+          <h2 id="custom-recharge-title">自定义充值</h2>
+          <div class="recharge-custom-grid">
+            <div>
+              <label class="recharge-amount-label" for="recharge-amount">充值金额（元）</label>
+              <input id="recharge-amount" type="number" inputmode="numeric" min="59" max="999" step="1" value="199" aria-describedby="recharge-amount-help">
+              <p id="recharge-amount-help" class="recharge-help" aria-live="polite">可选 ¥59–¥999，按整数元输入。</p>
+              <label class="recharge-sr-only" for="recharge-range">滑动选择充值金额</label>
+              <input id="recharge-range" type="range" min="59" max="999" step="1" value="199" aria-valuetext="199 元">
+              <div class="recharge-range-labels" aria-hidden="true"><span>¥59</span><span>¥999</span></div>
+              <div class="recharge-presets" id="recharge-presets" role="group" aria-label="自定义快捷金额"></div>
+            </div>
+            <div class="recharge-custom-summary">
+              <p class="recharge-total"><span>预计到账</span><strong><output id="recharge-total" for="recharge-amount recharge-range">3,980</output><small> 算力</small></strong></p>
+              <dl class="recharge-breakdown"><div><dt>购买算力</dt><dd id="recharge-base">1,990</dd></div><div><dt>赠送算力</dt><dd id="recharge-bonus">+1,990</dd></div></dl>
+              <button class="recharge-action" type="button" disabled aria-describedby="recharge-status">暂未开放</button>
+            </div>
+          </div>
+        </section>
+        <section id="recharge-consultation" class="recharge-sheet recharge-consultation" aria-labelledby="recharge-consultation-title" tabindex="-1">
+          <div>
+            <h2 id="recharge-consultation-title">企业与团队咨询</h2>
+            <p>想了解团队使用或有特殊额度需求，可微信联系豌豆 AI。</p>
+            <p class="recharge-help">手机可长按二维码保存，再用微信扫一扫识别。</p>
+          </div>
+          <figure>
+            <a href="/assets/wechat-recharge-consultation.png" target="_blank" rel="noopener noreferrer" aria-label="在新窗口查看微信咨询二维码">
+              <img src="/assets/wechat-recharge-consultation.png" width="558" height="558" loading="lazy" decoding="async" alt="豌豆 AI 微信咨询二维码">
+            </a>
+            <figcaption>微信扫码咨询</figcaption>
+          </figure>
+        </section>
+      </div>
+
+      <section class="recharge-faq" aria-labelledby="recharge-faq-title">
+        <h2 id="recharge-faq-title">充值常见问题</h2>
+        <div>
+          <details><summary>自定义充值的算力怎么算？</summary><p>当前方案每 ¥1 对应 10 购买算力和 10 赠送算力。固定套餐按各自的档位显示。</p></details>
+          <details><summary>现在可以付款吗？</summary><p>在线支付与自动到账尚未开通。微信二维码仅用于联系咨询。</p></details>
+          <details><summary>在哪里查看充值记录？</summary><p>充值服务开放后，可在账户中心的「充值记录」查看到账情况。</p></details>
+        </div>
+      </section>
+    </section>
+    <section data-view="ledger" hidden><div class="card records-card"><p class="muted">这里显示管理员已确认的到账记录。</p><p id="ledger-status" role="status"></p><ul id="ledger-records" class="billing-records"></ul><button class="secondary" type="button" data-go-panel="wallet">查看充值状态</button></div></section>
+    <section data-view="history" hidden><div class="card records-card"><p class="muted">这里显示当前账户的生图扣费。自备 API 密钥的消费请在对应渠道查询。</p><p id="history-status" role="status"></p><ul id="image-records" class="billing-records"></ul></div></section>
+    <section data-view="account" hidden>
+      <div class="account-overview card"><div class="account-avatar"><img src="/assets/logo.png" alt=""></div><div><h2 id="profile-heading">我的账户</h2><p id="profile-email" class="muted"></p><small id="profile-created" class="muted"></small></div></div>
+      <nav class="profile-tabs" aria-label="个人账户设置"><button type="button" data-profile-tab="profile" aria-pressed="true">个人资料</button><button type="button" data-profile-tab="security" aria-pressed="false">账户与安全</button><button type="button" data-profile-tab="bindings" aria-pressed="false">账号绑定</button></nav>
+      <div class="account-grid">
+        <form class="card" id="profile-form" data-profile-view="profile">
+          <h2>基本资料</h2>
+          <div class="avatar-editor"><img id="avatar-preview" src="/assets/logo.png" alt="当前头像"><div><label for="avatar-file">更换头像</label><input id="avatar-file" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="avatar-help"><p id="avatar-help" class="small muted">JPG、PNG 或 WebP，最多 5 MB，自动裁为正方形。</p><button class="text-button" id="avatar-remove" type="button">恢复默认头像</button></div></div>
+          <p id="avatar-message" class="form-message" role="status"></p>
+          <label>昵称<input id="display-name" maxlength="40" autocomplete="nickname" placeholder="怎么称呼你"></label>
+          <p id="profile-message" role="status" class="form-message"></p><button class="primary" type="submit">保存资料</button>
+        </form>
+        <form class="card" id="password-form" data-profile-view="security" hidden>
+          <h2>修改密码</h2>
+          <label>当前密码<input id="current-password" type="password" maxlength="128" autocomplete="current-password" required></label>
+          <div class="form-two"><label>新密码<input id="new-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>确认新密码<input id="new-password-confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label></div>
+          <p class="small muted">密码至少 12 位。修改后其他登录会话会退出。</p>
+          <p id="password-message" role="status" class="form-message"></p><button class="primary" type="submit">更新密码</button>
+        </form>
+        <article class="card devices-card" data-profile-view="security" hidden><h2>登录会话</h2><p class="muted">可查看登录时间，并移除其他登录会话。</p><div id="device-list"></div><p id="device-message" class="form-message" role="status"></p></article>
+        <article class="card" data-profile-view="bindings" hidden><h2>账号绑定</h2><div class="binding-row"><div><strong>登录邮箱</strong><small id="binding-email"></small><small>邮箱已验证</small></div></div><p class="small muted">换绑邮箱、微信、QQ 和手机号暂未开放。</p></article>
+      </div>
+    </section>
+  </main>
+</div>
+</body></html>

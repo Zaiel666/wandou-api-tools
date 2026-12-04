@@ -1,0 +1,22 @@
+.billing-card { padding: clamp(16px, 3vw, 28px); min-width: 0; }
+.billing-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; }
+.billing-heading h1, .billing-heading h2, .billing-heading p { margin: 0; }
+.billing-heading p { color: var(--muted); }
+.billing-heading strong { color: var(--ink); }
+.billing-card p[role="status"] { margin-top: 12px; }
+.billing-card p[role="status"]:empty { margin: 0; }
+.billing-card form { margin-top: 14px; }
+.billing-card input, .billing-card textarea { min-width: 0; }
+.billing-card textarea { resize: vertical; min-height: 120px; }
+.billing-card button:disabled { cursor: default; }
+.billing-admin { max-width: 980px; margin: 30px auto; padding: 0 18px 35px; }
+.billing-admin-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+.billing-check { display: flex; align-items: center; gap: 7px; color: var(--ink); }
+.billing-records { display: grid; gap: 10px; padding-left: 18px; }
+.billing-records:empty { display: none; }
+.billing-records .secondary { display: inline-block; padding: 5px 9px; }
+.member-generator { max-width: 860px; }
+#member-image-result { margin-top: 14px; }
+#member-image-result:empty { margin-top: 0; }
+#member-image-result img { display: block; max-width: 100%; max-height: 520px; margin-bottom: 10px; border-radius: 10px; object-fit: contain; }
+@media (max-width: 700px) { .billing-admin-grid { grid-template-columns: 1fr; } }

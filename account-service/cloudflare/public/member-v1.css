@@ -1,0 +1,20 @@
+.header-account { display: grid; place-items: center; width: 34px; height: 34px; background: var(--raised); border: 1px solid var(--line); border-radius: 50%; padding: 0; }
+.header-account img { width: 24px; height: 24px; object-fit: cover; border-radius: 50%; }
+.sidebar-account strong, #profile-email, #binding-email { overflow-wrap: anywhere; }
+.content { min-width: 0; }
+.records-card { padding: 24px; }
+.form-message { overflow-wrap: anywhere; }
+.price-card h2 { font-size: 15px; overflow-wrap: anywhere; }
+.price-card .price-lines { white-space: pre-line; overflow-wrap: anywhere; }
+.avatar-editor { align-items: flex-start; }
+.avatar-editor > div { min-width: 0; }
+.avatar-editor label { margin-bottom: 0; }
+#mobile-logout { display: none; }
+@media (max-width: 760px) {
+  #mobile-logout { display: inline-block; }
+  #workspace .sidebar nav { display: flex; flex-wrap: wrap; }
+  .top-actions { gap: 8px; }
+}
+@media (max-width: 400px) {
+  .avatar-editor { flex-wrap: wrap; }
+}
