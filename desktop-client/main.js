@@ -13,6 +13,8 @@ require('./director-ipc.cjs')({app, ipcMain, getAppRoot});
 const APP_NAME = "豌豆AI工具";
 const PORTABLE_RUNTIME_DIRECTORY = "程序文件";
 const TRUSTED_WEB_APPS = new Set(["wandou-video-workbench.netlify.app"]);
+const ACCOUNT_REGISTRATION_URL = "https://wandou-ai-accounts.netlify.app/register";
+const ACCOUNT_ORIGIN = new URL(ACCOUNT_REGISTRATION_URL).origin;
 const CANVAS_API_HOSTS = new Set([
   "zayapi.top",
   "www.zayapi.top",
@@ -25,6 +27,7 @@ const MAX_SKILL_INSTRUCTIONS_BYTES = 256 * 1024;
 const MAX_CLIPBOARD_IMAGE_BYTES = 64 * 1024 * 1024;
 
 let mainWindow = null;
+const accountWindows = new Set();
 let allowWindowClose = false;
 let closePromptPending = false;
 let shellReady = false;
@@ -1156,7 +1159,69 @@ function sendTab(url, title) {
   mainWindow.webContents.send("shell:open-tab", { url, title: title || titleForUrl(url) });
 }
 
+function isAccountUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.origin === ACCOUNT_ORIGIN && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function openAccountInBrowser() {
+  void shell.openExternal(ACCOUNT_REGISTRATION_URL).catch(() => {
+    dialog.showErrorBox('豌豆 AI', '无法打开系统默认浏览器。可使用「复制注册网址」。');
+  });
+}
+
+function showAccountContextMenu(owner, editable = false) {
+  if (!owner || owner.isDestroyed()) return;
+  const menuItems = [
+    { label: '在软件新窗口打开', click: openAccountWindow },
+    { label: '在默认浏览器打开', click: openAccountInBrowser },
+    { label: '复制注册网址', async click() {
+      try { await clipboard.writeText(ACCOUNT_REGISTRATION_URL); }
+      catch { dialog.showErrorBox('豌豆 AI', '无法复制注册网址，请重试或在浏览器地址栏复制。'); }
+    } }
+  ];
+  if (editable) menuItems.unshift({role:'cut'}, {role:'copy'}, {role:'paste'}, {type:'separator'});
+  Menu.buildFromTemplate(menuItems).popup({window:owner});
+}
+
+function openAccountWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const accountSession = session.fromPartition('persist:wandou-account-center');
+  accountSession.setPermissionCheckHandler(() => false);
+  accountSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  const window = new BrowserWindow({
+    parent: mainWindow, title: '豌豆 AI · 账户中心', width: 1050, height: 780, minWidth: 500, minHeight: 480,
+    autoHideMenuBar: true,
+    webPreferences: {session:accountSession, nodeIntegration:false, contextIsolation:true, sandbox:true, webviewTag:false}
+  });
+  accountWindows.add(window);
+  window.once('closed', () => accountWindows.delete(window));
+  const contents = window.webContents;
+  contents.on('context-menu', (_event, params) => showAccountContextMenu(window, params.isEditable));
+  contents.on('will-navigate', (event, url) => {if (!isAccountUrl(url)) event.preventDefault();});
+  contents.on('will-redirect', (event, url) => {if (!isAccountUrl(url)) event.preventDefault();});
+  contents.setWindowOpenHandler(() => ({action:'deny'}));
+  void window.loadURL(ACCOUNT_REGISTRATION_URL).catch(async () => {
+    if(window.isDestroyed()) return;
+    const {response} = await dialog.showMessageBox(window, {
+      type:'warning', message:'当前网络无法在软件内打开账户中心。',
+      buttons:['在默认浏览器打开','关闭'], defaultId:0, cancelId:1
+    });
+    if(response===0) openAccountInBrowser();
+    if(!window.isDestroyed()) window.close();
+  }).catch(() => {});
+}
+
 function configureWebContents(contents) {
+  contents.on('context-menu', (_event, params) => {
+    if (params.linkURL === ACCOUNT_REGISTRATION_URL && isLocalAppPage(contents.getURL())) {
+      showAccountContextMenu(mainWindow);
+    }
+  });
   contents.setWindowOpenHandler(({ url }) => {
     if (isInternalUrl(url)) sendTab(url, titleForUrl(url));
     else if (isSafeHttpsUrl(url)) shell.openExternal(url);
@@ -1283,6 +1348,7 @@ function createWindow() {
   });
   mainWindow.on("closed", () => {
     closeCoordinator?.dispose();
+    for (const account of accountWindows) if (!account.isDestroyed()) account.destroy();
     mainWindow = null;
     allowWindowClose = false;
     closePromptPending = false;
