@@ -7981,6 +7981,7 @@
     const deletedResultArchiveJobs = new Map();
     let canvasProjectTransition = false;
     function canvasHasActiveTasks() {
+      if (window.WandouAnnotationStudio?.isBusy()) return true;
       return isApplyingHistory || apiConfigBusy || deletedResultArchiveJobs.size > 0 || localOutputAdjustmentJobs.size > 0 || imageRecoveryJobs.size > 0 || imageTaskRecordWrites.size > 0 || localResolutionJobs.size > 0 || imageGenerationJobs.size > 0 || imageRegenerationJobs.size > 0 || imageResultControllers.size > 0 || promptEditJobs.size > 0
         || audioJobs.size > 0 || psdJobs.size > 0 || vectorJobs.size > 0
         || assistantSending || nodes.some((node) => node.pending || node.regenerating || node.audioGenerating || Number(node.autoSplitProgress) > 0);
@@ -8169,7 +8170,8 @@
     const canvasStorageKey = "aiCanvasStateV1";
     const homeProjectListStorageKey = "aiCanvasProjectsV1";
     const homeActiveProjectStorageKey = "aiCanvasActiveProjectV1";
-    const currentFolderId = new URLSearchParams(location.search).get("project") || canvasTestStorage.getItem(homeActiveProjectStorageKey) || "default";
+    const isAnnotationStudio = new URLSearchParams(location.search).get("studio") === "annotation";
+    const currentFolderId = isAnnotationStudio ? "wandou-annotation-studio-v1" : new URLSearchParams(location.search).get("project") || canvasTestStorage.getItem(homeActiveProjectStorageKey) || "default";
     const projectListStorageKey = `${canvasStorageKey}:project-collection:${currentFolderId}`;
     const activeProjectStorageKey = `${canvasStorageKey}:active-project-collection:${currentFolderId}`;
     const projectHubPinStorageKey = "aiCanvasProjectHubPinnedV1";
@@ -9241,6 +9243,7 @@
     }
 
     function currentFolderName() {
+      if (isAnnotationStudio) return "指哪改哪";
       try {
         const folders = JSON.parse(canvasTestStorage.getItem(homeProjectListStorageKey) || "[]");
         const folder = Array.isArray(folders) ? folders.find((item) => item.id === currentFolderId) : null;
@@ -15827,6 +15830,7 @@
     }
 
     function generatorReferenceItems(node) {
+      if (node.annotationStudio) return annotationStudioReferences(node, true);
       if (node.type === "generator") {
         return collectReferenceItems([...getInputMediaList(node.id), node], true)
           .filter(item => isRenderableImageUrl(item.url));
@@ -15836,6 +15840,15 @@
         ...getInputMediaList(node.id).flatMap((source) => normalizeReferences(source)),
         ...normalizeReferences(node)
       ].filter((item) => isRenderableImageUrl(item?.url)).slice(0, limit);
+    }
+
+    function annotationStudioReferences(node, forEditor = false) {
+      const original = nodes.find(item => item.id === node.annotationSourceId && item.type === "image"
+        && item.annotationStudio && item.annotationGeneratorId === node.id);
+      if (!original) return [];
+      // A studio edit owns exactly one original. Other canvas images or stray links
+      // must never enter its prompt, guide image or uploaded image list.
+      return collectReferenceItems([original, node], forEditor);
     }
 
     function generatorAnnotationItems(node, references = generatorReferenceItems(node)) {
@@ -15918,6 +15931,9 @@
 
     function applyGeneratorAnnotationMask(node, references) {
       if (node.type !== "generator") return references;
+      // An arrow identifies an object, not a fixed-radius editable mask.
+      // A tiny automatic mask would prevent changing the whole coat/bag/background.
+      if (node.annotationStudio) return references;
       const annotated = references.filter((reference) => Array.isArray(reference.comments) && reference.comments.some((comment) => String(comment?.text || "").trim()));
       // A single image-edit mask can target only one source image. For multiple
       // annotated references, keep the coordinate instructions without guessing.
@@ -18287,7 +18303,13 @@
     async function runGenerationJob(id, options, job) {
       const node = nodes.find((item) => item.id === id);
       if (!node) return;
-      const formatReferences = collectReferenceItems([...getInputMediaList(node.id),node]);
+      if (node.annotationStudio && (!nodes.some(item => item.id === node.annotationSourceId) || !generatorAnnotationItems(node).length)) {
+        node.status = "请保留原图连接，并至少添加一条修改批注。";
+        showToast(node.status, "error", 5000);
+        return;
+      }
+      const formatReferences = node.annotationStudio ? annotationStudioReferences(node)
+        : collectReferenceItems([...getInputMediaList(node.id),node]);
       const formatError = imageGenerationOptionsError(node, formatReferences) || nativeSvgRequestError(node, formatReferences);
       if (formatError) { node.status = formatError; showToast(formatError, 'error', 6000); return; }
       const generationProfile = apiProfileForModel(node.model);
@@ -18310,8 +18332,8 @@
       const transparentPngOutput = !specialImageRequested(node) && ((node.type === "png" && node.transparentBackground !== false)
         || ((node.type === "generator" || node.type === "outpaint") && (node.transparentBackground || promptRequestsTransparentPng(node.prompt))));
       pausePerformanceMonitor(30000);
-      const inputMedia = getInputMedia(node.id);
-      const inputMediaList = getInputMediaList(node.id);
+      const inputMedia = node.annotationStudio ? nodes.find(item => item.id === node.annotationSourceId) : getInputMedia(node.id);
+      const inputMediaList = node.annotationStudio ? [inputMedia].filter(Boolean) : getInputMediaList(node.id);
       const referenceSources = node.type === "png"
         ? [node]
         : [
@@ -24882,6 +24904,7 @@ ${formatInstruction}`;
 
     function seedCanvas() {
       canvasRecoveryBlocked = false;
+      if (isAnnotationStudio) { render(); return; }
       const wasRestoring = isRestoring;
       isRestoring = true;
       const image = createNode("image", 70, 130, {
@@ -25780,5 +25803,7 @@ ${formatInstruction}`;
   <link rel="stylesheet" href="./batch-image.css">
   <script src="./batch-image-core.js"></script>
   <script src="./batch-image.js"></script>
+  <link rel="stylesheet" href="./point-edit-canvas.css">
+  <script src="./point-edit-canvas.js"></script>
 </body>
 </html>

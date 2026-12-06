@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const desktop=process.env.WANDOU_TEST_DESKTOP_ROOT||path.resolve(__dirname,'../artifacts/reliability-fix-20261025/desktop');
 const makeGuard=require(path.join(desktop,'canvas-backup-guard.cjs')),fingerprint=makeGuard.fingerprint;
 const shell=fs.readFileSync(path.join(desktop,'shell.js'),'utf8');
-const start=shell.indexOf('function tabIdentity('),end=shell.indexOf('\nfunction ',start+1);
+const start=shell.indexOf('function normalizedUrl('),identityStart=shell.indexOf('function tabIdentity('),end=shell.indexOf('\nfunction ',identityStart+1);
 const env={URL,homeUrl:'file:///C:/app/index.html'};vm.runInNewContext(shell.slice(start,end),env);
 test('opening either legacy desktop entry loads the corrected production canvas and preserves folder/hash',()=>{
  const from=shell.indexOf('function normalizedUrl('),to=shell.indexOf('function tabIdentity(',from);

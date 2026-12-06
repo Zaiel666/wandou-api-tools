@@ -27,11 +27,13 @@ test('homepage test version has the requested primary-card order', () => {
   ]);
 });
 
-test('AI workbench is moved below and prior tool entries remain', () => {
+test('point-edit has its own card and prior tool entries remain in order', () => {
   const secondary = html.split('id="image-tools"')[1].split('data-home-panel="market"')[0];
   const cards = cardAnchors(secondary);
-  assert.equal(cards[0].label, 'AI 工作台');
+  assert.equal(cards[0].label, '指哪改哪');
+  assert.equal(cards[1].label, 'AI 工作台');
   assert.deepEqual(cards.map((card) => card.href), [
+    './image-annotation-studio.html',
     './image-workbench/index.html',
     './type-motion.html',
     './png-workflow.html',
