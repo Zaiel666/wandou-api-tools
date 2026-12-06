@@ -210,7 +210,7 @@
     on('#pointNew',async()=>{if(!locked()){await createProject();selected='';schedule();}});
     $('#pointProject').onchange=async e=>{if(locked()){schedule();return;}await switchProject(e.target.value);selected='';schedule();};
     on('#pointDelete',()=>{const n=nodes.find(n=>n.id===selected);if(n&&!locked()){
-      if(n.type==='image'&&n.annotationStudio){paint();pushHistory();const ids=new Set([n.id,n.annotationGeneratorId]);nodes=nodes.filter(item=>!ids.has(item.id));links=links.filter(l=>!ids.has(l.from)&&!ids.has(l.to));render();scheduleCanvasSave();}
+      if(n.type==='image'&&n.annotationStudio){paint();pushHistory();const ids=new Set([n.id,n.annotationGeneratorId]);nodes=nodes.filter(item=>!ids.has(item.id));links=links.filter(l=>!ids.has(l.from)&&!ids.has(l.to));if(!nodes.length)intentionalResetAt=Date.now();render();scheduleCanvasSave();}
       else deleteNode(n.id);
       selected='';schedule();}});
     on('#pointDownload',()=>{const n=nodes.find(n=>n.id===selected)||source();const url=n?.type==='image'?n.references?.[0]?.url:n?.fullUrl||n?.mediaUrl;if(url)openLightbox(url,{mode:'image',nodeId:n.id});else message('先选中一张完整图片。');});

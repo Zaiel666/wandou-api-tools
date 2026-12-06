@@ -2,6 +2,18 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const html=fs.readFileSync(path.join(__dirname,'../app/ai-node-canvas-test.html'),'utf8');
+function recovery(studio=true){
+ const start=html.indexOf('    function chooseCanvasRecoveryState('),end=html.indexOf('    async function readDesktopCanvasBackups(',start);
+ return vm.runInNewContext(html.slice(start,end)+'\nchooseCanvasRecoveryState',{isAnnotationStudio:studio,currentFolderId:'wandou-annotation-studio-v1',activeProjectId:'p',canvasStateSavedAt:s=>Number(s?.savedAt)||0,isMeaningfulCanvasState:s=>!!s.nodes?.length,isSeedCanvasState:()=>false});
+}
+test('legacy untouched studio blank restores only with complete matching identity and no non-empty recovery',()=>{
+ const empty={folderId:'wandou-annotation-studio-v1',projectId:'p',nodes:[],links:[],nodeId:1,savedAt:200,view:{x:0,y:0,zoom:1}};
+ assert.equal(recovery()([empty]).intentionalResetAt,200);
+ assert.equal(recovery(false)([empty]),null);
+ const populated={...empty,savedAt:100,nodes:[{id:'original'}],nodeId:2};assert.equal(recovery()([empty,populated]),populated);
+ for(const patch of [{folderId:'other'},{projectId:'other'},{links:[{from:1,to:2}]},{nodeId:2},{savedAt:0},{view:{x:0,y:0,zoom:0}},{nodes:null}])assert.equal(recovery()([{...empty,...patch}]),null);
+ assert.equal(Object.hasOwn(empty,'intentionalResetAt'),false,'Do not mutate saved evidence');
+});
 function ownerFunction(nodes){
   const start=html.indexOf('    function annotationStudioReferences(');
   const end=html.indexOf('    function generatorAnnotationItems(',start);

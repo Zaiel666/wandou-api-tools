@@ -24260,7 +24260,23 @@ ${formatInstruction}`;
       const validStates = states
         .filter((state) => state && Array.isArray(state.nodes) && (state.nodes.length || Number(state.intentionalResetAt) > 0))
         .sort((left, right) => canvasStateSavedAt(right) - canvasStateSavedAt(left));
-      if (!validStates.length) return null;
+      if (!validStates.length) {
+        // The initial local preview saved a genuinely untouched empty studio
+        // without a reset marker. Recover only its complete matching snapshot;
+        // never let this migration replace a non-empty recoverable project.
+        if (typeof isAnnotationStudio !== "undefined" && isAnnotationStudio) {
+          const blank = states.filter((state) => state
+            && state.folderId === "wandou-annotation-studio-v1" && state.folderId === currentFolderId
+            && state.projectId === activeProjectId && typeof state.projectId === "string" && state.projectId.length > 0
+            && Array.isArray(state.nodes) && state.nodes.length === 0
+            && Array.isArray(state.links) && state.links.length === 0 && state.nodeId === 1
+            && Number.isFinite(state.savedAt) && state.savedAt > 0
+            && state.view && [state.view.x, state.view.y, state.view.zoom].every(Number.isFinite) && state.view.zoom > 0
+          ).sort((left, right) => right.savedAt - left.savedAt)[0];
+          if (blank) return { ...blank, intentionalResetAt: blank.savedAt };
+        }
+        return null;
+      }
       const latest = validStates[0];
       const latestMeaningful = validStates.find(isMeaningfulCanvasState);
       const resetAt = Number(latest.intentionalResetAt) || 0;
@@ -24904,7 +24920,7 @@ ${formatInstruction}`;
 
     function seedCanvas() {
       canvasRecoveryBlocked = false;
-      if (isAnnotationStudio) { render(); return; }
+      if (isAnnotationStudio) { intentionalResetAt = Date.now(); render(); return; }
       const wasRestoring = isRestoring;
       isRestoring = true;
       const image = createNode("image", 70, 130, {
