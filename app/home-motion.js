@@ -20,6 +20,7 @@
 /* Cover artwork stays separate from the persistent, accessible tool labels. */
 (() => {
  const covers=new Map([
+  ['./image-annotation-studio.html',['point-edit','IMAGE EDITING','用箭头指出需要修改的位置']],
   ['./project-hub.html',['canvas','WORKFLOW','连接灵感，自由创作']],
   ['./gridform.html',['gridform','LAYOUT DESIGN','把每个想法排成作品']],
   ['./image-workbench/index.html',['image','IMAGE STUDIO','让想象清晰可见']],

@@ -143,6 +143,22 @@ function showToast(message, error = false) {
   toastTimer = window.setTimeout(() => { desktopToast.hidden = true; }, 2600);
 }
 
+// Re-present the existing guest surface. This keeps the document, input state
+// and pending work intact, unlike navigating away and loading the page again.
+function presentCanvas(tab) {
+  if (!tab || !isNodeCanvasTab(tab) || tab.id !== activeId || !tab.domReady || tab.suspended || tab.presentFrame) return;
+  const view = tab.view;
+  const hadFocus = document.activeElement === view;
+  view.classList.add("refresh-surface");
+  tab.presentFrame = requestAnimationFrame(() => {
+    tab.presentFrame = requestAnimationFrame(() => {
+      view.classList.remove("refresh-surface");
+      tab.presentFrame = 0;
+      if (hadFocus && tab.id === activeId && document.hasFocus() && document.activeElement === document.body) view.focus();
+    });
+  });
+}
+
 function recoverTabView(tab, reason = "页面异常") {
   if (!tab?.view || tab.suspended || tab.recovering) return;
   tab.recoveryAttempts = (tab.recoveryAttempts || 0) + 1;
@@ -153,10 +169,15 @@ function recoverTabView(tab, reason = "页面异常") {
   tab.recovering = true;
   tab.button.classList.add("loading");
   showToast(`${tab.title}${reason}，正在自动恢复（${tab.recoveryAttempts}/2）…`, true);
-  window.setTimeout(() => {
-    if (!tab.view || tab.suspended) return;
+  tab.recoveryTimer = window.setTimeout(() => {
+    tab.recoveryTimer = 0;
+    if (!tabs.has(tab.id) || tab.suspended) { tab.recovering = false; return; }
     try {
-      tab.view.reloadIgnoringCache();
+      if (isNodeCanvasTab(tab) && safeWebviewCall(tab.view, "getURL", "") === "about:blank") {
+        tab.view.loadURL(tab.resumeUrl || tab.url).catch(() => {
+          if (tabs.has(tab.id) && !tab.suspended) recoverTabView(tab, "重新打开失败");
+        });
+      } else tab.view.reloadIgnoringCache();
     } catch (_error) {
       tab.view.src = tab.resumeUrl || tab.url;
     } finally {
@@ -211,7 +232,7 @@ function openTab({ url, title = "新标签页", pinned = false }) {
 
   const id = `tab-${++tabSequence}`;
   const view = document.createElement("webview");
-  view.className = "view";
+  view.className = "view active";
   view.dataset.tabId = id;
   if (new URL(url, location.href).protocol === 'file:') view.setAttribute("preload", preloadUrl);
   view.setAttribute("webpreferences", "contextIsolation=yes, sandbox=yes");
@@ -240,13 +261,14 @@ function openTab({ url, title = "新标签页", pinned = false }) {
   views.append(view);
 
   view.addEventListener("did-navigate", (event) => {
-    if (tab.suspended && event.url === "about:blank") return;
+    if (isNodeCanvasTab(tab) && (event.url === "about:blank" || event.url.startsWith("chrome-error:"))) return;
     tab.url = event.url;
     tab.identity = tabIdentity(event.url);
     tab.resumeUrl = event.url;
     updateNavigation();
   });
   view.addEventListener("did-navigate-in-page", (event) => {
+    if (event.url === "about:blank" && isNodeCanvasTab(tab)) return;
     tab.url = event.url;
     tab.identity = tabIdentity(event.url);
     updateNavigation();
@@ -261,14 +283,29 @@ function openTab({ url, title = "新标签页", pinned = false }) {
   view.addEventListener("did-start-loading", () => tab.button.classList.add("loading"));
   view.addEventListener("did-stop-loading", () => {
     tab.button.classList.remove("loading");
+    if (isNodeCanvasTab(tab) && !tab.suspended && safeWebviewCall(view, "getURL", "") === "about:blank") {
+      recoverTabView(tab, "恢复时停在空白页");
+      return;
+    }
+    if (tab.needsPresentation && tab.domReady) {
+      tab.needsPresentation = false;
+      presentCanvas(tab);
+    }
     notifyTabActivity(tab, tab.id === activeId);
   });
   view.addEventListener("dom-ready", () => {
+    if (isNodeCanvasTab(tab) && safeWebviewCall(view, "getURL", "") === "about:blank") return;
     tab.domReady = true;
-    tab.recoveryAttempts = 0;
-    tab.recovering = false;
+    tab.needsPresentation = true;
     notifyTabActivity(tab, tab.id === activeId);
     updateNavigation();
+  });
+  view.addEventListener("did-finish-load", () => {
+    const current = safeWebviewCall(view, "getURL", "");
+    if (!current || current === "about:blank" || current.startsWith("chrome-error:")) return;
+    clearTimeout(tab.recoveryTimer);
+    tab.recoveryAttempts = 0;
+    tab.recovering = false;
   });
   view.addEventListener("did-start-navigation", (event) => {
     if (event.isMainFrame && !event.isInPlace) tab.domReady = false;
@@ -278,7 +315,9 @@ function openTab({ url, title = "新标签页", pinned = false }) {
     if (event.isMainFrame !== false && event.errorCode !== -3) recoverTabView(tab, "加载失败");
   });
   view.addEventListener("render-process-gone", () => recoverTabView(tab, "页面进程已退出"));
-  view.addEventListener("unresponsive", () => recoverTabView(tab, "暂时没有响应"));
+  view.addEventListener("unresponsive", () => {
+    if (tab.id === activeId) showToast(`${tab.title}暂时没有响应，正在等待页面完成当前操作。`);
+  });
 
   activateTab(id);
   return tab;
@@ -286,12 +325,14 @@ function openTab({ url, title = "新标签页", pinned = false }) {
 
 function activateTab(id) {
   if (!tabs.has(id)) return;
+  const alreadyActive = activeId === id;
   activeId = id;
   for (const tab of tabs.values()) {
     const active = tab.id === id;
     clearTabSuspendTimer(tab);
     tab.button.classList.toggle("active", active);
     tab.button.setAttribute("aria-selected", String(active));
+    tab.button.title = active && isNodeCanvasTab(tab) ? "再点一次重新显示画布，保留当前编辑" : tab.title;
     tab.view.classList.toggle("active", active);
   }
   // Finish selecting every view before communicating with guest renderers.
@@ -310,6 +351,7 @@ function activateTab(id) {
     tab.view.src = tab.resumeUrl || tab.url;
   } else {
     notifyTabActivity(tab, true);
+    if (alreadyActive) presentCanvas(tab);
   }
   tab.button.scrollIntoView({ block: "nearest", inline: "nearest" });
   brandText.textContent = "首页";
@@ -318,6 +360,11 @@ function activateTab(id) {
   brandButton.setAttribute("aria-current", tab.pinned ? "page" : "false");
   updateNavigation();
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) presentCanvas(tabs.get(activeId));
+});
+window.addEventListener("focus", () => presentCanvas(tabs.get(activeId)));
 
 function isNodeCanvasTab(tab) {
   try { return /\/ai-node-canvas(?:-v2|-test)?\.html$/i.test(new URL(tab?.url || "").pathname); }
