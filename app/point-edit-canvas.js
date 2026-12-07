@@ -30,16 +30,22 @@
   }
   function chooseTool(next){tool=next;root.dataset.tool=next;root.querySelectorAll('[data-point-tool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pointTool===next)));message(next==='arrow'?'从空白处拖一条箭头，松开在原图要修改的位置，再填写要求。':'拖动图片可移动，拖动空白可平移，滚轮缩放。');}
 
-  async function upload(file,referenceOnly=false){
-    if(!file||locked())return;
-    if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>50*1024*1024){message('请选择不超过 50 MB 的 PNG、JPG 或 WebP 图片。',true);return;}
+  async function importFiles(files,referenceOnly=false){
+    if(!files.length||locked())return;
     const project=activeProjectId,s=source(),g=generator(s);
     if(referenceOnly&&!g){message('先上传一张要修改的原图。',true);return;}
     if(referenceOnly&&(g.references||[]).length>=5){message('最多添加 5 张物体参考图。',true);return;}
     busy=true;message('正在读取并保存原图…');
-    try{
+    const failures=[];
+    let saved=0;
+    try{for(const file of files){
+      if(project!==activeProjectId||canvasRecoveryBlocked){failures.push('画布已切换，导入已停止。');break;}
+      try{
+      const supported=file.type ? /^image\/(png|jpeg|webp)$/i.test(file.type) : /\.(png|jpe?g|webp)$/i.test(file.name);
+      if(!supported||file.size>50*1024*1024)throw Error('请选择不超过 50 MB 的 PNG、JPG 或 WebP 图片。');
       const ref=await imageFileToReference(file,true);
       if(project!==activeProjectId||canvasRecoveryBlocked)throw Error('项目已改变，请重新上传。');
+      if(referenceOnly&&(!nodes.includes(g)||!nodes.includes(s)))throw Error('原图已改变，请重新添加参考图。');
       pushHistory();
       if(referenceOnly){
         g.references=[...(g.references||[]),ref];
@@ -52,8 +58,18 @@
         fit(original);message('原图已加入。选择“箭头”，指向要修改的位置。');
       }
       render();schedule();
-      if(!await saveCanvasState())throw Error('图片已读入，但保存失败。请检查存储位置，暂时不要关闭画布。');
-    }catch(e){message(e.message||'图片读取失败',true);}finally{busy=false;schedule();}
+      if(!await saveCanvasState()){failures.push('图片已读入，但保存失败。请检查存储位置，暂时不要关闭画布。');break;}
+      saved++;
+      }catch(e){failures.push(file.name+'：'+(e.message||'图片读取失败'));}
+    }
+    if(failures.length)message('已保存 '+saved+' 张。'+failures.join(' '),true);
+    else if(saved>1)message('已添加 '+saved+' 张原图。点左侧缩略图，分别标注和修改。');
+    }finally{busy=false;schedule();}
+  }
+
+  function transferFiles(data){
+    const files=Array.from(data?.files||[]);
+    return files.length?files:Array.from(data?.items||[]).filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);
   }
 
   function editNote(s,c,isNew=false){
@@ -196,7 +212,26 @@
     const $=s=>root.querySelector(s),on=(id,fn)=>$(id).addEventListener('click',fn);
     on('#pointListUpload',()=>$('#pointUploadInput').click());on('#pointFitAll',()=>{fit(null,true);message('已显示全部原图。点左侧图 1、图 2、图 3，可分别标注和生成。');});
     on('#pointUpload',()=>$('#pointUploadInput').click());on('#pointEmptyUpload',()=>$('#pointUploadInput').click());on('#pointAddReference',()=>$('#pointReferenceInput').click());
-    $('#pointUploadInput').onchange=e=>{const f=e.target.files[0];e.target.value='';void upload(f);};$('#pointReferenceInput').onchange=e=>{const f=e.target.files[0];e.target.value='';void upload(f,true);};
+    $('#pointUploadInput').multiple=true;
+    for(const input of [$('#pointUploadInput'),$('#pointReferenceInput')]){
+      input.onchange=()=>{const files=Array.from(input.files);input.value='';void importFiles(files,input.id==='pointReferenceInput');};
+    }
+    const editing=target=>target?.closest?.('input,textarea,select,[contenteditable="true"],dialog[open],#settingsPopover');
+    window.removeEventListener('paste',pasteClipboardImages);
+    window.addEventListener('paste',e=>{
+      if(editing(e.target)||editing(document.activeElement)||document.querySelector('dialog[open],.lightbox.open')||settingsPopover.classList.contains('open'))return;
+      const files=transferFiles(e.clipboardData);
+      e.stopImmediatePropagation();
+      if(files.length){e.preventDefault();void importFiles(files);}
+      else if(e.clipboardData?.types.length)message('剪贴板里没有可导入的图片。请复制图片本身，或把图片文件拖进画布。',true);
+    },true);
+    for(const eventName of ['dragover','drop'])root.addEventListener(eventName,e=>{
+      if(!Array.from(e.dataTransfer?.types||[]).includes('Files'))return;
+      e.preventDefault();e.stopPropagation();
+      if(editing(e.target)||editor.open||settingsPopover.classList.contains('open'))return;
+      if(eventName==='dragover')e.dataTransfer.dropEffect='copy';
+      else void importFiles(transferFiles(e.dataTransfer));
+    });
     root.querySelectorAll('[data-point-tool]').forEach(b=>b.onclick=()=>chooseTool(b.dataset.pointTool));
     on('#pointSaveNote',()=>finishNote());on('[data-delete-note]',()=>finishNote(true));
     on('#pointFit',()=>fit());on('#pointGenerate',()=>void generate());
@@ -218,6 +253,7 @@
     // Use the original settings dialog and IPC boundary in this same top-level page.
     root.append(settingsBackdrop,settingsPopover);
     viewport.addEventListener('pointerdown',e=>{
+      if(e.target.closest('button:not(.point-note),input,select,textarea'))return;
       if(e.button!==0&&e.button!==1)return;const p=point(e),note=e.target.closest('.point-note'),figure=e.target.closest('.point-image');
       if(tool==='arrow'&&e.button===0){if(locked())return;drag={kind:'arrow',start:p,end:p};}
       else if(note&&tool!=='hand'){if(locked())return;const s=nodes.find(n=>n.id===note.dataset.source),c=s.references[0].comments.find(c=>c.id===note.dataset.comment);drag={kind:'note',s,c,start:p,x:c.labelX,y:c.labelY,moved:false};}
