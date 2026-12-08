@@ -1,6 +1,6 @@
 {
   "name": "wandou-ai-desktop",
-  "version": "2.0.53",
+  "version": "2.0.55",
   "description": "豌豆AI Windows 客户端",
   "main": "main.js",
   "author": "PeaFour",
@@ -35,6 +35,7 @@
       "canvas-media-files.cjs",
       "canvas-media-standard-store.cjs",
       "project-storage.cjs",
+      "folder-projects.cjs",
       "browser-session-storage.cjs",
       "indexeddb-startup-recovery.cjs",
       "storage-maintenance.cjs",

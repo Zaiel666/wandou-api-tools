@@ -14,11 +14,20 @@ test('offscreen contents retain geometry/data and restore on pan/selection; tool
   const toolbar = await page.evaluate(()=>{
    const t=document.querySelector('.test-canvas-toolbar'), model=document.querySelector('#assistantPanel .assistant-select-field.model .assistant-picker-trigger');
    const b=model.getBoundingClientRect(), hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
-   const tr=t.getBoundingClientRect(),panel=document.querySelector('#assistantPanel'),pr=panel.getBoundingClientRect(); return {modelUncovered:model.contains(hit),toolbarRight:tr.right,modelLeft:b.left,scrollable:t.scrollWidth>t.clientWidth,hit:hit?.outerHTML.slice(0,1000)||null,modelRect:b.toJSON(),toolbarRect:tr.toJSON(),panelRect:pr.toJSON(),toolbarStyle:t.getAttribute('style'),panelStyle:panel.getAttribute('style'),appClass:document.querySelector('.app').className,animations:document.getAnimations().filter(a=>a.effect?.target?.closest?.('#assistantPanel,.app,.test-canvas-toolbar')).map(a=>({target:a.effect.target.id||String(a.effect.target.className),playState:a.playState,currentTime:a.currentTime}))};
+   const scroll=t.querySelector('.canvas-scroll-tools'),tr=t.getBoundingClientRect(),panel=document.querySelector('#assistantPanel'),pr=panel.getBoundingClientRect(); return {modelUncovered:model.contains(hit),toolbarRight:tr.right,modelLeft:b.left,scrollable:scroll.scrollWidth>scroll.clientWidth,hit:hit?.outerHTML.slice(0,1000)||null,modelRect:b.toJSON(),toolbarRect:tr.toJSON(),panelRect:pr.toJSON(),toolbarStyle:t.getAttribute('style'),panelStyle:panel.getAttribute('style'),appClass:document.querySelector('.app').className,animations:document.getAnimations().filter(a=>a.effect?.target?.closest?.('#assistantPanel,.app,.test-canvas-toolbar')).map(a=>({target:a.effect.target.id||String(a.effect.target.className),playState:a.playState,currentTime:a.currentTime}))};
   });
   if(!toolbar.modelUncovered && process.env.WANDOU_VIEWPORT_DIAG_DIR){const dir=process.env.WANDOU_VIEWPORT_DIAG_DIR;fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'failure.json'),JSON.stringify({stage:'initial',toolbar},null,2),{flag:'wx'});await page.screenshot({path:path.join(dir,'failure.png')});}
   assert.equal(toolbar.modelUncovered,true,JSON.stringify(toolbar));
-  assert.equal(toolbar.scrollable,true,'narrow toolbar scrolls instead of overlapping model button');
+  const constrained = await page.evaluate(()=>{
+   const bar=document.querySelector('.test-canvas-toolbar'),tools=bar.querySelector('.canvas-scroll-tools'),oldWidth=bar.style.width;
+   bar.style.width='300px';
+   try {
+    const arrow=bar.querySelector('[data-tool=redo]'),left=arrow.getBoundingClientRect().left;
+    tools.scrollLeft=tools.scrollWidth;
+    return tools.scrollLeft>0 && arrow.getBoundingClientRect().left===left;
+   } finally { tools.scrollLeft=0;bar.style.width=oldWidth; }
+  });
+  assert.equal(constrained,true,'overflowing tools scroll and the history arrows stay fixed');
   await page.locator('.test-canvas-toolbar [data-tool="redo"]').scrollIntoViewIfNeeded();
   assert.equal(await page.locator('.test-canvas-toolbar [data-tool="redo"]').isVisible(),true);
   const viewportReachability=[];

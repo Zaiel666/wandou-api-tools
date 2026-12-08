@@ -137,7 +137,7 @@ const { chromium } = require(path.join(__dirname, "..", "desktop-client", "node_
     const otherPage = await context.newPage();
     await otherPage.goto(`${pathToFileURL(path.resolve(__dirname, "../app/ai-node-canvas.html")).href}?project=other-folder`, { waitUntil: "domcontentloaded" });
     await otherPage.waitForFunction(() => document.body.dataset.canvasReady === "true");
-    assert.equal(await otherPage.evaluate(() => nodes.length), 3, "the global legacy canvas must not appear in every folder");
+    assert.deepEqual(await otherPage.evaluate(() => nodes.map(node=>node.type)), ["image","generator"], "the global legacy canvas must not appear in every folder");
     await otherPage.close();
 
     const diskContext = await browser.newContext({ viewport: { width: 1440, height: 960 } });

@@ -93,6 +93,7 @@ contextBridge.exposeInMainWorld("wandouShell", {
   writeLocalData: (payload) => ipcRenderer.invoke("desktop:write-local-data", payload),
   readLocalData: (payload) => ipcRenderer.invoke("desktop:read-local-data", payload),
   readProjectHubState: () => ipcRenderer.invoke("desktop:read-project-hub-state"),
+  folderProject: action => ipcRenderer.invoke("desktop:folder-project", action),
   writeProjectHubState: (state) => ipcRenderer.invoke("desktop:write-project-hub-state", { state }),
   listSkills: (options = {}) => ipcRenderer.invoke("desktop:list-skills", options),
   readSkill: (id) => ipcRenderer.invoke("desktop:read-skill", { id }),

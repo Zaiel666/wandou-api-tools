@@ -605,7 +605,41 @@
       const button = toolbar.querySelector('[data-tool="' + tool + '"]');
       labelButton(button, button.getAttribute('aria-label') || button.textContent, name, tool !== 'arrange');
     }
+    const scrollTools = document.createElement('div');
+    scrollTools.className = 'canvas-scroll-tools';
+    const undo = toolbar.querySelector('[data-tool="undo"]');
+    while (toolbar.firstChild !== undo) scrollTools.append(toolbar.firstChild);
+    undo.title = '撤回上一步（Ctrl+A / Ctrl+Z）';
+    undo.setAttribute('aria-keyshortcuts','Control+A Control+Z');
+    toolbar.prepend(scrollTools);
+    toolbar.append(document.getElementById('assistantToggleButton'));
     document.body.append(toolbar);
+
+    const halo = document.createElement('div');
+    halo.className = 'canvas-pointer-halo';
+    halo.setAttribute('aria-hidden','true');
+    halo.hidden = true;
+    document.body.append(halo);
+    let haloFrame = 0, pointerX = 0, pointerY = 0;
+    const hideHalo = () => {
+      cancelAnimationFrame(haloFrame);
+      haloFrame = 0;
+      halo.hidden = true;
+    };
+    canvasWrap.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'mouse' || event.target.closest('.topbar, .context-menu')) { hideHalo(); return; }
+      pointerX = event.clientX;
+      pointerY = event.clientY;
+      if (!haloFrame) haloFrame = requestAnimationFrame(() => {
+        haloFrame = 0;
+        halo.style.transform = 'translate3d('+pointerX+'px,'+pointerY+'px,0)';
+        halo.hidden = false;
+      });
+    }, {passive:true});
+    canvasWrap.addEventListener('pointerleave',hideHalo);
+    canvasWrap.addEventListener('pointercancel',hideHalo);
+    window.addEventListener('blur',hideHalo);
+    document.addEventListener('visibilitychange',hideHalo);
     // Use the actual assistant geometry (it can be resized or floated), not a
     // hard-coded chat width. Keep every action reachable by horizontal scroll.
     const app = document.querySelector('.app');
@@ -614,10 +648,11 @@
       toolbarFrame = 0;
       const wrap = canvasWrap.getBoundingClientRect();
       const panel = assistantPanel.getBoundingClientRect();
-      const bottom = innerHeight - (innerWidth <= 900 ? 86 : 18);
+      const bottom = innerHeight - (innerWidth <= 900 ? 10 : 18);
       const panelOverlaps = app.classList.contains('assistant-open') && panel.top < bottom && panel.bottom > bottom - 64;
       const left = Math.max(8, wrap.left + 10);
-      const right = Math.max(left + 48, Math.min(innerWidth - 10, panelOverlaps ? panel.left - 10 : wrap.right - 10));
+      const edge = Math.min(innerWidth - 10, wrap.right - 10);
+      const right = panelOverlaps && panel.left - left >= 225 ? Math.min(edge,panel.left - 10) : edge;
       toolbar.style.left = `${(left + right) / 2}px`;
       toolbar.style.maxWidth = `${right - left}px`;
       toolbar.style.transform = 'translateX(-50%)';

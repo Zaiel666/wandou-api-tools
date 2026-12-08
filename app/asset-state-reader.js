@@ -119,6 +119,12 @@
     if (global.wandouShell?.readCanvasBackups) {
       for (const folderId of [...knownFolders.keys()]) {
         try {
+          const folder=knownFolders.get(folderId);
+          if(folder?.folderId && folder.projectId) {
+            const result=await global.wandouShell.readCanvasBackups({folderId:folder.folderId,projectId:folder.projectId});
+            for(const state of result.states || []) add(prefix+':'+folder.folderId+':'+folder.projectId,state,3,{folderId:folder.folderId,projectId:folder.projectId});
+            continue;
+          }
           const result = await global.wandouShell.readCanvasBackups({ folderId, allProjects: true });
           if (!result?.success) continue;
           if (Array.isArray(result.projectStates) && result.projectStates.length) {

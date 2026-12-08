@@ -377,6 +377,8 @@
   function projectContextForStorageKey(key, state = null) {
     const ownedFolderId = String(state?.folderId || "");
     if (ownedFolderId) {
+      const owner=folders.find(item=>item.folderId===ownedFolderId && item.projectId===state.projectId);
+      if(owner) return {folderId:owner.id,folderName:owner.name,projectId:owner.projectId,projectName:""};
       const folder = folders.find((item) => String(item.id) === ownedFolderId);
       const projectId = String(state?.projectId || "");
       const projects = readJson(`${canvasPrefix}:project-collection:${ownedFolderId}`, []);
@@ -489,6 +491,10 @@
     applyTheme();
     visibleLimit = 120;
     folders = readJson("aiCanvasProjectsV1", []);
+    if(window.wandouShell?.folderProject) {
+      const saved=await window.wandouShell.readProjectHubState();
+      if(saved?.state?.folderCatalog) folders=saved.state.projects;
+    }
     if (!Array.isArray(folders)) folders = [];
     const [skills, stateRecords] = await Promise.all([
       WandouSkills.list(),

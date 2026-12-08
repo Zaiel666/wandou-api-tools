@@ -542,6 +542,7 @@
   <div id="projectNotice" class="project-notice" role="status" aria-live="polite"></div>
 
   <script src="./local-cache.js"></script>
+  <script src="./folder-projects.js"></script>
   <script src="./canvas-media-urls.js"></script>
   <script>
     const canvasStorageKey = "aiCanvasStateV1";
@@ -663,6 +664,7 @@
     }
 
     function saveProjects(options = {}) {
+      if (window.WandouFolders) return Promise.resolve(true);
       const state = projectHubState();
       const cacheSaved = [
         safeLocalSet(projectListStorageKey, JSON.stringify(projects)),
@@ -712,7 +714,23 @@
       normalizeProjects();
     }
 
+    let folderRequest = 0;
+    async function folderAction(op,data={}) {
+      const request=++folderRequest;
+      try {
+        const result=op==='init' ? await window.WandouFolders.open(activeProjectId) : await window.WandouFolders.call(op,data);
+        if(request!==folderRequest) return;
+        projects=result.projects;
+        if(!projects.some(p=>p.id===selectedProjectId)) selectedProjectId=projects[0]?.id;
+        if(!projects.some(p=>p.id===activeProjectId)) activeProjectId=selectedProjectId;
+        if(op==='create') selectedProjectId=activeProjectId=result.id;
+        safeLocalSet(activeProjectStorageKey,activeProjectId);
+        render();
+        if(op==='create') requestAnimationFrame(()=>editName(result.id));
+      } catch(error) { showProjectNotice(error.message,true); }
+    }
     async function initializeProjectState() {
+      if(window.WandouFolders) return folderAction('init');
       try {
         const result = await readDurableProjectState();
         if (result?.success !== false && result?.state) mergeDurableProjects(result.state);
@@ -724,7 +742,8 @@
     }
 
     function readState(projectId) {
-      const raw = safeLocalGet(projectCanvasStorageKey(projectId));
+      const folder = window.WandouFolders && projects.find(p=>p.id===projectId);
+      const raw = folder ? safeLocalGet(canvasStorageKey+':'+folder.folderId+':'+folder.projectId) : safeLocalGet(projectCanvasStorageKey(projectId));
       if (!raw) return null;
       try {
         return JSON.parse(raw);
@@ -827,6 +846,11 @@
     async function readDesktopFolderState(folderId) {
       if (!window.wandouShell?.readCanvasBackups) return null;
       try {
+        const folder = window.WandouFolders && projects.find(p=>p.id===folderId);
+        if (folder) {
+          const result = await window.wandouShell.readCanvasBackups({folderId:folder.folderId,projectId:folder.projectId});
+          return result.states?.[0] || null;
+        }
         const result = await window.wandouShell.readCanvasBackups({ folderId, allProjects: true });
         let states = result?.success && Array.isArray(result.states) ? result.states : [];
         // Older desktop bridges do not understand allProjects yet. Use the saved
@@ -1161,6 +1185,7 @@
         input.addEventListener("change", () => {
           const project = projects.find((item) => item.id === input.dataset.name);
           if (!project) return;
+          if(window.WandouFolders) { void folderAction('rename',{id:project.id,name:input.value.trim() || project.name}); return; }
           project.name = input.value.trim() || project.name;
           project.updatedAt = Date.now();
           saveProjects();
@@ -1177,6 +1202,7 @@
           const project = projects.find((item) => item.id === starButton.dataset.star);
           if (!project) return;
           selectedProjectId = project.id;
+          if(window.WandouFolders) { void folderAction('favorite',{id:project.id,value:!project.favorite}); return; }
           project.favorite = !project.favorite;
           project.updatedAt = Date.now();
           saveProjects();
@@ -1193,6 +1219,7 @@
           }
           const project = projects.find((item) => item.id === deleteButton.dataset.delete);
           if (!project || !confirm(`删除“${project.name}”？这个项目的本地画布记录也会删除。`)) return;
+          if(window.WandouFolders) { void folderAction('delete',{id:project.id}); return; }
           projects = projects.filter((item) => item.id !== project.id);
           projectSummaryCache.delete(project.id);
           try { localStorage.removeItem(projectCanvasStorageKey(project.id)); } catch (_error) {}
@@ -1230,6 +1257,7 @@
     }
 
     document.getElementById("newProject").addEventListener("click", () => {
+      if(window.WandouFolders) { void folderAction("create"); return; }
       const now = Date.now();
       const project = {
         id: `project-${now}`,
@@ -1305,6 +1333,7 @@
     applyGlobalTheme(window.WandouLocalCache?.readTheme(safeLocalGet(themeStorageKey, "light")) || "light");
     window.addEventListener("storage", (event) => {
       if (!window.WandouTheme && event.key === themeStorageKey) applyGlobalTheme(event.newValue || "light");
+      if (window.WandouFolders) return;
       if (event.key === projectListStorageKey || event.key?.startsWith(`${canvasStorageKey}:`)) {
         loadProjects();
         render();
@@ -1313,12 +1342,13 @@
     });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "visible") return;
+      if(window.WandouFolders) { void folderAction("list"); return; }
       loadProjects();
       render();
       void initializeProjectState();
     });
-    loadProjects();
-    render();
+    if(window.WandouFolders) window.WandouFolders.events.addEventListener('message',()=>void folderAction('list'));
+    else { loadProjects(); render(); }
     void initializeProjectState();
   </script>
 </body>

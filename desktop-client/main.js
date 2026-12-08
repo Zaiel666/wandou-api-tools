@@ -721,6 +721,21 @@ function canvasBackupFingerprint(state) {
   return require('./canvas-backup-guard.cjs').fingerprint(state);
 }
 
+const folderProjects = require('./folder-projects.cjs')(
+  () => projectStorage.root(), readProjectHubState, async (directory, row, payload) => {
+    const {folderId,projectId} = row;
+    const savedAt = Date.now();
+    const state = await compactEmbeddedCanvasMedia({
+      nodes:payload.canvas.nodes, links:payload.canvas.links, nodeId:payload.canvas.nodeId,
+      view:payload.canvas.view, folderId, projectId, savedAt, intentionalResetAt:savedAt
+    });
+    const destination = path.join(directory, '画布', folderId, projectId);
+    await fs.promises.mkdir(destination,{recursive:true});
+    await fs.promises.writeFile(path.join(destination, savedAt+'-'+crypto.randomBytes(4).toString('hex')+'.json'),
+      JSON.stringify({format:'wandou-canvas-backup',version:1,folderId,projectId,savedAt,state}),{flag:'wx'});
+  }
+);
+
 function containsEmbeddedCanvasMedia(value) {
   if (typeof value === "string") return value.startsWith("data:") && value.length > 1200000;
   if (Array.isArray(value)) return value.some(containsEmbeddedCanvasMedia);
@@ -799,8 +814,9 @@ async function writeCanvasBackup(payload = {}) {
     return { success: false, error: `图片仍未完成独立存储${field ? `：${field}` : ""}` };
   }
   try {
-    const directory = canvasBackupDirectory(folderId, projectId);
+    const directory = await folderProjects.resolve(folderId,projectId) || canvasBackupDirectory(folderId, projectId);
     await fs.promises.mkdir(directory, { recursive: true });
+    if ((await fs.promises.realpath(directory)).toLowerCase() !== path.resolve(directory).toLowerCase()) throw Error('项目路径已改变');
     const fingerprint = canvasBackupFingerprint(state);
     const fingerprintPath = path.join(directory, ".latest-backup.json");
     const latest = await latestCanvasBackupForGuard({ folderId, projectId });
@@ -887,7 +903,9 @@ async function readCanvasBackups(payload = {}) {
         ...(blocked ? { code: 'BACKUP_EXISTING_UNREADABLE', error: '项目备份无法安全读取，已保留原文件，请检查存储或从备份副本恢复。' } : {}) };
     }
     const projectId = safeCanvasBackupId(payload.projectId, "default-project");
-    const result = await readCanvasBackupDirectory(canvasBackupDirectory(folderId, projectId), 3);
+    const named = await folderProjects.resolve(folderId,projectId);
+    let result = named && await readCanvasBackupDirectory(named,3);
+    if (!result || (!result.candidateCount && !result.blocked)) result = await readCanvasBackupDirectory(canvasBackupDirectory(folderId, projectId), 3);
     return { success: !result.blocked, ...result,
       ...(result.blocked ? { code: 'BACKUP_EXISTING_UNREADABLE', error: '项目备份无法安全读取，已保留原文件，请检查存储或从备份副本恢复。' } : {}) };
   } catch (error) {
@@ -902,7 +920,9 @@ async function readCanvasBackups(payload = {}) {
 }
 
 async function latestCanvasBackupForGuard(payload) {
-  const record = await require('./canvas-backup-reader.cjs').latest(canvasBackupDirectory(payload.folderId, payload.projectId));
+  const reader = require('./canvas-backup-reader.cjs');
+  const named = await folderProjects.resolve(payload.folderId,payload.projectId);
+  const record = (named && await reader.latest(named)) || await reader.latest(canvasBackupDirectory(payload.folderId, payload.projectId));
   return record ? { path: record.path, savedAt: record.savedAt, fingerprint: canvasBackupFingerprint(record.state) } : null;
 }
 
@@ -1592,10 +1612,10 @@ function registerCanvasBackupOwner(sender) {
   return sender.id;
 }
 handleDesktop("desktop:write-canvas-backup", (event, payload = {}) =>
-  withProjectStorage('write', () => canvasBackupGuard.save(registerCanvasBackupOwner(event.sender), payload)));
+  withProjectStorage('write', () => folderProjects.run(() => canvasBackupGuard.save(registerCanvasBackupOwner(event.sender), payload))));
 handleDesktop("desktop:read-canvas-backups", async (event, payload = {}) => {
   const owner = registerCanvasBackupOwner(event.sender);
-  const result = await withProjectStorage('read', () => readCanvasBackups(payload));
+  const result = await withProjectStorage('read', () => folderProjects.run(() => readCanvasBackups(payload)));
   if (!event.sender.isDestroyed()) canvasBackupGuard.rememberRead(owner, payload, result);
   return result;
 });
@@ -1674,8 +1694,10 @@ handleDesktop("desktop:read-local-data", (event, payload = {}) => {
 });
 handleDesktop("desktop:read-project-hub-state", (event) => {
   if (!isLocalAppPage(event.senderFrame?.url || "")) return { success: false, error: "仅本地工具页面可以读取项目文件夹" };
-  return withProjectStorage('read', () => readProjectHubState());
+  return withProjectStorage('read', async () => await folderProjects.existing() || readProjectHubState());
 });
+handleDesktop('desktop:folder-project', (_event, action) =>
+  withProjectStorage('write', () => folderProjects.action(action)));
 handleDesktop("desktop:write-project-hub-state", (event, payload = {}) => {
   if (!isLocalAppPage(event.senderFrame?.url || "")) return { success: false, error: "仅本地工具页面可以保存项目文件夹" };
   return withProjectStorage('write', () => writeProjectHubState(payload));

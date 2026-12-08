@@ -1,0 +1,34 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const create=require('../desktop-client/folder-projects.cjs');
+
+test('folder identities, serialized allocation, durable numbering and failure recovery',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'wandou-folder-catalog-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const start=()=>create(()=>root,async()=>({success:true}),async()=>{throw Error('模拟导入失败');});
+  let store=start();
+  const init=await store.action({op:'init',folders:[{id:'external',name:'第一张'}],collections:{external:{items:[{id:'a',name:'一'},{id:'b',name:'二'}],active:'b'}}});
+  assert.deepEqual(init.projects.map(p=>[p.name,p.projectId,p.number]),[['第一张','b',1],['第一张 · 一','a',2]]);
+  const results=await Promise.all(Array.from({length:6},()=>store.action({op:'create',name:'新画布'})));
+  assert.equal(new Set(results.map(r=>r.id)).size,6);
+  const rows=(await store.action({op:'list'})).projects;
+  assert.deepEqual(rows.map(r=>r.number),[1,2,3,4,5,6,7,8]);assert.equal(rows[7].name,'新画布 (6)');
+  const base=path.join(root,'export-artifacts','项目');
+  await assert.rejects(store.action({op:'rename',id:rows[7].id,name:'第一张'}),/同名/);
+  await store.action({op:'rename',id:rows[7].id,name:'已改名'});
+  assert.ok((await store.resolve(rows[7].id,rows[7].id)).startsWith(path.join(base,'已改名')+path.sep));
+  await fs.rename(path.join(base,'已改名'),path.join(base,'外部改名'));
+  assert.ok((await store.resolve(rows[7].id,rows[7].id)).startsWith(path.join(base,'外部改名')+path.sep));
+  await store.action({op:'delete',id:rows[7].id});
+  await assert.rejects(store.resolve(rows[7].id,rows[7].id),/移除/);
+  store=start();await store.action({op:'init'});
+  const next=await store.action({op:'create'});assert.equal(next.projects.at(-1).name,'文件夹09');
+  const payload={format:'wandou-node-project',canvas:{nodes:[],links:[]}};
+  await assert.rejects(store.action({op:'import',name:'不完整',payload}),/模拟导入失败/);
+  assert.equal((await store.action({op:'list'})).projects.length,8);
+  assert.ok(!(await fs.readdir(base)).includes('不完整'));
+  const exported=await store.action({op:'export',id:next.id,payload});
+  assert.equal(path.dirname(exported.file),path.join(base,'文件夹09'));
+  assert.deepEqual(JSON.parse(await fs.readFile(exported.file,'utf8')),payload);
+});
