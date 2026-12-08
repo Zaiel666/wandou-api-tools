@@ -190,7 +190,7 @@
     state=drafts.get(draftKey(activeNodeId))||{...fresh(),prompt:anchor?.prompt||fresh().prompt,model:anchor?.model,resolution:anchor?.resolution,ratio:anchor?.ratio};
     drafts.set(draftKey(activeNodeId),state);
     prompt.value=state.prompt;
-    model.replaceChildren(...imageModelOptions.map(v=>new Option(v,v)));model.value=state.model||defaultImageModel();updateResolution(state.resolution);
+    model.replaceChildren(...imageModelOptions.map(v=>new Option(window.WandouImageCapabilities.displayName(v),v)));model.value=state.model||defaultImageModel();updateResolution(state.resolution);
     $('[data-ratio]').value=state.ratio||'Auto自适应';$('[data-preserve]').checked=state.preserve;$('[data-grid]').checked=state.grid;message('');refreshTemplates();syncPickers();closePickers();
     $('#batchHistoryPanel').hidden=true;$('[data-history-trigger]').setAttribute('aria-expanded','false');
     setAssistantOpen(true,false);setAssistantTab('chat');

@@ -148,7 +148,7 @@
     root.querySelector('#pointEmpty').hidden=nodes.some(n=>n.type==='image'&&n.annotationStudio);
     const modelSelect=root.querySelector('#pointModel');
     const models=gptImageModelOptions.slice();
-    const signature=models.join('|');if(modelSelect.dataset.models!==signature){modelSelect.replaceChildren(...models.map(m=>new Option(m,m)));modelSelect.dataset.models=signature;}
+    const signature=models.join('|');if(modelSelect.dataset.models!==signature){modelSelect.replaceChildren(...models.map(m=>new Option(window.WandouImageCapabilities.displayName(m),m)));modelSelect.dataset.models=signature;}
     if(g&&models.includes(g.model)&&document.activeElement!==modelSelect)modelSelect.value=g.model;
     const resolutionSelect=root.querySelector('#pointResolution'),resolutions=imageResolutionOptionsForModel(g?.model||modelSelect.value);
     if(resolutionSelect.dataset.options!==resolutions.join('|')){resolutionSelect.replaceChildren(...resolutions.map(r=>new Option(r,r)));resolutionSelect.dataset.options=resolutions.join('|');}

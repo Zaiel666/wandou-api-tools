@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
 const source = fs.readFileSync(path.resolve(__dirname, "../app/ai-node-canvas.html"), "utf8");
 assert.match(source, /data-generator-ref-index=/);
 assert.match(source, /role="button" tabindex="0" aria-label="放大查看/);
-assert.match(source, /openLightbox\(ref\.url, \{ mode: "image", nodeId: node\.id, refIndex: index \}\)/);
+assert.match(source, /openLightbox\(ref\.url, \{ mode: "image", nodeId: owner\?\.id \|\| node\.id, refIndex: owner \? owner\.references\.indexOf\(ref\) : null/);
 assert.match(source, /event\.key !== "Enter" && event\.key !== " "/);
 
 (async () => {

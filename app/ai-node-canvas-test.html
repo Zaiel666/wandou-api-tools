@@ -5088,10 +5088,6 @@
     .node.result .preview-download svg { width:12px; height:12px; stroke-width:1.8; }
     .node.result .preview-regenerate-status { top:8px; left:92px; line-height:18px; font-size:9px; }
     .node.result .preview { cursor:move; }
-    .result-transfer-zone { position:absolute; z-index:5; inset:25%; border:1px dashed transparent; border-radius:8px; cursor:copy; transition:border-color .14s ease,background .14s ease; }
-    .result-transfer-zone:hover { border-color:rgba(40,173,95,.72); background:rgba(40,173,95,.08); }
-    .result-transfer-zone::after { content:"拖到参考图"; position:absolute; left:50%; bottom:8px; padding:3px 6px; border-radius:5px; color:#fff; background:rgba(20,30,25,.72); font-size:9px; white-space:nowrap; opacity:0; transform:translateX(-50%); pointer-events:none; }
-    .result-transfer-zone:hover::after { opacity:1; }
     /* 生成器信息密度优化，不改变模型、尺寸、拆分和数量逻辑。 */
     .node.generator .node-body { padding:11px; }
     .node.generator .form-row { min-height:36px; margin-top:1px; padding:5px 7px; gap:7px; grid-template-columns:96px minmax(0,1fr); border-radius:8px; }
@@ -7389,6 +7385,12 @@
 <link rel="stylesheet" href="./ai-node-canvas-test-assistant.css">
 <link rel="stylesheet" href="./director-test.css"><link rel="stylesheet" href="./action-motion.css"><script defer src="./action-motion.js"></script><script src="./canvas-wire.js"></script>
 <link rel="stylesheet" href="./canvas-wire.css">
+<style>
+    .node .thumb[draggable="true"][data-generator-ref-index] { cursor:grab; }
+    .node .thumb.drop-ready[data-generator-ref-index] { outline:2px solid var(--ui-green, #22a66b); }
+    .node.result .preview > img { cursor:grab; }
+    .node.result.dragging .preview > img { cursor:grabbing; }
+    </style>
 </head>
 <body class="node-canvas-page canvas-test-page">
   <div class="app assistant-open">
@@ -7420,20 +7422,20 @@
       <div class="tool-group">
         <h2 class="tool-title">创建节点</h2>
         <div class="button-grid">
-          <button type="button" data-add-node="image">参考图</button>
-          <button type="button" data-add-node="sketch">画板</button>
-          <button type="button" data-add-node="generator">AI文字绘图</button>
-          <button type="button" data-add-node="video">AI视频</button>
-          <button type="button" data-add-node="batch">批量改图</button>
-          <button type="button" data-add-node="keyword">反推/生成提示词</button>
-          <button type="button" data-add-node="png">PNG透明底/抠图</button>
-          <button type="button" data-add-node="outpaint">扩图</button>
-          <button type="button" data-add-node="style">风格迁移</button>
-          <button type="button" data-add-node="psd">分层 PSD</button>
-          <button type="button" data-add-node="svg" title="通过支持的绘图模型生成原生 SVG 矢量图">SVG 矢量</button>
-          <button type="button" data-add-node="gif" title="生成 GIF 动图，可设置帧数和每帧时长">GIF 动图</button>
-          <button type="button" data-add-node="vector" title="将已有图片在本地转换为 SVG / AI / EPS">矢量转换</button>
-          <button type="button" data-add-node="audio">AI音频</button>
+          <button type="button" data-add-node="image" title="参考图" aria-label="参考图"><img class="ui-icon blue" src="./assets/canvas-ui-icons/photo.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>参考图</span></button>
+          <button type="button" data-add-node="sketch" title="画板" aria-label="画板"><img class="ui-icon" src="./assets/canvas-ui-icons/pencil.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>画板</span></button>
+          <button type="button" data-add-node="generator" title="AI 绘图" aria-label="AI 绘图"><img class="ui-icon blue" src="./assets/canvas-ui-icons/sparkles.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>AI 绘图</span></button>
+          <button type="button" data-add-node="video" title="AI 视频" aria-label="AI 视频"><img class="ui-icon" src="./assets/canvas-ui-icons/video.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>AI 视频</span></button>
+          <button type="button" data-add-node="batch" title="批量改图" aria-label="批量改图"><img class="ui-icon blue" src="./assets/canvas-ui-icons/layout-grid.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>批量改图</span></button>
+          <button type="button" data-add-node="keyword" title="提示词反推" aria-label="提示词反推"><img class="ui-icon blue" src="./assets/canvas-ui-icons/clipboard-text.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>提示词反推</span></button>
+          <button type="button" data-add-node="png" title="抠图 PNG" aria-label="抠图 PNG"><img class="ui-icon blue" src="./assets/canvas-ui-icons/scissors.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>抠图 PNG</span></button>
+          <button type="button" data-add-node="outpaint" title="扩图" aria-label="扩图"><img class="ui-icon green" src="./assets/canvas-ui-icons/arrows-maximize.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>扩图</span></button>
+          <button type="button" data-add-node="style" title="风格迁移" aria-label="风格迁移"><img class="ui-icon" src="./assets/canvas-ui-icons/palette.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>风格迁移</span></button>
+          <button type="button" data-add-node="psd" title="分层 PSD" aria-label="分层 PSD"><img class="ui-icon blue" src="./assets/canvas-ui-icons/stack-2.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>分层 PSD</span></button>
+          <button type="button" data-add-node="svg" title="通过支持的绘图模型生成原生 SVG 矢量图" aria-label="SVG 矢量"><img class="ui-icon blue" src="./assets/canvas-ui-icons/vector-bezier.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>SVG 矢量</span></button>
+          <button type="button" data-add-node="gif" title="生成 GIF 动图，可设置帧数和每帧时长" aria-label="GIF 动图"><img class="ui-icon blue" src="./assets/canvas-ui-icons/video.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>GIF 动图</span></button>
+          <button type="button" data-add-node="vector" title="将已有图片在本地转换为 SVG / AI / EPS" aria-label="矢量转换"><img class="ui-icon blue" src="./assets/canvas-ui-icons/vector-bezier.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>矢量转换</span></button>
+          <button type="button" data-add-node="audio" title="AI 音频" aria-label="AI 音频"><img class="ui-icon blue" src="./assets/canvas-ui-icons/music.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>AI 音频</span></button>
         </div>
         <p class="hint">拖动节点标题可移动。点击一个输出圆点，再点另一个输入圆点即可连线。</p>
       </div>
@@ -8248,6 +8250,7 @@
     ];
     const imageModelOptions = [
       ...gptImageModelOptions,
+      "seedream-5.5",
       "grok-imagine-image-2.0",
       "Nano Banana2",
       "Nano BananaPro"
@@ -8687,7 +8690,7 @@
     function isDrawingModelId(model) {
       const id = String(model || "").trim().toLowerCase();
       if (!id || /(?:video|veo|sora|tts|speech|audio)/.test(id)) return false;
-      return /gpt-image|grok.*image|gemini.*image|nano[-_. ]?banana|imagen|dall[-_. ]?e|(?:^|[-_.])flux|ideogram|recraft/.test(id);
+      return /gpt-image|grok.*image|gemini.*image|nano[-_. ]?banana|imagen|dall[-_. ]?e|(?:^|[-_.])flux|ideogram|recraft|(?:^|[-_/])seedream[-_.]5[.-]5(?:$|[-_.])/.test(id);
     }
 
     function isAudioModelId(model) {
@@ -8768,6 +8771,9 @@
       if (/gemini|nano[-_. ]?banana/.test(id)) {
         return '<span class="model-provider-icon gemini" aria-hidden="true"><img src="./assets/brands/gemini-color.svg" alt=""></span>';
       }
+      if (/seedream/.test(id)) {
+        return '<span class="model-provider-icon" aria-hidden="true"><img src="./assets/brands/doubao.png" alt=""></span>';
+      }
       if (/grok/.test(id)) {
         return '<span class="model-provider-icon grok" aria-hidden="true"><img src="./assets/brands/xai.svg" alt=""></span>';
       }
@@ -8775,7 +8781,7 @@
     }
 
     function modelValueHtml(model) {
-      return `<span class="model-value-label">${modelProviderIconHtml(model)}<span>${escapeHtml(model)}</span></span>`;
+      return `<span class="model-value-label">${modelProviderIconHtml(model)}<span>${escapeHtml(window.WandouImageCapabilities.displayName(model))}</span></span>`;
     }
 
     function closeNodeSelects() {
@@ -11434,6 +11440,7 @@
           ...capturedImageOptions(node),
           mediaUrl: node.mediaUrl,
           references: cloneReferences(node.references),
+          ...(node.generatorReferenceOrder ? {generatorReferenceOrder: [...node.generatorReferenceOrder]} : {}),
           mediaType: node.mediaType,
           transparent: node.transparent,
           transparentBackground: Boolean(node.transparentBackground),
@@ -11503,7 +11510,7 @@
     function isInteractiveTarget(target) {
       if (target.closest(".reference-empty-visual") && !target.closest("button, input, label")) return false;
       if (target.closest(".node.image .upload-box") && !target.closest("button, input, label, .thumb, img, [data-resize-handle]")) return false;
-      if (target.closest(".node.result .preview") && !target.closest("button, video[controls], .result-transfer-zone")) return false;
+      if (target.closest(".node.result .preview") && !target.closest("button, video[controls]")) return false;
       return Boolean(target.closest("button, summary, .generator-annotation-list, input, textarea, select, label, .port, video, img, .preview, .thumb, [data-resize-handle]"));
     }
 
@@ -12895,7 +12902,7 @@
         <label>开启透明背景</label>
         <div class="transparent-background-control">
           <span class="transparent-background-hint">仅 GPT 模型可用</span>
-          <button class="transparent-background-toggle ${node.transparentBackground ? "active" : ""}" data-transparent-background-toggle type="button" role="switch" aria-checked="${node.transparentBackground ? "true" : "false"}" ${supported ? "" : "disabled"}><span class="switch-knob" aria-hidden="true"></span><span>${node.transparentBackground ? "已开启" : "已关闭"}</span></button>
+          <button class="transparent-background-toggle ${node.transparentBackground ? "active" : ""}" data-transparent-background-toggle type="button" role="switch" aria-checked="${node.transparentBackground ? "true" : "false"}" ${supported ? "" : "disabled"}><span class="switch-knob" aria-hidden="true"></span><span>${node.transparentBackground ? "开启" : "未开启"}</span></button>
         </div>
       </div>`;
     }
@@ -13316,7 +13323,7 @@
         ` : `
         <div class="form-row auto-split-row">
           <label>自动拆分</label>
-          <div class="auto-split-control"><button class="auto-split-toggle ${node.autoSplit ? "active" : ""}" data-auto-split-toggle type="button" ${specialImageRequested(node) ? "disabled" : ""}>${node.autoSplit ? "已打开" : "已关闭"}</button><span class="auto-split-hint">AI按内容决定1–99张，并为每张生成独立提示词</span></div>
+          <div class="auto-split-control"><button class="auto-split-toggle ${node.autoSplit ? "active" : ""}" data-auto-split-toggle type="button" ${specialImageRequested(node) ? "disabled" : ""}>${node.autoSplit ? "开启" : "未开启"}</button><span class="auto-split-hint">AI按内容决定1–99张，并为每张生成独立提示词</span></div>
         </div>
         ${node.autoSplit ? `<div class="form-row auto-split-consistency-row">
           <label>一致性</label>
@@ -13730,10 +13737,12 @@
         render();
       });
       wrap.querySelectorAll("[data-generator-ref-index]").forEach((thumb) => {
+        if (thumb.draggable) bindGeneratorReferenceDrag(thumb, node);
         const openReferencePreview = () => {
           const index = Number(thumb.dataset.generatorRefIndex);
           const ref = generatorReferenceItems(node)[index];
-          if (ref?.url) openLightbox(ref.url, { mode: "image", nodeId: node.id, refIndex: index, previewSrc: thumb.querySelector("img:not(.reference-mask-overlay):not(.reference-doodle-overlay)")?.currentSrc || "" });
+          const owner = ref && [...getInputMediaList(node.id), node].find(source => source.references?.includes(ref));
+          if (ref?.url) openLightbox(ref.url, { mode: "image", nodeId: owner?.id || node.id, refIndex: owner ? owner.references.indexOf(ref) : null, previewSrc: thumb.querySelector("img:not(.reference-mask-overlay):not(.reference-doodle-overlay)")?.currentSrc || "" });
         };
         thumb.addEventListener("click", (event) => {
           if (event.target.closest("button, input")) return;
@@ -15518,7 +15527,7 @@
         : `<div class="placeholder-art"><strong>参考图片</strong><span>可上传素材，也可连接生成节点输出。</span></div>`;
 
       wrap.innerHTML = `
-        <div class="preview ${isVideo ? "wide" : ""}${node.pending ? " loading" : ""}${node.transparent ? " transparent-preview" : ""}" data-preview>${media}${node.type === "result" ? `${isAudio ? "" : `${previewFavoriteButton(node)}${previewRegenerateButton(node)}`}${previewDownloadButton(node)}<div class="result-meta-line" data-meta>${resultMetaHtml(node)}</div>${!node.pending && !node.receivingImageUrl && node.mediaType === "image" && node.mediaUrl ? '<div class="result-transfer-zone" data-result-transfer draggable="true" title="从中心拖到参考图；从四周拖动节点"></div>' : ""}` : ""}</div>
+        <div class="preview ${isVideo ? "wide" : ""}${node.pending ? " loading" : ""}${node.transparent ? " transparent-preview" : ""}" data-preview>${media}${node.type === "result" ? `${isAudio ? "" : `${previewFavoriteButton(node)}${previewRegenerateButton(node)}`}${previewDownloadButton(node)}<div class="result-meta-line" data-meta>${resultMetaHtml(node)}</div>` : ""}</div>
         ${node.type === "result" ? "" : `<div class="result-actions" style="${node.type === "image" ? "grid-template-columns:1fr;" : ""}">
           ${node.type === "result" || node.type === "image" ? "" : `<label class="button-like ghost mini" style="display:grid;place-items:center;cursor:pointer;">上传
             <input data-upload type="file" accept="image/*,video/*" ${node.type === "image" ? "multiple" : ""} hidden>
@@ -15624,21 +15633,8 @@
         event.stopPropagation();
         regenerateResultNode(node.id);
       });
-      const transferZone = wrap.querySelector("[data-result-transfer]");
-      if (transferZone) {
-        transferZone.addEventListener("pointerdown", (event) => event.stopPropagation());
-        transferZone.addEventListener("dragstart", (event) => {
-          event.stopPropagation();
-          event.dataTransfer.effectAllowed = "copy";
-          event.dataTransfer.setData("application/x-wandou-result-node", node.id);
-          event.dataTransfer.setData("text/plain", `豌豆AI效果图 ${node.id}`);
-        });
-        transferZone.addEventListener("click", (event) => {
-          event.stopPropagation();
-          if (!node.pending) openLightbox(favoriteMediaUrl(node), { mode: "image", nodeId: node.id, previewSrc: wrap.querySelector("[data-preview] img")?.currentSrc || "" });
-        });
-      }
-      wrap.querySelector("[data-preview]").addEventListener("click", (event) => {
+      wrap.querySelector("[data-preview]").addEventListener(node.mediaType === "image" ? "dblclick" : "click", (event) => {
+        if (event.target.closest("button")) return;
         const media = event.target.closest("img, video");
         if (node.type === "result" && media && !node.pending) openLightbox(favoriteMediaUrl(node), { mode: node.mediaType === "video" ? "video" : "image", nodeId: node.id, previewSrc: media.tagName === "IMG" && !/^(gif|apng|webp)$/i.test(String(node.imageOutputFormat || node.outputFormat || "")) ? media.currentSrc : "" });
       });
@@ -15829,10 +15825,57 @@
       return referenceTokenColors[(Math.max(1, Number(index)) - 1) % referenceTokenColors.length];
     }
 
+    function orderedGeneratorInputs(node, forEditor = false) {
+      const items = collectReferenceItems([...getInputMediaList(node.id), node], forEditor);
+      if (!Array.isArray(node.generatorReferenceOrder)) return items;
+      const ranks = new Map(node.generatorReferenceOrder.map((id, index) => [id, index]));
+      return items.sort((a, b) => (ranks.get(a.orderId) ?? ranks.size) - (ranks.get(b.orderId) ?? ranks.size));
+    }
+
+    function bindGeneratorReferenceDrag(thumb, node) {
+      const type = "application/x-wandou-generator-reference";
+      thumb.addEventListener("pointerdown", event => event.stopPropagation());
+      thumb.addEventListener("dragstart", event => {
+        event.stopPropagation();
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData(type, JSON.stringify([node.id, thumb.dataset.generatorRefIndex]));
+      });
+      thumb.addEventListener("dragover", event => {
+        if (!event.dataTransfer.types.includes(type)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "move";
+        thumb.classList.add("drop-ready");
+      });
+      thumb.addEventListener("dragleave", () => thumb.classList.remove("drop-ready"));
+      thumb.addEventListener("drop", event => {
+        if (!event.dataTransfer.types.includes(type)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        thumb.classList.remove("drop-ready");
+        let payload;
+        try { payload = JSON.parse(event.dataTransfer.getData(type)); } catch { return; }
+        if (!Array.isArray(payload) || payload[0] !== node.id) return;
+        const refs = generatorReferenceItems(node);
+        const from = Number(payload[1]), to = Number(thumb.dataset.generatorRefIndex);
+        if (!Number.isInteger(from) || !refs[from] || !refs[to] || from === to) return;
+        pushHistory();
+        const seen = new Set();
+        for (const ref of refs) {
+          if (!ref.orderId || seen.has(ref.orderId)) ref.orderId = crypto.randomUUID();
+          seen.add(ref.orderId);
+        }
+        refs.splice(to, 0, refs.splice(from, 1)[0]);
+        node.generatorReferenceOrder = refs.map(ref => ref.orderId);
+        render();
+        scheduleCanvasSave();
+      });
+    }
+
     function generatorReferenceItems(node) {
       if (node.annotationStudio) return annotationStudioReferences(node, true);
       if (node.type === "generator") {
-        return collectReferenceItems([...getInputMediaList(node.id), node], true)
+        return orderedGeneratorInputs(node, true)
           .filter(item => isRenderableImageUrl(item.url));
       }
       const limit = node.type === "video" && node.videoMode === "firstLast" ? 2 : 8;
@@ -16003,7 +16046,7 @@
           ? index === 0 ? "首帧" : "尾帧"
           : `图${index + 1}`;
         return `
-        <div class="thumb" style="--reference-color:${referenceTokenColor(index + 1)}" data-generator-ref-index="${index}" role="button" tabindex="0" aria-label="放大查看${label}" title="点击放大查看${label}">
+        <div class="thumb" style="--reference-color:${referenceTokenColor(index + 1)}" data-generator-ref-index="${index}" draggable="${node.type === 'generator' && !node.annotationStudio && refs.length > 1}" role="button" tabindex="0" aria-label="放大查看${label}" title="${node.type === 'generator' && !node.annotationStudio && refs.length > 1 ? '拖动调整顺序，' : ''}点击放大查看${label}">
           <img data-display-ref="generator" data-display-index="${index}" alt="参考图 ${index + 1}" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
           ${referenceMaskOverlayHtml(item)}
            ${referenceAnnotationHtml(item)}
@@ -17054,7 +17097,8 @@
       };
       panState = null;
       canvasWrap.classList.remove("is-panning");
-      if (nodeEl && nodeEl.setPointerCapture) nodeEl.setPointerCapture(event.pointerId);
+      const captureTarget = node.type === "result" && node.mediaType === "image" && event.target.matches(".preview > img") ? event.target : nodeEl;
+      captureTarget?.setPointerCapture?.(event.pointerId);
     }
 
     function beginResize(event, nodeIdValue, nodeEl, corner = "se") {
@@ -17190,7 +17234,7 @@
           const from = dragSnapshot.anchorPort === "out" ? dragSnapshot.anchorNode : snapTo;
           const to = dragSnapshot.anchorPort === "out" ? snapTo : dragSnapshot.anchorNode;
           connectWithSnapFeedback(from, to);
-        } else if (!targetPort && dragSnapshot.moved && dragSnapshot.anchorPort === "out" && !dragSnapshot.hadConnection) {
+        } else if (!targetPort && dragSnapshot.moved && dragSnapshot.anchorPort === "out" && (!dragSnapshot.hadConnection || !document.elementFromPoint(event.clientX, event.clientY)?.closest(".node"))) {
           openLinkCreateMenu(event, dragSnapshot.anchorNode);
         } else if (dragSnapshot.moved && dragSnapshot.hadConnection) {
           showToast("未连接到新的端点，原连线已保留");
@@ -17218,8 +17262,14 @@
         from,
         world: screenToWorld(event.clientX, event.clientY)
       };
-      positionCanvasOverlay(linkCreateMenu, event.clientX, event.clientY);
       linkCreateMenu.classList.add("open");
+      const bounds = canvasWrap.getBoundingClientRect();
+      const panel = assistantPanel.getBoundingClientRect();
+      const right = document.querySelector(".app").classList.contains("assistant-open") && panel.left > bounds.left
+        ? Math.min(panel.left, bounds.right) : bounds.right;
+      positionCanvasOverlay(linkCreateMenu,
+        Math.max(bounds.left, Math.min(event.clientX, right - linkCreateMenu.offsetWidth - 4)),
+        Math.max(bounds.top, Math.min(event.clientY, bounds.bottom - linkCreateMenu.offsetHeight - 4)));
       contextMenu.classList.remove("open");
       suppressMenuCloseOnce = true;
       setTimeout(() => {
@@ -18054,7 +18104,7 @@
         showToast("没有找到这张图片的原始生成节点");
         return;
       }
-      const regenerationReferences = collectReferenceItems([...getInputMediaList(sourceNode.id), sourceNode]);
+      const regenerationReferences = orderedGeneratorInputs(sourceNode);
       const editModelError = imageEditModelError({ ...sourceNode, model: original.model || sourceNode.model,
         ...capturedImageOptions(original), autoSplit:false,
         imageOutputFormat:original.imageOutputFormat || original.outputFormat || sourceNode.imageOutputFormat || 'png',
@@ -18119,10 +18169,7 @@
       window.WandouMascotState?.set('regenerate:' + original.id, 'thinking');
       const isCurrent = () => generationJobIsCurrent(job) && nodes.includes(pending);
       try {
-        const sourceReferences = collectReferenceItems([
-          ...getInputMediaList(sourceNode.id),
-          sourceNode
-        ]);
+        const sourceReferences = orderedGeneratorInputs(sourceNode);
         const styleNode = resultSeriesStyleReference(sourceNode, original);
         const styleUrl = styleNode ? favoriteMediaUrl(styleNode) : "";
         const references = [
@@ -18309,7 +18356,7 @@
         return;
       }
       const formatReferences = node.annotationStudio ? annotationStudioReferences(node)
-        : collectReferenceItems([...getInputMediaList(node.id),node]);
+        : orderedGeneratorInputs(node);
       const formatError = imageGenerationOptionsError(node, formatReferences) || nativeSvgRequestError(node, formatReferences);
       if (formatError) { node.status = formatError; showToast(formatError, 'error', 6000); return; }
       const generationProfile = apiProfileForModel(node.model);
@@ -24927,13 +24974,7 @@ ${formatInstruction}`;
         status: ""
       });
       const generator = createNode("generator", 460, 40);
-      const result = createNode("result", 990, 130, {
-        title: "生成结果",
-        status: ""
-      });
-      // New test projects only; never rearrange an existing saved project.
-      createNode("style", 460, 770);
-      links.push({ from: image.id, to: generator.id }, { from: generator.id, to: result.id });
+      links.push({ from: image.id, to: generator.id });
       isRestoring = wasRestoring;
       render();
     }

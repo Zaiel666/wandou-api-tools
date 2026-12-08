@@ -19,6 +19,15 @@
     const value=String(model||"").replace(/\s*·\s*渠道\s*2\s*$/,"").trim().toLowerCase();
     return {"nano banana2":"gemini-3.1-flash-image-preview","nano bananapro":"gemini-3-pro-image-preview"}[value]||value;
   }
+  function displayName(model) {
+    const name = String(model || "").trim()
+      .replace(/(nano[-_ ]?banana.*?)\s*(?:\(gemini\)|（gemini）|[-_ ]+gemini)(?=\s*(?:·|$))/i, "$1");
+    if (/^gemini[-_ ]+nano[-_ ]+banana/i.test(name)) {
+      return name.replace(/^gemini[-_ ]+nano[-_ ]+banana[-_ ]*/i, "Nano Banana ").trimEnd();
+    }
+    if (/^gemini[-_ ]/i.test(name)) return name.replace(/^gemini[-_ ]+/i, "Nano Banana ");
+    return name.replace(/^(chat)?gpt[-_ ]+(?=image)/i, (_, chat) => chat ? "chat-" : "");
+  }
   function resolve(model) {
     const id=normalize(model);
     const base={id,verified:false,nativeTiers:[],kind:"unknown",label:"渠道能力待验证",source:""};
@@ -69,7 +78,7 @@
     }
     return requestedSize;
   }
-  const api=Object.freeze({resolve,normalize,dimensions,closestRatio,gptSize,nativeSize,sources});
+  const api=Object.freeze({resolve,normalize,displayName,dimensions,closestRatio,gptSize,nativeSize,sources});
   root.WandouImageCapabilities=api;
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(globalThis);

@@ -13,7 +13,7 @@ for(const file of ['ai-node-canvas-test.html','ai-node-canvas.html']) for(const 
   const original='https://preview-fixture.invalid/original.svg';
   console.error('stage seed',file);const id=await page.evaluate(original=>{nodes=[];links=[];nodeId=1;const c=document.createElement('canvas');c.width=20;c.height=20;c.getContext('2d').fillRect(0,0,20,20);const preview=c.toDataURL();const n=createNode('result',300,200,{_deferRender:true,title:'fixture',mediaType:'image',mediaUrl:preview,previewUrl:preview,fullUrl:original,width:40,height:40});view={x:0,y:0,zoom:1};render({skipSave:true});return n.id;},original);
   const image=page.locator(`.node[data-id="${id}"] [data-preview] img`);await image.waitFor();await page.waitForFunction(id=>{const e=document.querySelector(`.node[data-id="${id}"] [data-preview] img`);return e&&e.complete&&e.naturalWidth>0;},id,{timeout:6000});
-  console.error('stage click',file);await page.locator(`.node[data-id="${id}"] [data-result-transfer]`).click();
+  console.error('stage click',file);await page.locator(`.node[data-id="${id}"] [data-preview] > img`).dblclick();
   const opened=await page.evaluate(()=>({open:lightbox.classList.contains('open'),display:lightboxImage.getAttribute('src'),download:activeLightbox.downloadSrc,complete:lightboxImage.complete,width:lightboxImage.naturalWidth}));
   assert.equal(opened.open,true);assert.match(opened.display,/^data:image\/png/);assert.equal(opened.download,original);assert.equal(opened.complete,true);assert.ok(opened.width>0);
   await page.waitForFunction(original=>lightboxImage.getAttribute('src')===original,original,{timeout:5000});assert.deepEqual(errors,[]);

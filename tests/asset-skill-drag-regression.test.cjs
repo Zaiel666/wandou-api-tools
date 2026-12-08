@@ -75,8 +75,8 @@ test("desktop files and result nodes use the hardened image drag protocol", () =
   const html = read("app/ai-node-canvas.html");
   assert.match(html, /item\.getAsFile\?\.\(\)/);
   assert.match(html, /application\/x-wandou-result-node/);
-  assert.match(html, /class="result-transfer-zone"/);
-  assert.match(html, /\.result-transfer-zone \{[^}]*inset:25%/s);
+  assert.doesNotMatch(html, /class="result-transfer-zone"/);
+  assert.match(html, /node\.mediaType === "image" \? "dblclick" : "click"/);
   assert.match(html, /\.node\.result \.preview-favorite[\s\S]*?width:20px/);
   assert.match(html, /\.node\.result \.node-header \{[^}]*top:4px !important;[^}]*bottom:auto !important/s);
   assert.match(html, /\[data-delete\] \{[^}]*display:grid;[^}]*place-items:center/s);

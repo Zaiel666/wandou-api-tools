@@ -74,7 +74,7 @@ for(const [format,transparent]of [['png',false],['png',true],['svg',true],['gif'
   assert.deepEqual(await page.evaluate(id=>{const n=nodes.find(n=>n.id===id);centerOnNode(id);return{full:n.fullUrl,source:n.sourceUrl,preview:!!n.previewUrl};},id),{full:'indexed-media:missing-original',source:'indexed-media:missing-original',preview:true});
   await page.locator(`[data-id="${id}"] [data-download]`).click();await page.waitForFunction(()=>/(?:下载|保存)失败/.test(document.getElementById('toast').textContent));
   assert.equal(await page.evaluate(()=>capturedExports.length),0);
-  await page.locator(`[data-id="${id}"] [data-result-transfer]`).click();await page.waitForSelector('#lightbox.open');await page.locator('#lightboxDownload').click();
+  await page.locator(`[data-id="${id}"] [data-preview] > img`).dblclick();await page.waitForSelector('#lightbox.open');await page.locator('#lightboxDownload').click();
   await page.waitForFunction(()=>/(?:下载|保存)失败/.test(document.getElementById('toast').textContent));assert.equal(await page.evaluate(()=>capturedExports.length),0);
 });
 
@@ -97,7 +97,7 @@ for(const [format,transparent]of [['png',false],['png',true],['svg',true],['gif'
  await page.evaluate(id=>centerOnNode(id),id);await page.locator(`[data-id="${id}"] [data-download]`).click();await page.waitForFunction(()=>/原文件不可用/.test(document.getElementById('toast').textContent));assert.equal(await page.evaluate(()=>capturedExports.length),0);
  assert.equal((await page.evaluate(()=>wandouSaveBeforeClose())).success,true);await page.reload();await page.waitForFunction(()=>document.body.dataset.canvasReady==='true');await mockExports(page);
  assert.deepEqual(await page.evaluate(id=>{const n=nodes.find(n=>n.id===id);centerOnNode(id);return{full:n.fullUrl,source:n.sourceUrl,preview:!!n.previewUrl};},id),{full:'',source:'',preview:true});
- await page.locator(`[data-id="${id}"] [data-result-transfer]`).click();await page.waitForSelector('#lightbox.open');await page.locator('#lightboxDownload').click();await page.waitForFunction(()=>/原文件不可用/.test(document.getElementById('toast').textContent));assert.equal(await page.evaluate(()=>capturedExports.length),0);
+ await page.locator(`[data-id="${id}"] [data-preview] > img`).dblclick();await page.waitForSelector('#lightbox.open');await page.locator('#lightboxDownload').click();await page.waitForFunction(()=>/原文件不可用/.test(document.getElementById('toast').textContent));assert.equal(await page.evaluate(()=>capturedExports.length),0);
  await page.evaluate(()=>closeLightbox());await deleteViaUi(page,id);await page.waitForFunction(id=>!deletedResultArchiveJobs.size&&nodes.some(n=>n.id===id),id);assert.equal(await page.evaluate(()=>deletedResults.length),0);
 });
 

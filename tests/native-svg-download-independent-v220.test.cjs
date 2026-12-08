@@ -22,7 +22,7 @@ async function fixture(run){
 
 test('independent: transparent native result button and full-screen download preserve original SVG bytes',()=>fixture(async page=>{
  await page.locator('.node.result [data-download]').first().click();await page.waitForFunction(()=>saved.length===1);
- await page.locator('.node.result [data-result-transfer]').click();await page.locator('#lightbox.open').waitFor();await page.locator('#lightboxDownload').click();await page.waitForFunction(()=>saved.length===2);
+ await page.locator('.node.result [data-preview] > img').dblclick();await page.locator('#lightbox.open').waitFor();await page.locator('#lightboxDownload').click();await page.waitForFunction(()=>saved.length===2);
  const result=await page.evaluate(async()=>({saved,full:await getLocalMedia(resultNode.fullUrl),preview:await getLocalMedia(resultNode.previewUrl),shown:await getLocalMedia(activeLightbox.src),transparent:resultNode.transparent}));
  assert.equal(result.transparent,true);assert.equal(Buffer.from(result.full.split(',')[1],'base64').toString(),svg);assert.match(result.preview,/^data:image\/png/);assert.match(result.shown,/^data:image\/svg\+xml/);
  for(const item of result.saved){assert.equal(item.mime,'image/svg+xml');assert.match(item.name,/\.svg$/);assert.deepEqual(Buffer.from(item.bytes),Buffer.from(svg));}
@@ -31,7 +31,7 @@ test('independent: transparent native result button and full-screen download pre
 test('independent: recovered transparent SVG with a raster media preview opens the original full-screen',()=>fixture(async page=>{
  await page.evaluate(()=>{resultNode.mediaUrl=resultNode.previewUrl;render({skipSave:true});centerOnNode(resultNode.id);});
  await page.locator('.node.result [data-download]').first().click();await page.waitForFunction(()=>saved.length===1);
- await page.locator('.node.result [data-result-transfer]').click();await page.locator('#lightbox.open').waitFor();await page.locator('#lightboxDownload').click();await page.waitForFunction(()=>saved.length===2);
+ await page.locator('.node.result [data-preview] > img').dblclick();await page.locator('#lightbox.open').waitFor();await page.locator('#lightboxDownload').click();await page.waitForFunction(()=>saved.length===2);
  const result=await page.evaluate(async()=>({saved,shown:await getLocalMedia(activeLightbox.src)}));
  for(const item of result.saved)assert.deepEqual(Buffer.from(item.bytes),Buffer.from(svg));
  assert.match(result.shown,/^data:image\/svg\+xml/,'Full-screen image selection must prefer fullUrl for a native vector');

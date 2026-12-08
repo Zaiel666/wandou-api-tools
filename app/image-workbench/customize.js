@@ -8,6 +8,7 @@
     "gpt-image-2.5-sunburst",
     "gpt-image-2.6-flare",
     "gpt-image-2.6-sunburst",
+    "seedream-5.5",
     "Nano Banana2",
     "Nano BananaPro"
   ];
@@ -266,7 +267,7 @@
   function isDrawingModelId(model) {
     const id = String(model || "").trim().toLowerCase();
     if (!id || /(?:video|veo|sora|tts|speech|audio)/.test(id)) return false;
-    return /gpt-image|grok.*image|gemini.*image|nano[-_. ]?banana|imagen|dall[-_. ]?e|(?:^|[-_.])flux|ideogram|recraft/.test(id);
+    return /gpt-image|grok.*image|gemini.*image|nano[-_. ]?banana|imagen|dall[-_. ]?e|(?:^|[-_.])flux|ideogram|recraft|(?:^|[-_/])seedream[-_.]5[.-]5(?:$|[-_.])/.test(id);
   }
 
   async function syncModelOptionsFromApi() {
@@ -1447,13 +1448,29 @@ function rewriteQualityOptions() {
     updateCustomQualityControl(wrap);
   }
 
+  function paintModelLabel(element, model) {
+    const label = window.WandouImageCapabilities.displayName(model);
+    if (element.dataset.labelModel === model) return;
+    element.dataset.labelModel = model;
+    element.textContent = label;
+    const id = modelToApiModel(model);
+    const brand = /^gemini-|nano[-_ ]?banana/i.test(id) ? 'gemini-color.svg'
+      : /gpt-image/i.test(id) ? 'openai.svg' : /seedream/i.test(id) ? 'doubao.png' : '';
+    if (brand) {
+      const icon = document.createElement('img');
+      icon.src = '../assets/brands/' + brand;
+      icon.alt = '';
+      icon.width = icon.height = 16;
+      icon.style.cssText = 'vertical-align:middle;margin-inline-end:6px';
+      element.prepend(icon);
+    }
+    element.title = label;
+  }
+
   function updateModelControl(control) {
     const current = readModel();
     const text = control.querySelector(".wd-model-current");
-    if (text) {
-      if (text.textContent !== current) text.textContent = current;
-      if (text.title !== current) text.title = current;
-    }
+    if (text) paintModelLabel(text, current);
     control.querySelectorAll(".wd-model-option").forEach((button) => {
       const isSelected = button.dataset.model === current;
       if (button.classList.contains("selected") !== isSelected) button.classList.toggle("selected", isSelected);
@@ -1503,7 +1520,7 @@ function rewriteQualityOptions() {
       option.type = "button";
       option.className = "wd-model-option";
       option.dataset.model = model;
-      option.textContent = model;
+      paintModelLabel(option, model);
       option.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();

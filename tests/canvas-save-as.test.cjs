@@ -87,7 +87,7 @@ for (const filename of ['ai-node-canvas-test.html', 'ai-node-canvas.html']) {
   test(filename + ': preview footer and gallery download use original PNG and native Save As', async () => {
     const { page, context, downloads, errors, id, originalBase64 } = await open(filename);
     try {
-      await page.locator(`[data-id="${id}"] [data-result-transfer]`).click();
+      await page.locator(`[data-id="${id}"] [data-preview] > img`).dblclick();
       await page.locator('#lightboxDownload').click(); await waitForCalls(page, 1);
       await page.locator('#lightboxClose').click();
       await page.locator('#openGalleryButton').click();
@@ -104,7 +104,7 @@ for (const filename of ['ai-node-canvas-test.html', 'ai-node-canvas.html']) {
 test('desktop canvas right-click image Download opens Save As; cancel leaves the original usable', async () => {
   const { page, context, downloads, errors, id, originalBase64 } = await open('ai-node-canvas-test.html');
   try {
-    await page.locator(`[data-id="${id}"] [data-result-transfer]`).click();
+    await page.locator(`[data-id="${id}"] [data-preview] > img`).dblclick();
     await page.locator('#lightboxImage').click({ button: 'right' });
     await page.locator('#lightboxContextDownload').click(); await waitForCalls(page, 1);
     await page.evaluate(() => { dialogMode = 'cancel'; });

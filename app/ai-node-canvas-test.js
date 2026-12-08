@@ -92,11 +92,12 @@
       button.setAttribute('role', 'switch');
       button.setAttribute('aria-checked', String(!!node[property]));
       button.setAttribute('aria-label', name);
-      button.title = button.disabled ? (property === 'autoSplit' ? '当前输出格式仅支持单次生成' : '当前模型不支持透明背景') : `${name}：${node[property] ? '已开启' : '已关闭'}`;
+      const stateText = node[property] ? '开启' : '未开启';
+      button.title = button.disabled ? (property === 'autoSplit' ? '当前输出格式仅支持单次生成' : '当前模型不支持透明背景') : `${name}：${stateText}`;
       button.innerHTML = '<span class="test-switch-knob" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="test-switch-off" d="M7.5 7.5l9 9M16.5 7.5l-9 9"/><path class="test-switch-on" d="M5.5 12.5l4.5 4.5 8.5-9"/></svg></span>';
       if(node.type === 'generator') {
         button.classList.add('test-pill-toggle');
-        button.innerHTML='<svg class="test-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">'+(property==='transparentBackground'?'<path d="m4 15 9-10 7 7-7 8H9zM8 11l7 7M13 20h8"/>':'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>')+'</svg><span>'+(node[property]?'已开启':'开启')+'</span>';
+        button.innerHTML='<svg class="test-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">'+(property==='transparentBackground'?'<path d="m4 15 9-10 7 7-7 8H9zM8 11l7 7M13 20h8"/>':'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>')+'</svg><span>'+stateText+'</span>';
       }
     }
     const hint = element.querySelector('.auto-split-hint');
@@ -536,26 +537,18 @@
       }).catch(() => {});
     }
     document.querySelector('.sidebar').append(badge);
-    const creation = {
-      image:['photo','参考图','blue'],sketch:['pencil','画板'],generator:['sparkles','AI 绘图','blue'],
-      video:['video','AI 视频'],batch:['layout-grid','批量改图','blue'],keyword:['clipboard-text','提示词反推','blue'],png:['scissors','抠图 PNG','blue'],
-      outpaint:['arrows-maximize','扩图','green'],style:['palette','风格迁移'],psd:['stack-2','分层 PSD','blue'],
-      svg:['vector-bezier','SVG 矢量','blue'],gif:['video','GIF 动图','blue'],
-      vector:['vector-bezier','矢量转换','blue'],audio:['music','AI 音频','blue']
-    };
-    document.querySelectorAll('[data-add-node]').forEach(button => {
-      const [name, label, color] = creation[button.dataset.addNode];
-      const description = button.title;
-      labelButton(button, label, name);
-      if (description) button.title = description;
-      if (color) button.querySelector('.ui-icon').classList.add(color);
-    });
-    // Reuse real icons instead of absolutely positioned legacy glyphs, so long
-    // menu labels never collide with their icon. Keep the original buttons/events.
+    // Use the same artwork as the always-visible sidebar control.
     document.querySelectorAll('[data-menu-node]').forEach(button => {
-      const entry = creation[button.dataset.menuNode];
-      if (!entry) return;
-      labelButton(button, button.textContent.trim(), entry[0]);
+      const source = document.querySelector('.sidebar [data-add-node="' + button.dataset.menuNode + '"] img');
+      if (!source) return;
+      const text = button.textContent.trim();
+      const image = source.cloneNode(false);
+      image.className = 'ui-icon';
+      const label = document.createElement('span');
+      label.textContent = text;
+      button.replaceChildren(image, label);
+      button.title = text;
+      button.setAttribute('aria-label', text);
       button.classList.add('test-create-menu-item');
     });
     document.querySelector('#newProjectButton').prepend(icon('plus'));
