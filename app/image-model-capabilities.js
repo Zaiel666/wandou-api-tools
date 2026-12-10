@@ -20,6 +20,7 @@
     return {"nano banana2":"gemini-3.1-flash-image-preview","nano bananapro":"gemini-3-pro-image-preview"}[value]||value;
   }
   function displayName(model) {
+    if (isBanana3(model)) return "Nano Banana 3" + (String(model).match(/\s*·\s*渠道\s*2\s*$/)?.[0] || "");
     const name = String(model || "").trim()
       .replace(/(nano[-_ ]?banana.*?)\s*(?:\(gemini\)|（gemini）|[-_ ]+gemini)(?=\s*(?:·|$))/i, "$1");
     if (/^gemini[-_ ]+nano[-_ ]+banana/i.test(name)) {
@@ -31,6 +32,7 @@
   function resolve(model) {
     const id=normalize(model);
     const base={id,verified:false,nativeTiers:[],kind:"unknown",label:"渠道能力待验证",source:""};
+    if (isBanana3(id)) return {...base,kind:"gemini",verified:true,nativeTiers:["1K","2K","4K","8K"],pixels:geminiPixels,ratios:[...Object.keys(geminiPixels),"1:4","4:1","1:8","8:1"],label:"原生分辨率",source:sources.google};
     if (/^gemini-(?:3\.1-flash|3-pro)-image(?:-preview)?$/.test(id) || id==="gemini-nano-banana-2.1") {
       const pixels={...geminiPixels};
       if (/3\.1-flash|nano-banana-2\.1/.test(id)) Object.assign(pixels,{"1:4":[512,2048],"4:1":[2048,512],"1:8":[384,3072],"8:1":[3072,384]});
@@ -64,8 +66,9 @@
   function nativeSize(model,tier,requestedSize) {
     const cap=resolve(model),selected=cap.nativeTiers.includes(tier)?tier:cap.nativeTiers[0];
     if(cap.kind==="gemini") {
-      const ratio=closestRatio(requestedSize,cap.ratios),scale={"1K":1,"2K":2,"4K":4}[selected]||1;
-      return cap.pixels[ratio].map(value=>value*scale).join("x");
+      const ratio=closestRatio(requestedSize,cap.ratios),scale={"1K":1,"2K":2,"4K":4,"8K":8}[selected]||1;
+      const pixels=cap.pixels[ratio] || {"1:4":[512,2048],"4:1":[2048,512],"1:8":[384,3072],"8:1":[3072,384]}[ratio];
+      return pixels.map(value=>value*scale).join("x");
     }
     if(cap.kind==="openai-flex") {
       const {width,height}=dimensions(requestedSize),ratio=Math.max(1/3,Math.min(3,width/height));
@@ -78,7 +81,10 @@
     }
     return requestedSize;
   }
-  const api=Object.freeze({resolve,normalize,displayName,dimensions,closestRatio,gptSize,nativeSize,sources});
+  function isBanana3(model) {
+    return /^(?:models\/)?(?:(?:gemini[-_ ])?nano[-_ ]?banana[-_ ]?3|bananer3)$/i.test(normalize(model));
+  }
+  const api=Object.freeze({resolve,normalize,isBanana3,displayName,dimensions,closestRatio,gptSize,nativeSize,sources});
   root.WandouImageCapabilities=api;
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(globalThis);

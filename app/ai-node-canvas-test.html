@@ -7827,10 +7827,11 @@
   <script src="./prompt-library-sources.js"></script>
   <script src="./ai-node-canvas-test-skills.js"></script>
   <script src="./media-content-hash.js"></script>
-  <script src="./image-model-capabilities.js"></script>
+  <script src="./drawing-catalog.js"></script><script src="./image-model-capabilities.js"></script>
   <script src="./image-output-contract.js"></script>
   <script src="./native-svg-output.js"></script>
   <script src="./canvas-native-svg.js"></script>
+  <script src="./canvas-banana3.js"></script>
   <script src="./animated-image-output.js"></script>
   <script src="./image-generation-options.js"></script>
   <script src="./canvas-animated-image.js"></script>
@@ -8255,8 +8256,9 @@
       "seedream-5.5",
       "grok-imagine-image-2.0",
       "Nano Banana2",
+      "gemini-nano-banana-3",
       "Nano BananaPro"
-    ];
+    ].sort((a,b)=>WandouDrawingCatalog.compare(a,b,()=>""));
     function defaultImageModel(options = imageModelOptions) {
       return options.includes(preferredDefaultImageModel)
         ? preferredDefaultImageModel
@@ -8383,7 +8385,8 @@
       "5:4 商品图",
       "4:5 社媒图",
       "3:1 屏幕横图",
-      "1:3 长竖图"
+      "1:3 长竖图",
+      "1:4 长竖图", "4:1 宽横图", "1:8 长竖图", "8:1 宽横图"
     ];
     const videoRatioOptions = ["9:16 竖屏", "16:9 横屏"];
     const imageResolutionOptions = ["1K", "2K", "4K"];
@@ -8602,6 +8605,7 @@
     }
 
     function imageResolutionOptionsForModel(model) {
+      if (window.WandouImageCapabilities.isBanana3(model)) return ["1K","2K","4K","8K"];
       return ["1K", "2K", "4K"];
     }
 
@@ -8617,7 +8621,7 @@
     }
 
     function imageOutputEdge(resolution) {
-      return { "1K":1024, "2K":2048, "4K":4096 }[String(resolution || "1K").toUpperCase()] || 1024;
+      return { "1K":1024, "2K":2048, "4K":4096, "8K":8192 }[String(resolution || "1K").toUpperCase()] || 1024;
     }
 
     function imageResolutionChoiceLabel(model, resolution) {
@@ -8642,6 +8646,7 @@
 
     function imageResolutionHint(node) {
       if (nativeGifRequested(node)) return "原生 GIF：模型自动选择尺寸，保留完整动画；画布使用静态首帧预览，点击大图播放。";
+      if (nativeSvgRequested(node) && isBanana3(node.model) && node.bananaSvgMode !== "native") return "生成含可编辑文字和路径的 SVG，可直接下载。";
       if (nativeSvgRequested(node)) return "原生 SVG：保留可编辑矢量路径，可缩放；不进行位图放大。当前支持文字生成，逐张请求。";
       const capability = window.WandouImageCapabilities.resolve(modelToApiModel(node.model));
       const tier = String(node.resolution || "1K").toUpperCase();
@@ -8649,6 +8654,10 @@
       const requested = imageNativeRequestSize(node, rough);
       const edge = imageOutputTargetEdge(node, rough);
       const size = parseSize(requested), scale = Math.max(1, edge/Math.max(size.width,size.height));
+      const [rw,rh] = ratioKey(node.ratio).split(":").map(Number);
+      if (node.type === "generator" && rw > 0 && rh > 0 && Math.abs(size.width / size.height / (rw/rh) - 1) > .015) {
+        return "渠道请求 " + requested.replace("x","×") + "，下载时在本地等比补边至 " + rw + ":" + rh + "。";
+      }
       const predicted = Math.round(size.width*scale) + "×" + Math.round(size.height*scale);
       if (!capability.verified) return "输出长边至少 " + edge + "px；" + capability.label + "。不足时本地放大，不会增加生图请求。";
       if (capability.kind === "grok") return "原生请求 " + imageNativeResolutionForModel(node.model,tier) + "；输出长边至少 " + edge + "px。不足时本地等比放大。";
@@ -8689,10 +8698,16 @@
       return /\/v1$/i.test(clean) ? `${clean}/models` : `${clean}/v1/models`;
     }
 
-    function isDrawingModelId(model) {
+    function catalogRecord(model, channel) {
+      const profile = apiProfileForModel(channel === 2 ? "placeholder" + channelTwoModelSuffix : "", false);
+      return WandouDrawingCatalog.lookup(profile.url, modelToApiModel(model), channel);
+    }
+
+    function isDrawingModelId(model, channel = 0) {
+      if (isBanana3(model)) return true;
       const id = String(model || "").trim().toLowerCase();
       if (!id || /(?:video|veo|sora|tts|speech|audio)/.test(id)) return false;
-      return /gpt-image|grok.*image|gemini.*image|nano[-_. ]?banana|imagen|dall[-_. ]?e|(?:^|[-_.])flux|ideogram|recraft|(?:^|[-_/])seedream[-_.]5[.-]5(?:$|[-_.])/.test(id);
+      return Boolean(channel ? catalogRecord(model, channel)?.image : catalogRecord(model, 1)?.image || catalogRecord(model, 2)?.image) || /gpt-image|grok.*image|gemini.*image|nano[-_. ]?banana|imagen|dall[-_. ]?e|(?:^|[-_.])flux|ideogram|recraft|(?:^|[-_/])seedream(?:$|[-_.0-9])/.test(id);
     }
 
     function isAudioModelId(model) {
@@ -8701,10 +8716,10 @@
         && !/(?:transcri|recognition|asr|realtime)/.test(id);
     }
 
-    function isAssistantModelId(model) {
+    function isAssistantModelId(model, channel = 0) {
       const id = String(modelToApiModel(model) || "").trim().toLowerCase();
       // Exclude known non-chat families, without hiding unknown provider chat aliases.
-      return Boolean(id) && !isDrawingModelId(id) && !isAudioModelId(id)
+      return Boolean(id) && !isDrawingModelId(id, channel) && !isAudioModelId(id)
         && !/(?:embedding|rerank|whisper|transcri|moderation|realtime|(?:^|[-_.])(?:video|veo|sora|asr)(?:$|[-_.\d]))/.test(id);
     }
 
@@ -8756,8 +8771,8 @@
       return isChannelTwoModel(label) ? label.slice(0, -channelTwoModelSuffix.length).trim() : label;
     }
 
-    function apiProfileForModel(model = "") {
-      if (apiSharedRefreshPending && !apiConfigBusy && apiDraftRevision === apiCommittedDraftRevision) refreshSharedApiConfig();
+    function apiProfileForModel(model = "", refresh = true) {
+      if (refresh && apiSharedRefreshPending && !apiConfigBusy && apiDraftRevision === apiCommittedDraftRevision) refreshSharedApiConfig();
       const channelTwo = isChannelTwoModel(model);
       if (imageChannelsController) return imageChannelsController.profile(channelTwo ? "channel2" : "channel1");
       return {
@@ -8770,15 +8785,17 @@
 
     function modelProviderIconHtml(model) {
       const id = String(modelToApiModel(model) || model || "").toLowerCase();
-      if (/gemini|nano[-_. ]?banana/.test(id)) {
+      const vendor = WandouDrawingCatalog.vendor(id, catalogRecord(model,isChannelTwoModel(model)?2:1)?.owner);
+      if (vendor === "Google") {
         return '<span class="model-provider-icon gemini" aria-hidden="true"><img src="./assets/brands/gemini-color.svg" alt=""></span>';
       }
-      if (/seedream/.test(id)) {
+      if (vendor === "字节跳动") {
         return '<span class="model-provider-icon" aria-hidden="true"><img src="./assets/brands/doubao.png" alt=""></span>';
       }
-      if (/grok/.test(id)) {
+      if (vendor === "xAI") {
         return '<span class="model-provider-icon grok" aria-hidden="true"><img src="./assets/brands/xai.svg" alt=""></span>';
       }
+      if (vendor !== 'OpenAI') return '';
       return '<span class="model-provider-icon openai" aria-hidden="true"><img src="./assets/brands/openai.svg" alt=""></span>';
     }
 
@@ -8793,12 +8810,13 @@
       });
     }
 
-    function applySyncedImageModels(models, channelTwoModels = []) {
-      const channelOneLabels = [...new Set((models || []).filter(isDrawingModelId).map(imageModelLabel).filter(Boolean))];
-      const channelTwoLabels = [...new Set((channelTwoModels || []).filter(isDrawingModelId).map(imageModelLabel).filter(Boolean))]
+    function applySyncedImageModels(models, channelTwoModels = [], authoritative = false) {
+      const channelOneLabels = [...new Set((models || []).filter(id => isDrawingModelId(id, 1)).map(imageModelLabel).filter(Boolean))];
+      const channelTwoLabels = [...new Set((channelTwoModels || []).filter(id => isDrawingModelId(id, 2)).map(imageModelLabel).filter(Boolean))]
         .map((label) => `${label}${channelTwoModelSuffix}`);
-      const labels = [...channelOneLabels, ...channelTwoLabels];
-      if (!labels.length) return false;
+      const labels = [...channelOneLabels, ...channelTwoLabels].sort((a,b) =>
+        WandouDrawingCatalog.compare(a, b, label => catalogRecord(label, isChannelTwoModel(label) ? 2 : 1)?.owner));
+      if (!labels.length && !authoritative) return false;
       imageModelOptions.splice(0, imageModelOptions.length, ...labels);
       gptImageModelOptions.splice(0, gptImageModelOptions.length, ...labels.filter((model) => /^gpt-image/i.test(modelToApiModel(model))));
       if (!gptImageModelOptions.length && channelOneLabels.includes("GPT-image-2")) gptImageModelOptions.push("GPT-image-2");
@@ -8829,8 +8847,8 @@
     }
 
     function applySyncedAssistantModels(models, channelTwoModels = []) {
-      const channelOne = (models || []).map((item) => String(item || "").trim()).filter(isAssistantModelId);
-      const channelTwo = (channelTwoModels || []).map((item) => String(item || "").trim()).filter(isAssistantModelId)
+      const channelOne = (models || []).map((item) => String(item || "").trim()).filter(id => isAssistantModelId(id, 1));
+      const channelTwo = (channelTwoModels || []).map((item) => String(item || "").trim()).filter(id => isAssistantModelId(id, 2))
         .map((model) => `${model}${channelTwoModelSuffix}`);
       assistantModelOptions = [...new Set([...channelOne, ...channelTwo])]
         .sort((a, b) => a.localeCompare(b, "zh-CN"));
@@ -8841,16 +8859,14 @@
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8000);
       try {
-        const response = await settleWithin(fetchMaybeProxied(modelsEndpointFromBase(url), {
-          headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
-          signal: controller.signal
-        }), 8000, null, `${channelLabel}模型同步`);
-        if (!response) throw new Error(`${channelLabel}模型同步超时`);
-        if (!response.ok) throw new Error(`${channelLabel} HTTP ${response.status}`);
-        const payload = await response.json();
-        return (Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [])
-          .map((item) => typeof item === "string" ? item : item?.id || item?.name)
-          .filter(Boolean);
+        const records = await WandouDrawingCatalog.read(modelsEndpointFromBase(url), async endpoint => {
+          const response = await settleWithin(fetchMaybeProxied(endpoint, {
+            headers: { Authorization: "Bearer " + key, Accept: "application/json" }, signal: controller.signal
+          }), 8000, null, channelLabel + "模型同步");
+          if (!response?.ok) throw new Error(channelLabel + (response ? " HTTP " + response.status : "模型同步超时"));
+          return response.json();
+        });
+        return records;
       } finally {
         clearTimeout(timeout);
       }
@@ -9080,7 +9096,7 @@
       let models = [];
       try { models = JSON.parse(canvasTestStorage.getItem(channelModelCacheKey(profile)) || '[]'); } catch (_) {}
       if (!Array.isArray(models)) models = [];
-      return profile.provider === 'openai' ? models.filter(isOfficialImageModelId) : models;
+      return profile.provider === 'openai' ? models.filter(id=>isOfficialImageModelId(id,profile)) : models;
     }
 
     async function syncImageModelsFromApi(options = {}) {
@@ -9093,12 +9109,13 @@
       modelSyncSummary = {channel1:profiles[0].key ? ok[0] : null,channel2:profiles[1].key ? ok[1] : null};
       const models = profiles.map((profile,index) => {
         if (!profile.key) return [];
-        let ids = ok[index] ? results[index].value : cachedChannelModels(profile);
-        if (profile.provider === 'openai') ids = ids.filter(isOfficialImageModelId);
+        if (ok[index]) WandouDrawingCatalog.remember(profile.url, results[index].value, index+1);
+        let ids = ok[index] ? results[index].value.map(record=>record.id) : WandouDrawingCatalog.ids(profile.url,index+1);
+        if (profile.provider === 'openai') ids = ids.filter(id=>isOfficialImageModelId(id,profile));
         if (ok[index]) {
           try {
             canvasTestStorage.setItem(channelModelCacheKey(profile),JSON.stringify(ids));
-            canvasTestStorage.setItem(channelModelCacheKey(profile,true),JSON.stringify(ids.filter(isDrawingModelId)));
+            canvasTestStorage.setItem(channelModelCacheKey(profile,true),JSON.stringify(ids.filter(id => isDrawingModelId(id))));
           } catch (_) {}
         }
         return ids;
@@ -9106,11 +9123,29 @@
       const nonImage = models.map((ids,index) => profiles[index].provider === 'openai' ? [] : ids);
       applySyncedAssistantModels(nonImage[0],nonImage[1]);
       applySyncedAudioModels(nonImage[0],nonImage[1]);
-      const displayModels = models.map((ids,index) => !ids.length && profiles[index].provider === 'openai' && profiles[index].key ? ['gpt-image-2.6-flare','gpt-image-2.6-sunburst'] : ids);
-      const imageModelsApplied = applySyncedImageModels(displayModels[0],displayModels[1]);
+      const displayModels = models.map((ids,index) => !ok[index] && !ids.length && profiles[index].provider === 'openai' && profiles[index].key ? ['gpt-image-2.6-flare','gpt-image-2.6-sunburst'] : ids);
+      const imageModelsApplied = applySyncedImageModels(displayModels[0],displayModels[1],ok.some(Boolean));
       if (options.render !== false && Array.isArray(nodes)) render();
       return ok.some(Boolean) && imageModelsApplied;
     }
+
+    let catalogRefreshActive = false, lastCatalogCheck = Date.now();
+    async function refreshVisibleDrawingModels() {
+      if (document.hidden || catalogRefreshActive || !apiInitialConfigReady || apiConfigBusy ||
+          apiDraftRevision !== apiCommittedDraftRevision || Date.now() - lastCatalogCheck < 60000) return;
+      if (document.activeElement?.matches('input,textarea,select,[contenteditable="true"]')) return;
+      lastCatalogCheck = Date.now();
+      catalogRefreshActive = true;
+      const before = JSON.stringify(imageModelOptions);
+      try {
+        await syncImageModelsFromApi({render:false});
+        if (before !== JSON.stringify(imageModelOptions)) render({skipSave:true,preserveInteraction:true});
+      } catch (error) { console.warn("模型目录刷新失败", error); }
+      finally { catalogRefreshActive = false; }
+    }
+    window.addEventListener("focus", refreshVisibleDrawingModels);
+    document.addEventListener("visibilitychange", refreshVisibleDrawingModels);
+    setInterval(refreshVisibleDrawingModels, 600000);
 
     async function saveApiConfig() {
       if (apiConfigBusy) return;
@@ -12908,7 +12943,7 @@
       return `<div class="form-row transparent-background-row">
         <label>开启透明背景</label>
         <div class="transparent-background-control">
-          <span class="transparent-background-hint">仅 GPT 模型可用</span>
+          <span class="transparent-background-hint">${supported ? "输出透明 PNG" : "当前模型不支持"}</span>
           <button class="transparent-background-toggle ${node.transparentBackground ? "active" : ""}" data-transparent-background-toggle type="button" role="switch" aria-checked="${node.transparentBackground ? "true" : "false"}" ${supported ? "" : "disabled"}><span class="switch-knob" aria-hidden="true"></span><span>${node.transparentBackground ? "开启" : "未开启"}</span></button>
         </div>
       </div>`;
@@ -13173,7 +13208,7 @@
 
     function renderGeneratorBody(node) {
       const wrap = document.createElement("div");
-      const actionText = node.type === "keyword" ? "提取提示词" : node.type === "video" ? "生成视频" : nativeSvgRequested(node) ? "生成 SVG 矢量图" : nativeGifRequested(node) ? "生成 GIF 动图" : "生成图片";
+      const actionText = node.type === "keyword" ? "提取提示词" : node.type === "video" ? "生成视频" : nativeSvgRequested(node) ? "生成 SVG 矢量图" : nativeGifRequested(node) ? "生成 GIF 动图" : node.imageOutputFormat === "psd" ? "生成分层 PSD" : isBanana3(node.model) && node.transparentBackground ? "生成透明 PNG" : "生成图片";
       const isVideoNode = node.type === "video";
       if (!isVideoNode && specialImageRequested(node)) { node.count = 1; node.autoSplit = false; }
       const autoSplitAnalyzing = !isVideoNode && node.autoSplit && Number(node.autoSplitProgress) > 0;
@@ -13181,20 +13216,16 @@
       if (!Array.isArray(node.autoSplitPlan)) node.autoSplitPlan = [];
       if (!['series', 'frame'].includes(node.autoSplitConsistency)) node.autoSplitConsistency = "series";
       const availableModels = isVideoNode ? videoModelOptions : imageModelOptions;
-      // A channel's cached list can omit a supported special-format model.
-      // Keep that explicit choice visible instead of silently changing model/channel.
-      const requestedFormat = nativeSvgRequested(node) ? "svg" : nativeGifRequested(node) ? "gif" : "";
-      const keepSpecialModel = !isVideoNode && requestedFormat && node.model &&
-        Boolean(window.WandouImageOptions?.capabilities({ model: node.model })[requestedFormat]);
-      const models = keepSpecialModel && !availableModels.includes(node.model)
+      const models = !isVideoNode && node.model && !availableModels.includes(node.model)
         ? [node.model, ...availableModels] : availableModels;
       if (!models.includes(node.model)) node.model = models[0];
-      const transparentBackgroundSupported = !isVideoNode && isGptImageModel(imageGenerationApiModel(node.model));
+      const bananaSpecial = node.type === "generator" && isBanana3(node.model) && specialImageRequested(node);
+      const transparentBackgroundSupported = !isVideoNode && (isGptImageModel(imageGenerationApiModel(node.model)) || isBanana3(node.model));
       if (!transparentBackgroundSupported) node.transparentBackground = false;
       const ratios = isVideoNode ? videoRatioOptionsForModel(node.model) : imageRatioOptions;
-      const resolutions = isVideoNode ? videoResolutionOptionsForModel(node.model) : imageResolutionOptionsForModel(node.model);
+      const resolutions = bananaSpecial ? [nativeSvgRequested(node) ? "2K" : "1K"] : isVideoNode ? videoResolutionOptionsForModel(node.model) : imageResolutionOptionsForModel(node.model);
       if (!ratios.includes(node.ratio)) node.ratio = ratioKey(node.ratio) === "Auto" ? "Auto自适应" : ratios[0];
-      if (!resolutions.includes(node.resolution)) node.resolution = resolutions[0];
+      if (!bananaSpecial && !resolutions.includes(node.resolution)) node.resolution = resolutions[0];
       if (!node.duration) node.duration = isVideoNode ? "default" : "5s";
       const videoReferenceCount = isVideoNode
         ? collectReferenceItems([...getInputMediaList(node.id), node]).filter((item) => isRenderableImageUrl(item?.url)).length
@@ -13271,11 +13302,11 @@
           </div>
           <div class="field prompt-composer-field">
             ${linkedAnnotations.length ? `<div class="annotated-prompt" role="group" aria-label="生图提示词">` : ""}
+            ${linkedAnnotations.length ? `<ol class="generator-annotation-list" aria-label="关联图片批注">${linkedAnnotations.map((item) => `<li class="generator-annotation-item"><span class="generator-annotation-number">图${item.referenceNumber} · ${item.commentNumber}</span><span class="generator-annotation-text">${escapeHtml(item.text)}</span></li>`).join("")}</ol>` : ""}
             <div class="prompt-field-wrap">
               ${promptReferenceCount ? `<div class="prompt-token-overlay" data-prompt-token-overlay aria-hidden="true">${renderPromptReferenceTokens(node.prompt, promptReferenceCount)}</div>` : ""}
               <textarea class="prompt-textarea${promptReferenceCount ? " prompt-token-input" : ""}" data-field="prompt" data-autogrow style="${node.promptHeight ? `height:${node.promptHeight}px;` : ""}" placeholder="描述要生成的${isVideoNode ? "视频" : "图片"}内容">${escapeHtml(node.prompt)}</textarea>
             </div>
-            ${linkedAnnotations.length ? `<ol class="generator-annotation-list" aria-label="关联图片批注">${linkedAnnotations.map((item) => `<li class="generator-annotation-item"><span class="generator-annotation-number">图${item.referenceNumber} · ${item.commentNumber}</span><span class="generator-annotation-text">${escapeHtml(item.text)}</span></li>`).join("")}</ol>` : ""}
             ${linkedAnnotations.length ? "</div>" : ""}
             ${!isVideoNode ? `<div class="prompt-composer-footer"><div class="prompt-corner-tools"><button class="prompt-corner-button ${node.skillId ? "skill-active" : ""}" data-skill-picker-toggle type="button" data-tooltip="${node.skillId ? `正在使用：${escapeHtml(selectedSkillName)}` : "Skill 工具"}" aria-label="Skill 工具" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 8.5h16v10H4z"/><path d="M9 8.5V6h6v2.5"/><path d="M4 12h16"/><path d="M10 12v2h4v-2"/></svg></button><button class="prompt-corner-button" data-prompt-library type="button" data-tooltip="提示词管理" aria-label="提示词管理" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M6 3.5h12v17l-6-3.6-6 3.6v-17Z"/></svg></button><button class="prompt-corner-button" data-prompt-refine-open type="button" data-tooltip="AI 修改提示词" aria-label="AI 修改提示词"><svg viewBox="0 0 24 24"><path d="m13 2-8 12h7l-1 8 8-12h-7l1-8Z"/></svg></button></div><span class="prompt-composer-caption">Skill · 提示词库 · AI 修改</span></div>` : ""}
           </div>
@@ -13309,11 +13340,11 @@
           </div>
         </div>
         ${nativeSvgFormatRowHtml(node)}
-        <div class="form-row resolution-row" ${specialImageRequested(node) ? 'hidden' : ''}>
+        <div class="form-row resolution-row" ${specialImageRequested(node) && !bananaSpecial ? 'hidden' : ''}>
           <label>分辨率</label>
           <div><div class="choice-options ${(isVideoNode || resolutions.length === 1) ? "align-right" : ""} ${resolutions.length === 1 ? "single-option" : ""}" style="--resolution-option-count:${resolutions.length}">${resolutionHtml}</div></div>
         </div>
-        ${!isVideoNode && !specialImageRequested(node) ? transparentBackgroundRowHtml(node, transparentBackgroundSupported) : ""}
+        ${bananaSpecial ? transparentBackgroundRowHtml({...node, transparentBackground:false}, false) : !isVideoNode && !specialImageRequested(node) ? transparentBackgroundRowHtml(node, transparentBackgroundSupported) : ""}
         ${isVideoNode ? `
         <div class="form-row video-duration-row">
           <label>时长</label>
@@ -13656,7 +13687,7 @@
         button.addEventListener("click", () => {
           pushHistory();
           node.model = button.dataset.nodeModel;
-          if (specialImageRequested(node) && !nativeSvgModelSupported(node.model)) { node.imageOutputFormat = 'png'; node.outputFormat = 'png'; node.status = '此模型使用 PNG 输出。'; }
+          if (specialImageRequested(node) && !window.WandouImageOptions.capabilities(node)[node.imageOutputFormat || node.outputFormat]) { node.imageOutputFormat = 'png'; node.outputFormat = 'png'; node.status = '此模型使用 PNG 输出。'; }
           if (isVideoNode) {
             const capabilities = videoCapabilitiesForModel(node.model);
             node.resolution = capabilities.resolutions[0];
@@ -13665,7 +13696,7 @@
             node.status = `${node.model}：时长由模型默认生成（${capabilities.defaultDuration} 秒）。`;
           } else {
             node.resolution = imageResolutionOptionsForModel(node.model)[0];
-            if (!isGptImageModel(imageGenerationApiModel(node.model))) node.transparentBackground = false;
+            if (!isBanana3(node.model) && !isGptImageModel(imageGenerationApiModel(node.model))) node.transparentBackground = false;
           }
           render();
         });
@@ -14253,6 +14284,10 @@
       const map = kind === "psd" ? psdExportFiles : vectorExportFiles;
       let cached = map.get(node.id);
       const source = psdSourceReference(node);
+      if (cached?.node === node && cached.sourceMediaRef &&
+          cached.sourceMediaRef === (window.WandouMediaUrls?.storedReference(source?.url) || source?.url)) {
+        cached.sourceUrl = source.url;
+      }
       const sourceChanged = cached?.node === node && cached.sourceUrl !== source?.url;
       if (cached && (cached.node !== node || cached.sourceUrl !== source?.url
         || (kind === "vector" && (cached.mode !== node.vectorMode || cached.format !== node.vectorFormat)))) {
@@ -14290,7 +14325,7 @@
         const saved = await store.save(exported.blob);
         if (!isCurrent()) return false;
         node.exportArtifact = {
-          ...saved, kind, sourceHash, name:exported.name,
+          ...saved, kind, sourceHash, sourceMediaRef:exported.sourceMediaRef, name:exported.name,
           format:exported.format || "psd", mode:exported.mode || "",
           layerNames:exported.layerNames || []
         };
@@ -14318,7 +14353,7 @@
         const blob = await store.load(record);
         if (!isCurrent() || psdSourceReference(node)?.url !== sourceUrl
           || (kind === "vector" && (node.vectorMode !== record.mode || node.vectorFormat !== record.format))) return null;
-        const exported = {...record, blob, node, sourceUrl};
+        const exported = {...record, blob, node, sourceUrl, sourceMediaRef:record.sourceMediaRef};
         (kind === "psd" ? psdExportFiles : vectorExportFiles).set(node.id, exported);
         return exported;
       } catch (error) {
@@ -14946,20 +14981,23 @@
       return psdWriterPromise;
     }
 
-    async function downloadPsdExport(id) {
-      const node = nodes.find((item) => item.id === id && item.type === "psd");
+    async function downloadPsdExport(id, format = "psd") {
+      const node = nodes.find((item) => item.id === id && (item.type === "psd" || item.type === "result" && item.imageOutputFormat === "psd"));
       const projectId = activeProjectId;
       const exported = await resolveNodeExport(node, "psd");
       if (!exported || !nodes.includes(node) || activeProjectId !== projectId) return;
-      const url = URL.createObjectURL(exported.blob);
+      const blob = format === "zip" ? await archiveBananaLayers(exported, node) : exported.blob;
+      if (!nodes.includes(node) || activeProjectId !== projectId) return;
+      const name = format === "zip" ? exported.name.replace(/\.psd$/i, "-images.zip") : exported.name;
+      const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = exported.name;
+      anchor.download = name;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
-      showToast(`已开始下载：${exported.name}`, "success");
+      showToast(`已开始下载：${name}`, "success");
     }
 
     async function runPsdStage(controller, work, stage, timeoutMs) {
@@ -15548,6 +15586,15 @@
       `;
 
       if (node.type === "result") wrap.insertAdjacentHTML("beforeend", imageTaskNeedsAttention(node) ? imageTaskRecoveryActionsHtml(node) : resultTaskActionsHtml(node));
+      if (node.type === "result" && node.imageOutputFormat === "psd" && node.psdLayerNames?.length && !node.pending) {
+        wrap.insertAdjacentHTML("beforeend", '<div class="result-actions"><button class="mini ghost" data-layer="psd">下载 PSD</button><button class="mini ghost" data-layer="zip">下载图层 ZIP</button></div>');
+        wrap.querySelectorAll("[data-layer]").forEach(button => button.addEventListener("click", async () => {
+          button.disabled = true;
+          try { await downloadPsdExport(node.id, button.dataset.layer); }
+          catch (error) { showToast(friendlyErrorMessage(error), "error"); }
+          finally { button.disabled = false; }
+        }));
+      }
       wrap.insertAdjacentHTML('beforeend', outputAdjustmentActionsHtml(node));
       wrap.querySelector('[data-create-output-adjustment]')?.addEventListener('click', () => createOutputAdjustmentCopy(node.id));
       wrap.querySelector('[data-cancel-output-adjustment]')?.addEventListener('click', () => cancelOutputAdjustmentForNode(node.id));
@@ -18384,7 +18431,7 @@
         }
       }
       const transparentPngOutput = !specialImageRequested(node) && ((node.type === "png" && node.transparentBackground !== false)
-        || ((node.type === "generator" || node.type === "outpaint") && (node.transparentBackground || promptRequestsTransparentPng(node.prompt))));
+        || ((node.type === "generator" || node.type === "outpaint") && (node.transparentBackground || !isBanana3(node.model) && promptRequestsTransparentPng(node.prompt))));
       pausePerformanceMonitor(30000);
       const inputMedia = node.annotationStudio ? nodes.find(item => item.id === node.annotationSourceId) : getInputMedia(node.id);
       const inputMediaList = node.annotationStudio ? [inputMedia].filter(Boolean) : getInputMediaList(node.id);
@@ -18409,7 +18456,7 @@
         showToast(editModelError, "error", 7000);
         return;
       }
-      if (transparentPngOutput && (node.type === "generator" || node.type === "outpaint") && !isGptImageModel(imageGenerationApiModel(node.model))) {
+      if (transparentPngOutput && (node.type === "generator" || node.type === "outpaint") && !isBanana3(node.model) && !isGptImageModel(imageGenerationApiModel(node.model))) {
         node.model = defaultImageModel(gptImageModelOptions);
         node.resolution = imageResolutionOptionsForModel(node.model)[0];
         showToast(`检测到透明底需求，已自动切换为 ${node.model} 并启用真实 PNG 透明通道。`, "success", 4200);
@@ -19006,6 +19053,10 @@
         await verifyTrackedImageTaskLease(pending);
         pending.outputRequest = requestNode._outputRequest || null;
         const apiSeconds = Math.max(1, Math.round((Date.now() - apiStartedAt) / 1000));
+        if (apiResult.layerFiles) {
+          await saveBanana3Layers(pending,apiResult.layerFiles,ensureCurrent,controller.signal,apiSeconds);
+          return;
+        }
         let rawUrl = apiResult.urls?.[0] || apiResult.url || "";
         if (!rawUrl && apiResult.mediaType !== "text") throw new Error("接口没有返回可显示的图片地址。");
         const parsed = parseSize(targetSize);
@@ -19032,7 +19083,7 @@
         pending.fullUrl = rawUrl;
         pending.sourceUrl = rawUrl;
         pending.mediaType = apiResult.mediaType;
-        pending.transparent = sourceNode.type === "png";
+        pending.transparent = sourceNode.type === "png" || (sourceNode.type === "generator" && isBanana3(sourceNode.model) && !!sourceNode.transparentBackground);
         pending.text = apiResult.text || "";
         pending.width = parsed.width;
         pending.height = parsed.height;
@@ -19094,18 +19145,23 @@
           pending.resolutionProcessing = "incomplete";
           pending.fullUrl = url;
           pending.mediaUrl = url;
+          pending.requestedOutputRatio = sourceNode.type === "generator" ? ratioKey(sourceNode.ratio) : "";
+          pending.requestedOutputTransparency = Boolean(sourceNode.transparentBackground);
           resolutionOutput = await window.WandouImageOutput.process({
+            ratio:pending.requestedOutputRatio, transparent:pending.requestedOutputTransparency, fit:resizeImageToDataUrl,
             url, targetSize: outputEdge + "x" + outputEdge, signal:controller.signal,
             fetch:(mediaUrl,options)=>fetchMediaWithTimeout(mediaUrl, options, 20000)
           });
           url = resolutionOutput.url;
+
         }
         const detectedDimensions = apiResult.mediaType === "image" && url
           ? resolutionOutput || await settleWithin(getImageDimensions(url), 12000, {}, "原图尺寸识别")
           : parsed;
         const finalWidth = Math.max(1, Number(detectedDimensions?.width) || parsed.width);
         const finalHeight = Math.max(1, Number(detectedDimensions?.height) || parsed.height);
-        const requestedRatio = parsed.width / Math.max(1, parsed.height);
+        const [ratioW,ratioH] = (pending.requestedOutputRatio || "").split(":").map(Number);
+        const requestedRatio = ratioW > 0 && ratioH > 0 ? ratioW / ratioH : parsed.width / Math.max(1, parsed.height);
         const returnedRatio = finalWidth / Math.max(1, finalHeight);
         pending.outputRatioMismatch = sourceNode.type === "generator"
           && Math.abs(returnedRatio - requestedRatio) / Math.max(requestedRatio, .001) > .08;
@@ -19148,6 +19204,7 @@
           : sourceNode.type === "png"
           ? (apiResult.fromApi ? "透明 PNG 已生成，可放大预览、收藏和下载。" : "透明 PNG 演示图已生成，可下载测试。")
           : apiResult.fromApi ? `接口生成完成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。` : "演示生成完成，可下载。";
+        if (resolutionOutput?.processing === "local-ratio-fit") pending.status += " 已在本地等比补边至所选比例。";
         if (resolutionOutput?.processing === "original-animation-preserved") pending.status += " 已保留动图原文件与原尺寸，未执行静态放大。";
         setNodeStatus(pending.id, pending.status);
         refreshRenderedNode(pending.id);
@@ -19263,6 +19320,16 @@
       return 300;
     }
 
+    function refinePromptCandidates(configuredUrl) {
+      const available = assistantModelOptions.filter(model => !isChannelTwoModel(model) && isAssistantModelId(model));
+      const google = available.filter(model => /^gemini-\d/i.test(model) && !/(?:live|robotics|computer-use|deep-research)/i.test(model))
+        .sort((a, b) => b.localeCompare(a, "en", {numeric:true}));
+      const pro = google.filter(model => /(?:^|-)pro(?:-|$)/i.test(model));
+      const gpt = psdVisionModelCandidates().filter(model => available.includes(model));
+      const ranked = [...new Set([...pro, ...gpt, ...google, ...available])];
+      return ranked.length ? ranked : promptModelCandidates(configuredUrl);
+    }
+
     async function refineNodePrompt(node) {
       if (!requireApiRequestReady()) return;
       if (canvasProjectTransition || promptEditJobs.has(node.id)) return;
@@ -19293,7 +19360,7 @@
             { role: "user", content: source }
           ],
           temperature: 0.65
-        }, controller.signal);
+        }, controller.signal, refinePromptCandidates(configuredUrl));
         if (!nodes.includes(node) || controller.signal.aborted) return;
         node.promptRefineResult = String(response.text || "").trim();
         node.promptRefineProvider = response.provider || "GPT";
@@ -19512,8 +19579,10 @@
       return { url:extracted.url, mediaType:"audio", mimeType:extracted.mimeType || "audio/mpeg", fromApi:true };
     }
 
-    function isOfficialImageModelId(model) {
-      return /^(?:gpt-image-(?:1\.5|1-mini|2(?:-2026-04-21)?|2\.[56]-(?:sunburst|flare)(?:-2026-09-08)?)|chatgpt-image-latest)$/i.test(String(model || ''));
+    function isOfficialImageModelId(model, profile) {
+      if (/^(?:gpt-image-(?:1\.5|1-mini|2(?:-2026-04-21)?|2\.[56]-(?:sunburst|flare)(?:-2026-09-08)?)|chatgpt-image-latest)$/i.test(String(model || ''))) return true;
+      if (profile?.provider !== "openai" || !/^gpt-image-[0-9][a-z0-9_.-]*$/i.test(model)) return false;
+      return Boolean(WandouDrawingCatalog.lookup(profile.url, model, profile.id === "channel2" ? 2 : 1));
     }
 
     function imageEditModelError(node, references = []) {
@@ -19521,7 +19590,7 @@
       if (optionsError) return optionsError;
       const svgError = nativeSvgRequestError(node, references);
       if (svgError) return svgError;
-      if (apiProfileForModel(node.model).provider === 'openai' && (!isOfficialImageModelId(imageGenerationApiModel(node.model)) || ['video','audio','keyword'].includes(node.type))) return '此渠道只用于 OpenAI 官方绘图，请选择可用的 GPT 图像模型。';
+      if (apiProfileForModel(node.model).provider === 'openai' && (!isOfficialImageModelId(imageGenerationApiModel(node.model),apiProfileForModel(node.model)) || ['video','audio','keyword'].includes(node.type))) return '此渠道只用于 OpenAI 官方绘图，请选择可用的 GPT 图像模型。';
       if (["video", "keyword", "audio", "outpaint"].includes(node.type)) return "";
       if (!references.some(item => item?.url && item?.maskUrl)) return "";
       if (isGptImageModel(imageGenerationApiModel(node.model))) return "";
@@ -19551,6 +19620,7 @@
       const jsonHeaders = { "Content-Type": "application/json" };
       if (apiProfile.key) jsonHeaders.Authorization = `Bearer ${apiProfile.key}`;
       const hasLocalEditMask = references.some((item) => item?.maskUrl && item?.maskSelectionUrl);
+      if (node.type === "generator" && isBanana3(node.model)) return callBanana3(node,references,configuredUrl,jsonHeaders,signal);
       if (node.type !== "video" && node.type !== "keyword" && node.type !== "png" && !hasLocalEditMask && isNanoBananaModel(modelToApiModel(node.model))) {
         if (node._requestTrace) node._requestTrace.dispatched = true;
         return callNanoBananaApi(node, references, configuredUrl, jsonHeaders, signal);
@@ -21135,6 +21205,7 @@ ${formatInstruction}`;
         "2:3": [2, 3],
         "3:1": [3, 1],
         "1:3": [1, 3],
+        "1:4":[1,4], "4:1":[4,1], "1:8":[1,8], "8:1":[8,1],
         "5:4": [5, 4],
         "4:5": [4, 5],
         "21:9": [21, 9]
@@ -21201,6 +21272,15 @@ ${formatInstruction}`;
           "21:9": [3840, 1646]
         }
       };
+      imageSizeMap["8K"] = Object.fromEntries(Object.entries(imageSizeMap["4K"]).map(([key, dims]) =>
+        [key, dims.map(n => Math.round(n * 8192 / Math.max(...dims)))]));
+      for (const [tier, sizes] of Object.entries(imageSizeMap)) {
+        const edge = Number.parseInt(tier, 10) * 1024;
+        for (const factor of [4, 8]) {
+          sizes["1:" + factor] = [edge / factor, edge];
+          sizes[factor + ":1"] = [edge, edge / factor];
+        }
+      }
       const long = videoLongMap[resolution] || (resolution === "2K" ? 1920 : 1024);
       const videoMap = {
         "1:1": [long, long],
@@ -22689,6 +22769,10 @@ ${formatInstruction}`;
     }
 
     function startImageComment(point) {
+      if ((activePaintReference()?.comments?.length || 0) >= 5) {
+        showToast("每张参考图最多添加 5 处批注。可编辑已有批注，或删除一处后再添加。", "info", 3200);
+        return false;
+      }
       if (!imageCommentForm.hidden) {
         imageCommentText.focus();
         showToast("请先确定或取消当前批注，再添加下一条", "info", 3200);
@@ -23192,6 +23276,7 @@ ${formatInstruction}`;
     }
 
     async function downloadNodeMedia(node) {
+      if (node.type === "result" && node.imageOutputFormat === "psd") return downloadPsdExport(node.id);
       let objectUrl = "";
       try {
         if (node.deletedAt && !deletedResultOriginal(node)) {
@@ -25613,6 +25698,10 @@ ${formatInstruction}`;
       const reference = activePaintReference();
       const text = imageCommentText.value.trim();
       if (!reference || (!pendingImageComment && !editingImageCommentId)) return;
+      if (!editingImageCommentId && (reference.comments?.length || 0) >= 5) {
+        showToast("这张图已达到 5 处批注上限。", "info", 3200);
+        return;
+      }
       if (!text) {
         imageCommentText.focus();
         showToast("请填写批注内容后再确定", "info", 3200);

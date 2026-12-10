@@ -90,9 +90,10 @@
       if (!button) continue;
       button.classList.add('test-switch');
       button.setAttribute('role', 'switch');
-      button.setAttribute('aria-checked', String(!!node[property]));
+      const enabled = !!node[property] && !(property === 'transparentBackground' && button.disabled);
+      button.setAttribute('aria-checked', String(enabled));
       button.setAttribute('aria-label', name);
-      const stateText = node[property] ? '开启' : '未开启';
+      const stateText = enabled ? '开启' : '未开启';
       button.title = button.disabled ? (property === 'autoSplit' ? '当前输出格式仅支持单次生成' : '当前模型不支持透明背景') : `${name}：${stateText}`;
       button.innerHTML = '<span class="test-switch-knob" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="test-switch-off" d="M7.5 7.5l9 9M16.5 7.5l-9 9"/><path class="test-switch-on" d="M5.5 12.5l4.5 4.5 8.5-9"/></svg></span>';
       if(node.type === 'generator') {

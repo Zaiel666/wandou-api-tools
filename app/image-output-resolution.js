@@ -92,7 +92,17 @@
   function process(options){return enqueue(async()=>{
     const {url,targetSize,signal,fetchBlob,fetch:fetcher}=options;aborted(signal);
     const blob=fetchBlob?await fetchBlob(url,signal):await (fetcher||root.fetch.bind(root))(url,{signal}).then(response=>{if(!response.ok)throw new Error("无法读取生成原图");return response.blob();});
-    return runBlob({blob,url,targetSize,signal});
+    const result=await runBlob({blob,url,targetSize,signal});
+    const ratio=options.ratio;
+    if(!/^\d+:\d+$/.test(ratio || '') || !options.fit || result.processing==='original-animation-preserved')return result;
+    const [rw,rh]=ratio.split(':').map(Number);
+    if(Math.abs(result.width/result.height/(rw/rh)-1)<=.015)return result;
+    const unit=Math.max(1,Math.round(Math.max(result.width,result.height)/Math.max(rw,rh)));
+    const width=rw*unit,height=rh*unit;
+    const fitted=await options.fit(result.url,width+'x'+height,Boolean(options.transparent),false);
+    aborted(signal);
+    if(fitted===result.url)throw Error('比例补边未完成，可重新处理输出尺寸。');
+    return {...result,url:fitted,width,height,processing:'local-ratio-fit'};
   },options.signal);}
   root.WandouImageOutput=Object.freeze({process,processBlob});
 })(globalThis);

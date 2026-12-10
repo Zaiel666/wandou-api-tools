@@ -135,7 +135,7 @@ async function retryResultResolution(id) {
       Object.assign(node, {sourceUrl:original, fullUrl:original, mediaUrl:original, previewUrl:original});
       WandouMediaUrls.finishReceipt(node);
     }
-    const output = await window.WandouImageOutput.process({url:original, targetSize:edge + "x" + edge, signal:job.controller.signal,
+    const output = await window.WandouImageOutput.process({url:original, ratio:node.requestedOutputRatio,transparent:node.requestedOutputTransparency, fit:resizeImageToDataUrl, targetSize:edge + "x" + edge, signal:job.controller.signal,
       fetch:(url, options) => fetchMediaWithTimeout(url, options, 20000)});
     if (!current()) return;
     const preview = await createPreviewImageUrl(output.url, 320, Boolean(node.transparent));

@@ -7380,7 +7380,7 @@
     }
     @media (max-width:900px) { .image-comment-panel { top:68px; right:10px; width:220px; max-height:30vh; } }
   </style>
-<link rel="stylesheet" href="./action-motion.css"><script defer src="./action-motion.js"></script><script src="./image-model-capabilities.js"></script><script src="./image-output-resolution.js"></script><script src="./canvas-wire.js"></script>
+<link rel="stylesheet" href="./action-motion.css"><script defer src="./action-motion.js"></script><script src="./drawing-catalog.js"></script><script src="./image-model-capabilities.js"></script><script src="./image-output-resolution.js"></script><script src="./canvas-wire.js"></script>
 <link rel="stylesheet" href="./canvas-wire.css">
 <style>
     .node .thumb[draggable="true"][data-generator-ref-index] { cursor:grab; }
@@ -8151,7 +8151,7 @@
       "grok-imagine-image-2.0",
       "Nano Banana2",
       "Nano BananaPro"
-    ];
+    ].sort((a,b)=>WandouDrawingCatalog.compare(a,b,()=>""));
     function defaultImageModel(options = imageModelOptions) {
       return options.includes(preferredDefaultImageModel)
         ? preferredDefaultImageModel
@@ -8278,7 +8278,8 @@
       "5:4 商品图",
       "4:5 社媒图",
       "3:1 屏幕横图",
-      "1:3 长竖图"
+      "1:3 长竖图",
+      "1:4 长竖图", "4:1 宽横图", "1:8 长竖图", "8:1 宽横图"
     ];
     const videoRatioOptions = ["9:16 竖屏", "16:9 横屏"];
     const imageResolutionOptions = ["1K", "2K", "4K"];
@@ -8542,6 +8543,10 @@
       const requested = imageNativeRequestSize(node, rough);
       const edge = imageOutputTargetEdge(node, rough);
       const size = parseSize(requested), scale = Math.max(1, edge/Math.max(size.width,size.height));
+      const [rw,rh] = ratioKey(node.ratio).split(":").map(Number);
+      if (node.type === "generator" && rw > 0 && rh > 0 && Math.abs(size.width / size.height / (rw/rh) - 1) > .015) {
+        return "渠道请求 " + requested.replace("x","×") + "，下载时在本地等比补边至 " + rw + ":" + rh + "。";
+      }
       const predicted = Math.round(size.width*scale) + "×" + Math.round(size.height*scale);
       if (!capability.verified) return "输出长边至少 " + edge + "px；" + capability.label + "。不足时本地放大，不会增加生图请求。";
       if (capability.kind === "grok") return "原生请求 " + imageNativeResolutionForModel(node.model,tier) + "；输出长边至少 " + edge + "px。不足时本地等比放大。";
@@ -8582,10 +8587,15 @@
       return /\/v1$/i.test(clean) ? `${clean}/models` : `${clean}/v1/models`;
     }
 
-    function isDrawingModelId(model) {
+    function catalogRecord(model, channel) {
+      const profile = apiProfileForModel(channel === 2 ? "placeholder" + channelTwoModelSuffix : "", false);
+      return WandouDrawingCatalog.lookup(profile.url, modelToApiModel(model), channel);
+    }
+
+    function isDrawingModelId(model, channel = 0) {
       const id = String(model || "").trim().toLowerCase();
       if (!id || /(?:video|veo|sora|tts|speech|audio)/.test(id)) return false;
-      return /gpt-image|grok.*image|gemini.*image|nano[-_. ]?banana|imagen|dall[-_. ]?e|(?:^|[-_.])flux|ideogram|recraft|(?:^|[-_/])seedream[-_.]5[.-]5(?:$|[-_.])/.test(id);
+      return Boolean(channel ? catalogRecord(model, channel)?.image : catalogRecord(model, 1)?.image || catalogRecord(model, 2)?.image) || /gpt-image|grok.*image|gemini.*image|nano[-_. ]?banana|imagen|dall[-_. ]?e|(?:^|[-_.])flux|ideogram|recraft|(?:^|[-_/])seedream(?:$|[-_.0-9])/.test(id);
     }
 
     function isAudioModelId(model) {
@@ -8594,10 +8604,10 @@
         && !/(?:transcri|recognition|asr|realtime)/.test(id);
     }
 
-    function isAssistantModelId(model) {
+    function isAssistantModelId(model, channel = 0) {
       const id = String(modelToApiModel(model) || "").trim().toLowerCase();
       // Exclude known non-chat families, without hiding unknown provider chat aliases.
-      return Boolean(id) && !isDrawingModelId(id) && !isAudioModelId(id)
+      return Boolean(id) && !isDrawingModelId(id, channel) && !isAudioModelId(id)
         && !/(?:embedding|rerank|whisper|transcri|moderation|realtime|(?:^|[-_.])(?:video|veo|sora|asr)(?:$|[-_.\d]))/.test(id);
     }
 
@@ -8649,8 +8659,8 @@
       return isChannelTwoModel(label) ? label.slice(0, -channelTwoModelSuffix.length).trim() : label;
     }
 
-    function apiProfileForModel(model = "") {
-      if (apiSharedRefreshPending && !apiConfigBusy && apiDraftRevision === apiCommittedDraftRevision) refreshSharedApiConfig();
+    function apiProfileForModel(model = "", refresh = true) {
+      if (refresh && apiSharedRefreshPending && !apiConfigBusy && apiDraftRevision === apiCommittedDraftRevision) refreshSharedApiConfig();
       const channelTwo = isChannelTwoModel(model);
       return {
         id: channelTwo ? "channel2" : "channel1",
@@ -8662,15 +8672,17 @@
 
     function modelProviderIconHtml(model) {
       const id = String(modelToApiModel(model) || model || "").toLowerCase();
-      if (/gemini|nano[-_. ]?banana/.test(id)) {
+      const vendor = WandouDrawingCatalog.vendor(id, catalogRecord(model,isChannelTwoModel(model)?2:1)?.owner);
+      if (vendor === "Google") {
         return '<span class="model-provider-icon gemini" aria-hidden="true"><img src="./assets/brands/gemini-color.svg" alt=""></span>';
       }
-      if (/seedream/.test(id)) {
+      if (vendor === "字节跳动") {
         return '<span class="model-provider-icon" aria-hidden="true"><img src="./assets/brands/doubao.png" alt=""></span>';
       }
-      if (/grok/.test(id)) {
+      if (vendor === "xAI") {
         return '<span class="model-provider-icon grok" aria-hidden="true"><img src="./assets/brands/xai.svg" alt=""></span>';
       }
+      if (vendor !== 'OpenAI') return '';
       return '<span class="model-provider-icon openai" aria-hidden="true"><img src="./assets/brands/openai.svg" alt=""></span>';
     }
 
@@ -8685,12 +8697,13 @@
       });
     }
 
-    function applySyncedImageModels(models, channelTwoModels = []) {
-      const channelOneLabels = [...new Set((models || []).filter(isDrawingModelId).map(imageModelLabel).filter(Boolean))];
-      const channelTwoLabels = [...new Set((channelTwoModels || []).filter(isDrawingModelId).map(imageModelLabel).filter(Boolean))]
+    function applySyncedImageModels(models, channelTwoModels = [], authoritative = false) {
+      const channelOneLabels = [...new Set((models || []).filter(id => isDrawingModelId(id, 1)).map(imageModelLabel).filter(Boolean))];
+      const channelTwoLabels = [...new Set((channelTwoModels || []).filter(id => isDrawingModelId(id, 2)).map(imageModelLabel).filter(Boolean))]
         .map((label) => `${label}${channelTwoModelSuffix}`);
-      const labels = [...channelOneLabels, ...channelTwoLabels];
-      if (!labels.length) return false;
+      const labels = [...channelOneLabels, ...channelTwoLabels].sort((a,b) =>
+        WandouDrawingCatalog.compare(a, b, label => catalogRecord(label, isChannelTwoModel(label) ? 2 : 1)?.owner));
+      if (!labels.length && !authoritative) return false;
       imageModelOptions.splice(0, imageModelOptions.length, ...labels);
       gptImageModelOptions.splice(0, gptImageModelOptions.length, ...labels.filter((model) => /^gpt-image/i.test(modelToApiModel(model))));
       if (!gptImageModelOptions.length && channelOneLabels.includes("GPT-image-2")) gptImageModelOptions.push("GPT-image-2");
@@ -8721,8 +8734,8 @@
     }
 
     function applySyncedAssistantModels(models, channelTwoModels = []) {
-      const channelOne = (models || []).map((item) => String(item || "").trim()).filter(isAssistantModelId);
-      const channelTwo = (channelTwoModels || []).map((item) => String(item || "").trim()).filter(isAssistantModelId)
+      const channelOne = (models || []).map((item) => String(item || "").trim()).filter(id => isAssistantModelId(id, 1));
+      const channelTwo = (channelTwoModels || []).map((item) => String(item || "").trim()).filter(id => isAssistantModelId(id, 2))
         .map((model) => `${model}${channelTwoModelSuffix}`);
       assistantModelOptions = [...new Set([...channelOne, ...channelTwo])]
         .sort((a, b) => a.localeCompare(b, "zh-CN"));
@@ -8733,16 +8746,14 @@
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8000);
       try {
-        const response = await settleWithin(fetchMaybeProxied(modelsEndpointFromBase(url), {
-          headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
-          signal: controller.signal
-        }), 8000, null, `${channelLabel}模型同步`);
-        if (!response) throw new Error(`${channelLabel}模型同步超时`);
-        if (!response.ok) throw new Error(`${channelLabel} HTTP ${response.status}`);
-        const payload = await response.json();
-        return (Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [])
-          .map((item) => typeof item === "string" ? item : item?.id || item?.name)
-          .filter(Boolean);
+        const records = await WandouDrawingCatalog.read(modelsEndpointFromBase(url), async endpoint => {
+          const response = await settleWithin(fetchMaybeProxied(endpoint, {
+            headers: { Authorization: "Bearer " + key, Accept: "application/json" }, signal: controller.signal
+          }), 8000, null, channelLabel + "模型同步");
+          if (!response?.ok) throw new Error(channelLabel + (response ? " HTTP " + response.status : "模型同步超时"));
+          return response.json();
+        });
+        return records;
       } finally {
         clearTimeout(timeout);
       }
@@ -8972,57 +8983,54 @@
       }
     }
 
+    let imageModelSyncGeneration = 0;
     async function syncImageModelsFromApi(options = {}) {
-      const channelOne = apiProfileForModel();
-      const channelTwo = apiProfileForModel(`placeholder${channelTwoModelSuffix}`);
-      if (!channelOne.key) {
-        try { applySyncedAssistantModels(JSON.parse(localStorage.getItem("aiCanvasAllModels") || "[]")); } catch (_error) {}
-        return false;
-      }
-      const requests = [fetchModelsForApiChannel(channelOne.url, channelOne.key, "渠道 1")];
-      if (channelTwo.key) requests.push(fetchModelsForApiChannel(channelTwo.url, channelTwo.key, "渠道 2"));
-      const results = await Promise.allSettled(requests);
-      const channelOneOk = results[0]?.status === "fulfilled";
-      const channelTwoOk = channelTwo.key ? results[1]?.status === "fulfilled" : null;
-      modelSyncSummary = { channel1: channelOneOk, channel2: channelTwoOk };
-      let channelOneIds = channelOneOk ? results[0].value : [];
-      let channelTwoIds = channelTwoOk ? results[1].value : [];
-      if (channelOneOk) {
-        try {
-          localStorage.setItem("aiCanvasAllModels", JSON.stringify(channelOneIds));
-          localStorage.setItem("aiCanvasImageModels", JSON.stringify(channelOneIds.filter(isDrawingModelId)));
-        } catch (error) {
-          console.warn("Channel 1 model cache write skipped", error);
-        }
-      } else {
-        try { channelOneIds = JSON.parse(localStorage.getItem("aiCanvasAllModels") || "[]"); } catch (_error) {}
-      }
-      if (channelTwoOk) {
-        try {
-          localStorage.setItem("aiCanvasAllModelsChannel2", JSON.stringify(channelTwoIds));
-          localStorage.setItem("aiCanvasImageModelsChannel2", JSON.stringify(channelTwoIds.filter(isDrawingModelId)));
-        } catch (error) {
-          console.warn("Channel 2 model cache write skipped", error);
-        }
-      } else if (channelTwo.key) {
-        try { channelTwoIds = JSON.parse(localStorage.getItem("aiCanvasAllModelsChannel2") || "[]"); } catch (_error) {}
-      }
-      if (!channelTwo.key) channelTwoIds = [];
+      const generation = ++imageModelSyncGeneration;
+      const profiles = [apiProfileForModel(), apiProfileForModel("placeholder"+channelTwoModelSuffix)];
+      const results = await Promise.allSettled(profiles.map(profile => profile.key
+        ? fetchModelsForApiChannel(profile.url,profile.key,profile.label) : Promise.resolve([])));
+      const current = [apiProfileForModel(), apiProfileForModel("placeholder"+channelTwoModelSuffix)];
+      if (generation !== imageModelSyncGeneration || profiles.some((p,i)=>p.url!==current[i].url || p.key!==current[i].key)) return false;
+      const ok = results.map((r,i)=>!!profiles[i].key && r.status==="fulfilled");
+      modelSyncSummary = {channel1:profiles[0].key ? ok[0] : null,channel2:profiles[1].key ? ok[1] : null};
+      const [channelOneIds,channelTwoIds] = profiles.map((p,i)=>{
+        if (!p.key) return [];
+        if(ok[i]) WandouDrawingCatalog.remember(p.url,results[i].value,i+1);
+        return WandouDrawingCatalog.ids(p.url,i+1);
+      });
       applySyncedAssistantModels(
         Array.isArray(channelOneIds) ? channelOneIds : [],
         Array.isArray(channelTwoIds) ? channelTwoIds : []
       );
       const imageModelsApplied = applySyncedImageModels(
         Array.isArray(channelOneIds) ? channelOneIds : [],
-        Array.isArray(channelTwoIds) ? channelTwoIds : []
+        Array.isArray(channelTwoIds) ? channelTwoIds : [], ok.some(Boolean)
       );
       applySyncedAudioModels(
         Array.isArray(channelOneIds) ? channelOneIds : [],
         Array.isArray(channelTwoIds) ? channelTwoIds : []
       );
       if (options.render !== false && Array.isArray(nodes)) render();
-      return channelOneOk && imageModelsApplied;
+      return ok.some(Boolean) && imageModelsApplied;
     }
+
+    let catalogRefreshActive = false, lastCatalogCheck = Date.now();
+    async function refreshVisibleDrawingModels() {
+      if (document.hidden || catalogRefreshActive || !apiInitialConfigReady || apiConfigBusy ||
+          apiDraftRevision !== apiCommittedDraftRevision || Date.now() - lastCatalogCheck < 60000) return;
+      if (document.activeElement?.matches('input,textarea,select,[contenteditable="true"]')) return;
+      lastCatalogCheck = Date.now();
+      catalogRefreshActive = true;
+      const before = JSON.stringify(imageModelOptions);
+      try {
+        await syncImageModelsFromApi({render:false});
+        if (before !== JSON.stringify(imageModelOptions)) render({skipSave:true,preserveInteraction:true});
+      } catch (error) { console.warn("模型目录刷新失败", error); }
+      finally { catalogRefreshActive = false; }
+    }
+    window.addEventListener("focus", refreshVisibleDrawingModels);
+    document.addEventListener("visibilitychange", refreshVisibleDrawingModels);
+    setInterval(refreshVisibleDrawingModels, 600000);
 
     async function saveApiConfig() {
       if (apiConfigBusy) return;
@@ -12830,7 +12838,7 @@
       if (typeof node.autoSplit !== "boolean") node.autoSplit = false;
       if (!Array.isArray(node.autoSplitPlan)) node.autoSplitPlan = [];
       if (!['series', 'frame'].includes(node.autoSplitConsistency)) node.autoSplitConsistency = "series";
-      const models = isVideoNode ? videoModelOptions : imageModelOptions;
+      const models = isVideoNode ? videoModelOptions : node.model && !imageModelOptions.includes(node.model) ? [node.model, ...imageModelOptions] : imageModelOptions;
       if (!models.includes(node.model)) node.model = models[0];
       const transparentBackgroundSupported = !isVideoNode && isGptImageModel(imageGenerationApiModel(node.model));
       if (!transparentBackgroundSupported) node.transparentBackground = false;
@@ -12914,11 +12922,11 @@
           </div>
           <div class="field prompt-composer-field">
             ${linkedAnnotations.length ? `<div class="annotated-prompt" role="group" aria-label="生图提示词">` : ""}
+            ${linkedAnnotations.length ? `<ol class="generator-annotation-list" aria-label="关联图片批注">${linkedAnnotations.map((item) => `<li class="generator-annotation-item"><span class="generator-annotation-number">图${item.referenceNumber} · ${item.commentNumber}</span><span class="generator-annotation-text">${escapeHtml(item.text)}</span></li>`).join("")}</ol>` : ""}
             <div class="prompt-field-wrap">
               ${promptReferenceCount ? `<div class="prompt-token-overlay" data-prompt-token-overlay aria-hidden="true">${renderPromptReferenceTokens(node.prompt, promptReferenceCount)}</div>` : ""}
               <textarea class="prompt-textarea${promptReferenceCount ? " prompt-token-input" : ""}" data-field="prompt" data-autogrow style="${node.promptHeight ? `height:${node.promptHeight}px;` : ""}" placeholder="描述要生成的${isVideoNode ? "视频" : "图片"}内容">${escapeHtml(node.prompt)}</textarea>
             </div>
-            ${linkedAnnotations.length ? `<ol class="generator-annotation-list" aria-label="关联图片批注">${linkedAnnotations.map((item) => `<li class="generator-annotation-item"><span class="generator-annotation-number">图${item.referenceNumber} · ${item.commentNumber}</span><span class="generator-annotation-text">${escapeHtml(item.text)}</span></li>`).join("")}</ol>` : ""}
             ${linkedAnnotations.length ? "</div>" : ""}
             ${!isVideoNode ? `<div class="prompt-composer-footer"><div class="prompt-corner-tools"><button class="prompt-corner-button ${node.skillId ? "skill-active" : ""}" data-skill-picker-toggle type="button" data-tooltip="${node.skillId ? `正在使用：${escapeHtml(selectedSkillName)}` : "Skill 工具"}" aria-label="Skill 工具" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 8.5h16v10H4z"/><path d="M9 8.5V6h6v2.5"/><path d="M4 12h16"/><path d="M10 12v2h4v-2"/></svg></button><button class="prompt-corner-button" data-prompt-library type="button" data-tooltip="提示词管理" aria-label="提示词管理" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M6 3.5h12v17l-6-3.6-6 3.6v-17Z"/></svg></button><button class="prompt-corner-button" data-prompt-refine-open type="button" data-tooltip="AI 修改提示词" aria-label="AI 修改提示词"><svg viewBox="0 0 24 24"><path d="m13 2-8 12h7l-1 8 8-12h-7l1-8Z"/></svg></button></div><span class="prompt-composer-caption">Skill · 提示词库 · AI 修改</span></div>` : ""}
           </div>
@@ -18260,11 +18268,15 @@
           pending.status = "原图已返回，正在核验实际像素并处理输出尺寸...";
           setNodeStatus(pending.id,pending.status);
           const outputEdge = pending.outputLongEdgeTarget;
+          pending.requestedOutputRatio = sourceNode.type === "generator" ? ratioKey(sourceNode.ratio) : "";
+          pending.requestedOutputTransparency = Boolean(sourceNode.transparentBackground);
           resolutionOutput = await window.WandouImageOutput.process({
+            ratio:pending.requestedOutputRatio, transparent:pending.requestedOutputTransparency, fit:resizeImageToDataUrl,
             url, targetSize: outputEdge + "x" + outputEdge, signal:controller.signal,
             fetch:(mediaUrl,options)=>fetchMediaWithTimeout(mediaUrl, options, 20000)
           });
           url = resolutionOutput.url;
+
           pending.resolutionProcessing = resolutionOutput.processing;
           pending.originalWidth = resolutionOutput.originalWidth;
           pending.originalHeight = resolutionOutput.originalHeight;
@@ -18276,7 +18288,8 @@
           : parsed;
         const finalWidth = Math.max(1, Number(detectedDimensions?.width) || parsed.width);
         const finalHeight = Math.max(1, Number(detectedDimensions?.height) || parsed.height);
-        const requestedRatio = parsed.width / Math.max(1, parsed.height);
+        const [ratioW,ratioH] = (pending.requestedOutputRatio || "").split(":").map(Number);
+        const requestedRatio = ratioW > 0 && ratioH > 0 ? ratioW / ratioH : parsed.width / Math.max(1, parsed.height);
         const returnedRatio = finalWidth / Math.max(1, finalHeight);
         pending.outputRatioMismatch = sourceNode.type === "generator"
           && Math.abs(returnedRatio - requestedRatio) / Math.max(requestedRatio, .001) > .08;
@@ -18311,6 +18324,7 @@
           : sourceNode.type === "png"
           ? (apiResult.fromApi ? "透明 PNG 已生成，可放大预览、收藏和下载。" : "透明 PNG 演示图已生成，可下载测试。")
           : apiResult.fromApi ? `接口生成完成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。` : "演示生成完成，可下载。";
+        if (resolutionOutput?.processing === "local-ratio-fit") pending.status += " 已在本地等比补边至所选比例。";
         if (resolutionOutput?.processing === "original-animation-preserved") pending.status += " 已保留动图原文件与原尺寸，未执行静态放大。";
         setNodeStatus(pending.id, pending.status);
         refreshRenderedNode(pending.id);
@@ -18394,6 +18408,16 @@
       return 300;
     }
 
+    function refinePromptCandidates(configuredUrl) {
+      const available = assistantModelOptions.filter(model => !isChannelTwoModel(model) && isAssistantModelId(model));
+      const google = available.filter(model => /^gemini-\d/i.test(model) && !/(?:live|robotics|computer-use|deep-research)/i.test(model))
+        .sort((a, b) => b.localeCompare(a, "en", {numeric:true}));
+      const pro = google.filter(model => /(?:^|-)pro(?:-|$)/i.test(model));
+      const gpt = psdVisionModelCandidates().filter(model => available.includes(model));
+      const ranked = [...new Set([...pro, ...gpt, ...google, ...available])];
+      return ranked.length ? ranked : promptModelCandidates(configuredUrl);
+    }
+
     async function refineNodePrompt(node) {
       if (!requireApiRequestReady()) return;
       const source = String(node.prompt || "").trim();
@@ -18422,7 +18446,7 @@
             { role: "user", content: source }
           ],
           temperature: 0.65
-        }, controller.signal);
+        }, controller.signal, refinePromptCandidates(configuredUrl));
         node.promptRefineResult = String(response.text || "").trim();
         node.promptRefineProvider = response.provider || "GPT";
         if (!node.promptRefineResult) throw new Error("接口没有返回修改后的提示词");
@@ -20187,6 +20211,7 @@ ${formatInstruction}`;
         "2:3": [2, 3],
         "3:1": [3, 1],
         "1:3": [1, 3],
+        "1:4":[1,4], "4:1":[4,1], "1:8":[1,8], "8:1":[8,1],
         "5:4": [5, 4],
         "4:5": [4, 5],
         "21:9": [21, 9]
@@ -20253,6 +20278,15 @@ ${formatInstruction}`;
           "21:9": [3840, 1646]
         }
       };
+      imageSizeMap["8K"] = Object.fromEntries(Object.entries(imageSizeMap["4K"]).map(([key, dims]) =>
+        [key, dims.map(n => Math.round(n * 8192 / Math.max(...dims)))]));
+      for (const [tier, sizes] of Object.entries(imageSizeMap)) {
+        const edge = Number.parseInt(tier, 10) * 1024;
+        for (const factor of [4, 8]) {
+          sizes["1:" + factor] = [edge / factor, edge];
+          sizes[factor + ":1"] = [edge, edge / factor];
+        }
+      }
       const long = videoLongMap[resolution] || (resolution === "2K" ? 1920 : 1024);
       const videoMap = {
         "1:1": [long, long],
@@ -21704,6 +21738,10 @@ ${formatInstruction}`;
     }
 
     function startImageComment(point) {
+      if ((activePaintReference()?.comments?.length || 0) >= 5) {
+        showToast("每张参考图最多添加 5 处批注。可编辑已有批注，或删除一处后再添加。", "info", 3200);
+        return false;
+      }
       if (!imageCommentForm.hidden) {
         imageCommentText.focus();
         showToast("请先确定或取消当前批注，再添加下一条", "info", 3200);
@@ -24296,6 +24334,10 @@ ${formatInstruction}`;
       const reference = activePaintReference();
       const text = imageCommentText.value.trim();
       if (!reference || (!pendingImageComment && !editingImageCommentId)) return;
+      if (!editingImageCommentId && (reference.comments?.length || 0) >= 5) {
+        showToast("这张图已达到 5 处批注上限。", "info", 3200);
+        return;
+      }
       if (!text) {
         imageCommentText.focus();
         showToast("请填写批注内容后再确定", "info", 3200);

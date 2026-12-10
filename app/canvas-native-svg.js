@@ -5,6 +5,7 @@ function nativeSvgRequested(node) {
 }
 
 function nativeSvgModelSupported(model) {
+  if (window.WandouImageCapabilities.isBanana3(model)) return true;
   return /^gpt-image-2\.6-(?:sunburst|flare)$/.test(String(imageGenerationApiModel(model)).toLowerCase());
 }
 
@@ -71,7 +72,8 @@ async function completeNativeSvgResult({sourceNode, pending, rawUrl, signal, ens
     input = await response.blob();
   }
   ensureCurrent();
-  const vector = await window.WandouNativeSvg.prepare(input, {signal, previewMaxEdge:640});
+  const vector = await window.WandouNativeSvg.prepare(input, {signal, previewMaxEdge:640,
+    allowRasterLayers:window.WandouImageCapabilities.isBanana3(sourceNode.model) && sourceNode.bananaSvgMode==='native'});
   ensureCurrent();
   const comparison = window.WandouImageOutputContract.compare(pending.outputRequest, {format:'svg',width:vector.width,height:vector.height});
   const totalSeconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
@@ -84,7 +86,7 @@ async function completeNativeSvgResult({sourceNode, pending, rawUrl, signal, ens
     resolutionProcessing:'native-vector', outputResolutionReady:false, outputLongEdgeTarget:0,
     outputComparison:comparison, outputRatioMismatch:comparison.ratioMismatch, resolutionError:'', errorDetails:'',
     transparent:vector.hasTransparency ?? Boolean(sourceNode.transparentBackground),
-    status:'原生 SVG 已生成。' + (comparison.message || '保留可编辑矢量原文件；下载可选择保存位置。') + (vector.previewFallback ? '缩略图暂不可用，正在显示矢量预览。' : '')
+    status:(window.WandouImageCapabilities.isBanana3(sourceNode.model) && sourceNode.bananaSvgMode!=='native'?'矢量重绘 SVG 已生成。':'原生 SVG 已生成。') + (comparison.message || '保留可编辑矢量原文件；下载可选择保存位置。') + (vector.previewFallback ? '缩略图暂不可用，正在显示矢量预览。' : '')
   });
   pending.references = [{url:vector.dataUrl, mediaType:'image', width:vector.width, height:vector.height, name:pending.title || 'SVG 矢量图'}];
   setNodeStatus(pending.id, pending.status);

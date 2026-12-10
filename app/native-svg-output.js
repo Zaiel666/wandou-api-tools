@@ -69,7 +69,7 @@
     const n = Number(match[1]) * (units[(match[2] || "px").toLowerCase()] || 1);
     return Number.isFinite(n) && n > 0 ? n : null;
   }
-  function validate(text) {
+  function validate(text, options = {}) {
     if (typeof text !== "string" || !text.trim()) fail("接口没有返回 SVG 内容");
     if (new TextEncoder().encode(text).byteLength > LIMITS.bytes) fail("文件超过 8 MB 限制");
     if (/<!\s*(?:DOCTYPE|ENTITY)/i.test(text)) fail("不允许文档类型或外部实体");
@@ -86,7 +86,8 @@
     const ids = new Map(), dependencies = new Map();
     let pathCharacters = 0;
     for (const element of elements) {
-      if (element.namespaceURI !== SVG_NS || !tags.has(element.localName)) fail("含非静态矢量元素，不能作为原生 SVG 保存");
+      const rasterPlate = options.allowRasterLayers === true && element.localName === "image";
+      if (element.namespaceURI !== SVG_NS || (!tags.has(element.localName) && !rasterPlate)) fail("含非静态矢量元素，不能作为原生 SVG 保存");
       let depth = 0;
       for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) if (++depth > LIMITS.depth) fail("矢量分组层级过深");
       const id = element.getAttribute("id");
@@ -104,7 +105,11 @@
         if (attribute.namespaceURI && !(attribute.namespaceURI === XLINK_NS && attribute.localName === "href")) fail("包含不支持的属性命名空间");
         const name = attribute.localName, value = attribute.value;
         if (/^on/i.test(name) || !attributes.has(name)) fail("包含不支持的矢量属性");
-        if (name === "href") refs.push(reference(value));
+        if (name === "href" && rasterPlate) {
+          const raster=value.match(/^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/i);
+          if (!raster || !(raster[1].toLowerCase()==='png' ? raster[2].startsWith('iVBORw0KGgo') : raster[2].startsWith('/9j/'))) fail("图层只允许嵌入 PNG 或 JPEG 文件");
+        }
+        else if (name === "href") refs.push(reference(value));
         else if (name === "style") refs.push(...declarations(value));
         else if (!["id", "class", "aria-label"].includes(name)) refs.push(...valueReferences(value));
         if (name === "d" || name === "points") pathCharacters += value.length;
@@ -215,7 +220,7 @@
     if (!bytes.byteLength || bytes.byteLength > LIMITS.bytes) fail("文件为空或超过 8 MB 限制");
     let text;
     try { text = new TextDecoder("utf-8", { fatal:true }).decode(bytes); } catch (_) { fail("接口返回的文件不是 UTF-8 SVG"); }
-    const metadata = validate(text);
+    const metadata = validate(text, options);
     const blob = new Blob([bytes], { type:MIME });
     const originalUrl = dataUrl(bytes);
     const result = { ...metadata, blob, dataUrl:originalUrl, previewUrl:originalUrl, byteLength:bytes.byteLength, previewFallback:false };

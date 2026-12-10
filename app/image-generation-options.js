@@ -5,6 +5,7 @@
   const formats = ['png', 'svg', 'gif'];
   function model(node) { return root.WandouImageCapabilities?.normalize(node?.model) || String(node?.model || '').toLowerCase(); }
   function capabilities(node) {
+    if (node?.type === 'generator' && root.WandouImageCapabilities?.isBanana3(node.model)) return {svg:true,psd:true,gif:false,quality:false,complexity:false};
     const id = model(node), advanced = /^gpt-image-2\.6-(?:flare|sunburst)$/.test(id);
     return { svg: advanced, gif: advanced, complexity: advanced, quality: advanced || /^gpt-image-(?:1(?:\.5|-mini)?|2|2\.5-(?:flare|sunburst))$/.test(id) };
   }
@@ -13,7 +14,7 @@
   }
   function validate(node, references = [], options = {}) {
     const value = normalise(node), cap = capabilities(node);
-    if (!formats.includes(value.format)) return '请选择 PNG、SVG 或 GIF 输出格式。';
+    if (!formats.includes(value.format) && !(cap.psd && value.format === 'psd')) return '当前模型不支持所选输出格式。';
     if (value.format !== 'png' && !cap[value.format]) return 'SVG 矢量和 GIF 动图需要 GPT-Image-2.6 Flare 或 Sunburst；请切换模型或选择 PNG。';
     if (cap.quality && !levels.includes(value.quality)) return '生成质量应选择低、中或高。';
     if (cap.complexity && !levels.includes(value.complexity)) return '复杂度应选择低、中或高。';
@@ -40,7 +41,11 @@
     const value = normalise(node), cap = capabilities(node), disabled = options.disabled ? ' disabled' : '';
     const select = (label, field, selected) => `<div class="form-row wd-generation-row wd-generation-option"><label>${label}</label><select class="wd-generation-select" aria-label="${label}" data-image-option="${field}"${disabled}>${levels.map((level, index) => `<option value="${level}"${selected === level ? ' selected' : ''}>${['低','中','高'][index]}</option>`).join('')}</select></div>`;
     let html = '';
-    if (options.includeFormat) html += `<div class="form-row wd-generation-row"><label>输出格式</label><div class="choice-options wd-generation-formats">${formats.map((format, index) => `<button type="button" class="choice-option ${value.format === format ? 'active' : ''}" data-image-format="${format}" aria-pressed="${value.format === format}"${disabled || (format !== 'png' && !cap[format] ? ' disabled title="需要 GPT-Image-2.6 Flare 或 Sunburst"' : '')}>${['PNG 图片','SVG 矢量','GIF 动图'][index]}</button>`).join('')}</div></div>`;
+    const availableFormats = cap.psd ? [...formats,'psd'] : formats;
+    if (options.includeFormat) html += `<div class="form-row wd-generation-row"><label>输出格式</label><div class="choice-options wd-generation-formats">${availableFormats.map((format, index) => `<button type="button" class="choice-option ${value.format === format ? 'active' : ''}" data-image-format="${format}" aria-pressed="${value.format === format}"${disabled || (format !== 'png' && !cap[format] ? ' disabled title="当前模型不支持此格式"' : '')}>${['PNG 图片','SVG 矢量','GIF 动图','PSD 分层'][index]}</button>`).join('')}</div></div>`;
+    if (cap.psd && value.format === 'svg') {
+      html += `<div class="form-row wd-generation-row"><label>SVG 模式</label><select class="wd-generation-select" aria-label="SVG 模式" data-image-option="bananaSvgMode"${disabled}><option value="source">可编辑矢量重绘</option><option value="native"${node.bananaSvgMode==='native'?' selected':''}>官方分层 SVG</option></select></div>`;
+    }
     if (cap.quality) html += select('生成质量', 'imageQuality', value.quality);
     if (cap.complexity) html += select('内容复杂度', 'imageComplexity', value.complexity);
     if (!options.compact && cap.quality) html += '<p class="wd-generation-help">生成质量影响细节与耗时；输出尺寸单独设置。</p>';
@@ -61,7 +66,7 @@
       if ((isFormat && event.type !== 'click') || (!isFormat && event.type !== 'change')) return;
       event.preventDefault(); event.stopPropagation();
       const field = isFormat ? 'imageOutputFormat' : element.dataset.imageOption;
-      if (!['imageOutputFormat','imageQuality','imageComplexity','gifFrameCount','gifFrameDurationMs'].includes(field)) return;
+      if (!['imageOutputFormat','imageQuality','imageComplexity','gifFrameCount','gifFrameDurationMs','bananaSvgMode'].includes(field)) return;
       const value = isFormat ? element.dataset.imageFormat : field.startsWith('gif') ? Number(element.value) : element.value;
       const previous = node[field], next = {...node, [field]: value};
       const error = validate(next);

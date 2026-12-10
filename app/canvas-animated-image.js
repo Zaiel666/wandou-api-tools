@@ -2,7 +2,7 @@
 function nativeGifRequested(node) {
   return node?.imageOutputFormat === 'gif' || node?.outputFormat === 'gif' || node?.mimeType === 'image/gif';
 }
-function specialImageRequested(node) { return nativeSvgRequested(node) || nativeGifRequested(node); }
+function specialImageRequested(node) { return nativeSvgRequested(node) || nativeGifRequested(node) || node?.imageOutputFormat === 'psd'; }
 function requestedImageMime(node) { return nativeSvgRequested(node) ? 'image/svg+xml' : nativeGifRequested(node) ? 'image/gif' : 'image/png'; }
 function imageGenerationOptionsError(node, references = []) {
   if (['video','keyword','audio'].includes(node.type)) return '';
