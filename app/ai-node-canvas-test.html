@@ -26042,6 +26042,7 @@ ${formatInstruction}`;
     });
 
     (async function initApp() {
+      if(new URLSearchParams(location.search).get('studio')==='ps'){const lib=document.createElement('script');lib.src='./ps-engine.js';lib.onload=()=>bootPsStudio();document.head.append(lib);return;}
       if (canvasStoragePrefix && (window.wandouShell || window.chrome?.webview)) {
         const productionUrl = new URL(location.href);
         productionUrl.searchParams.set('workspace', 'production');

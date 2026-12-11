@@ -124,6 +124,7 @@ function tabIdentity(url) {
       // `project` is the folder identity; its canvas maintains the inner project
       // selection. Redirects and display-only query options must not fork it.
       const directory = parsed.pathname.slice(0, parsed.pathname.lastIndexOf('/') + 1).toLowerCase();
+      if (parsed.searchParams.get('studio') === 'ps') return JSON.stringify(['ps-studio', parsed.host.toLowerCase(), directory]);
       if (parsed.searchParams.get('studio') === 'annotation') {
         return JSON.stringify(['annotation-studio', parsed.host.toLowerCase(), directory]);
       }
