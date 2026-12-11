@@ -64,6 +64,7 @@
     }
     if(failures.length)message('已保存 '+saved+' 张。'+failures.join(' '),true);
     else if(saved>1)message('已添加 '+saved+' 张原图。点左侧缩略图，分别标注和修改。');
+    return saved===files.length&&!failures.length;
     }finally{busy=false;schedule();}
   }
 
@@ -270,6 +271,8 @@
     new MutationObserver(schedule).observe(canvas,{childList:true,subtree:true,characterData:true});
     new ResizeObserver(schedule).observe(viewport);
     selected=nodes.find(n=>n.annotationStudio&&n.type==='image')?.id||'';chooseTool('select');paint();
+    window.WandouAnnotationStudio.receiveFile=async file=>{if(busy||canvasRecoveryBlocked||locked())return false;return importFiles([file])};
+    window.dispatchEvent(new Event('wandou-point-ready'));
   }
   if(document.body.dataset.canvasReady==='true')mount();else{const o=new MutationObserver(()=>{if(document.body.dataset.canvasReady==='true'){o.disconnect();mount();}});o.observe(document.body,{attributes:true,attributeFilter:['data-canvas-ready']});}
 })();

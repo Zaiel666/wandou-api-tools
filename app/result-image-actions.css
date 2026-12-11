@@ -1,0 +1,38 @@
+/* Shared by the two node canvases. Only the backdrop gets the alpha. */
+.node.result:has(.result-image-size) {
+  --result-action-fill: rgba(80,84,89,.5);
+  --result-action-radius: 7px;
+}
+.node.result:has(.result-image-size) .node-menu button,
+.node.result .result-meta-line .result-transfer-tools button,
+.node.result .result-meta-line .result-image-size {
+  background:var(--result-action-fill)!important;
+  border:0;
+  border-radius:var(--result-action-radius)!important;
+  backdrop-filter:blur(5px);
+}
+.node.result .result-meta-line:has(.result-image-size) {
+  display:flex;align-items:flex-end;justify-content:space-between;
+  height:auto;min-height:0;line-height:normal;pointer-events:none;
+}
+.node.result .result-meta-line .result-image-size {
+  display:inline-flex;align-items:center;height:22px;padding:0 6px;
+  font-size:12px;line-height:1;color:white;white-space:nowrap;
+}
+.node.result .result-meta-line .result-transfer-tools {
+  display:inline-flex;align-items:center;gap:3px;padding:0;
+  background:transparent!important;box-shadow:none;pointer-events:none;
+}
+.node.result .result-meta-line .result-transfer-tools button {
+  display:grid;place-items:center;width:24px;height:24px;min-width:0;min-height:0;
+  color:white;padding:4px;cursor:pointer;pointer-events:auto;
+}
+.node.result .result-meta-line .result-transfer-tools svg {
+  width:16px;height:16px;margin:0;fill:none;stroke:#fff!important;
+  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;
+}
+.node.result.test-image-result.test-fitted-media .result-meta-line:has(.result-transfer-tools) {visibility:visible;}
+.node.result.test-image-result.test-fitted-media:not(:hover):not(:focus-within):not(.selected):not(.box-selected) .result-transfer-tools button {pointer-events:none;}
+.node.result:has(.result-image-size) .node-menu button:hover:not(:disabled),
+.node.result .result-transfer-tools button:hover:not(:disabled) {background:rgba(54,58,63,.5)!important;}
+.node.result .result-transfer-tools button:focus-visible {outline:2px solid white;outline-offset:1px;}

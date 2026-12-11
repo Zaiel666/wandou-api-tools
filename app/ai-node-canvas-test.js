@@ -208,7 +208,7 @@
     row.append(select);
     const picker = document.createElement('div');
     picker.className = 'node-select test-resolution-picker';
-    if (nativeSelect) picker.dataset.imageOptionPicker = nativeSelect.dataset.imageOption;
+    if (nativeSelect?.dataset.imageOption) picker.dataset.imageOptionPicker = nativeSelect.dataset.imageOption;
     const trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'node-select-trigger';
@@ -323,6 +323,10 @@
     element.querySelectorAll('select[data-image-option]').forEach(select => {
       compactResolution(select.closest('.form-row'), '[data-image-option="' + select.dataset.imageOption + '"]', select.getAttribute('aria-label'), select);
     });
+    element.querySelectorAll('.vector-choice select').forEach(select => {
+      const selector = select.hasAttribute('data-vector-method') ? '[data-vector-method]' : '[data-vector-file]';
+      compactResolution(select.parentElement, selector, select.getAttribute('aria-label'), select);
+    });
     decorateSwitches(element, node);
     decorateMediaFrame(element, node);
     labelButton(element.querySelector('.node-menu [data-duplicate]'), '复制节点', 'copy', true);
@@ -377,12 +381,13 @@
     const creative = element.querySelector('[data-creative-style-control]');
     const creativeRow = creative?.closest('.form-row');
     const creativeName = creative?.querySelector('[data-creative-style-toggle] span')?.textContent.trim() || '无选择';
-    if (creative) {
+    if (creative && popover) {
       const toggle = creative.querySelector('[data-creative-style-toggle]');
-      labelButton(toggle, '创作技能', 'bulb');
-      toggle.title = '创作技能：' + creativeName;
+      labelButton(toggle, '风格预设', 'bulb');
+      toggle.title = '选择或取消绘图风格';
       toggle.append(icon('chevron-down'));
-      tools.insertBefore(creative, tools.querySelector('[data-prompt-library]'));
+      popover.querySelector('.generator-skill-head').after(creative);
+      creative.querySelector('[data-creative-style-search]').placeholder = '搜索风格预设…';
       creativeRow?.remove();
     }
     labelButton(tools.querySelector('[data-skill-picker-toggle]'), 'Skill', 'stack-2');
@@ -432,7 +437,22 @@
     }
     const summary = document.createElement('p');
     summary.className = 'test-skill-summary';
-    summary.textContent = skillName + ' · ' + (creativeName === '无选择' ? '未选择创作技能' : creativeName);
+    if (node.skillId) summary.textContent = skillName;
+    if (creativeName !== '无选择') {
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'test-active-style';
+      clear.textContent = '风格：' + creativeName + ' ×';
+      clear.title = '取消风格预设：' + creativeName;
+      clear.setAttribute('aria-label', clear.title);
+      clear.addEventListener('click', () => {
+        pushHistory();
+        node.creativeStyle = '';
+        node.status = '已切换为自由创作。';
+        render();
+      });
+      summary.append(clear);
+    }
     if (node.skillId || creativeName !== '无选择') tools.after(summary);
     const prompt = element.querySelector('[data-field="prompt"]');
     if (prompt) {
@@ -460,9 +480,10 @@
       settings.className = 'test-compact-settings';
       ratio.before(settings);
       settings.append(ratio, resolution, count);
-      ratio.querySelector('label').textContent = '比例';
-      resolution.querySelector('label').textContent = '分辨率';
-      resolution.querySelector('label').title = '输出尺寸档位；生成质量单独设置';
+      for (const row of [ratio, resolution, count]) row.querySelector(':scope > label')?.remove();
+      const ratioButton = ratio.querySelector('[data-node-select-toggle]');
+      ratioButton.setAttribute('aria-label', '比例：' + node.ratio);
+      ratioButton.title = '比例';
       compactResolution(resolution, '[data-resolution]', '生成分辨率');
       const stepper = document.createElement('div');
       stepper.className = 'test-stepper';
@@ -621,21 +642,13 @@
     halo.setAttribute('aria-hidden','true');
     halo.hidden = true;
     document.body.append(halo);
-    let haloFrame = 0, pointerX = 0, pointerY = 0;
     const hideHalo = () => {
-      cancelAnimationFrame(haloFrame);
-      haloFrame = 0;
       halo.hidden = true;
     };
     canvasWrap.addEventListener('pointermove', event => {
       if (event.pointerType !== 'mouse' || event.target.closest('.topbar, .context-menu')) { hideHalo(); return; }
-      pointerX = event.clientX;
-      pointerY = event.clientY;
-      if (!haloFrame) haloFrame = requestAnimationFrame(() => {
-        haloFrame = 0;
-        halo.style.transform = 'translate3d('+pointerX+'px,'+pointerY+'px,0)';
-        halo.hidden = false;
-      });
+      halo.style.transform = 'translate3d('+event.clientX+'px,'+event.clientY+'px,0)';
+      halo.hidden = false;
     }, {passive:true});
     canvasWrap.addEventListener('pointerleave',hideHalo);
     canvasWrap.addEventListener('pointercancel',hideHalo);

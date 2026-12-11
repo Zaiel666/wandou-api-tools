@@ -129,7 +129,7 @@ function hasBananaAlpha(canvas) {
   return false;
 }
 
-async function saveBanana3Layers(node,files,ensureCurrent,signal,apiSeconds) {
+async function saveBanana3Layers(node,files,ensureCurrent,signal,apiSeconds,originalSourceUrl) {
   const layers=[];
   let composite;
   for(const [i,url] of files.entries()){
@@ -145,9 +145,9 @@ async function saveBanana3Layers(node,files,ensureCurrent,signal,apiSeconds) {
   ensureCurrent();
   const width=composite.width,height=composite.height;
   const buffer=writer.writePsd({width,height,canvas:composite,children:layers},{compress:true,generateThumbnail:false});
-  const preview=composite.toDataURL('image/png');
+  const preview=originalSourceUrl ? null : composite.toDataURL('image/png');
   const exported={blob:new Blob([buffer],{type:'image/vnd.adobe.photoshop'}),name:'分层图片-'+Date.now()+'.psd',
-    layerNames:layers.map(layer=>layer.name),sourceUrl:preview,node};
+    mode:'banana-layers',layerNames:layers.map(layer=>layer.name),sourceUrl:originalSourceUrl || preview,node};
   const originals=[];
   for (const [index,url] of files.entries()) {
     const blob=await (await fetch(url,{signal})).blob();
@@ -155,12 +155,15 @@ async function saveBanana3Layers(node,files,ensureCurrent,signal,apiSeconds) {
     originals.push({blob,name});
   }
   exported.layerZip=await makeLayerZip(originals);
-  exported.sourceMediaRef=localMediaPrefix+await window.WandouMediaHash.idAsync(preview);
+  exported.sourceMediaRef=originalSourceUrl
+    ? window.WandouMediaUrls?.storedReference(originalSourceUrl)
+    : localMediaPrefix+await window.WandouMediaHash.idAsync(preview);
   ensureCurrent();
-  node.references=[{url:preview,mediaType:'image',width,height}];
+  if (!originalSourceUrl) node.references=[{url:preview,mediaType:'image',width,height}];
   const isCurrent=()=>{try{ensureCurrent();return true}catch{return false}};
   const persisted=await persistNodeExport(node,'psd',exported,isCurrent);
   ensureCurrent();
+  if (!persisted && originalSourceUrl && node.exportArtifact?.kind === 'psd') delete node.exportArtifact;
   if (persisted) {
     try {
       const metadata=await WandouExportStore.save(exported.layerZip);
@@ -169,9 +172,10 @@ async function saveBanana3Layers(node,files,ensureCurrent,signal,apiSeconds) {
     } catch (error) { ensureCurrent(); }
   }
   psdExportFiles.set(node.id,exported);
-  Object.assign(node,{pending:false,apiReturned:true,apiSeconds,mediaType:'image',mediaUrl:preview,previewUrl:preview,fullUrl:preview,sourceUrl:preview,
-    title:'PSD 分层',width,height,originalWidth:width,originalHeight:height,psdLayerNames:exported.layerNames,
-    status:persisted?'PSD 已生成，可下载 '+layers.length+' 个图层。':'PSD 仅保留在当前会话，请立即下载。'});
+  if (!originalSourceUrl) Object.assign(node,{pending:false,apiReturned:true,apiSeconds,mediaType:'image',mediaUrl:preview,previewUrl:preview,fullUrl:preview,sourceUrl:preview,
+    title:'PSD 分层',width,height,originalWidth:width,originalHeight:height});
+  node.psdLayerNames=exported.layerNames;
+  node.status=persisted?'PSD 已生成，可下载 '+layers.length+' 个图层。':'PSD 仅保留在当前会话，请立即下载。';
   refreshRenderedNode(node.id);
   await saveCanvasState();
 }

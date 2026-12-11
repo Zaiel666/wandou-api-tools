@@ -216,6 +216,20 @@ function createTabButton(tab, closable) {
   return button;
 }
 
+function forwardImageTransfer(tab,url) {
+  const target = new URL(url);
+  if(target.searchParams.get('studio') !== 'annotation' || !/^#take-[0-9a-f-]{36}$/i.test(target.hash)) return;
+  tab.imageTransfers ||= [];
+  tab.imageTransfers.push(target.hash);
+  deliverImageTransfers(tab);
+}
+function deliverImageTransfers(tab) {
+  if(!tab.domReady || tab.suspended || !tab.imageTransfers?.length) return;
+  if(!safeWebviewCall(tab.view, 'getURL', '').includes('studio=annotation')) return;
+  for(const token of tab.imageTransfers.splice(0)){
+    tab.view.executeJavaScript('window.dispatchEvent(new CustomEvent("wandou-point-transfer",{detail:'+JSON.stringify(token)+'}))').catch(()=>showToast('图片发送中断，请回到节点重试',true));
+  }
+}
 function openTab({ url, title = "新标签页", pinned = false }) {
   if (!url) return null;
   const targetUrl = normalizedUrl(url);
@@ -227,6 +241,7 @@ function openTab({ url, title = "新标签页", pinned = false }) {
       existing.button.querySelector(".tab-label").textContent = title;
     }
     activateTab(existing.id);
+    forwardImageTransfer(existing,targetUrl);
     return existing;
   }
 
@@ -296,6 +311,7 @@ function openTab({ url, title = "新标签页", pinned = false }) {
   view.addEventListener("dom-ready", () => {
     if (isNodeCanvasTab(tab) && safeWebviewCall(view, "getURL", "") === "about:blank") return;
     tab.domReady = true;
+    deliverImageTransfers(tab);
     tab.needsPresentation = true;
     notifyTabActivity(tab, tab.id === activeId);
     updateNavigation();

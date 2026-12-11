@@ -39,11 +39,12 @@
   function escape(value) { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
   function render(node, options = {}) {
     const value = normalise(node), cap = capabilities(node), disabled = options.disabled ? ' disabled' : '';
-    const select = (label, field, selected) => `<div class="form-row wd-generation-row wd-generation-option"><label>${label}</label><select class="wd-generation-select" aria-label="${label}" data-image-option="${field}"${disabled}>${levels.map((level, index) => `<option value="${level}"${selected === level ? ' selected' : ''}>${['低','中','高'][index]}</option>`).join('')}</select></div>`;
+    const select = (label, field, selected) => `<div class="form-row wd-generation-row wd-generation-option"><label>${label}</label><select class="wd-generation-select" aria-label="${label}" data-image-option="${field}"${disabled || (localVector ? ' disabled title="仅用于模型生成"' : '')}>${levels.map((level, index) => `<option value="${level}"${selected === level ? ' selected' : ''}>${['低','中','高'][index]}</option>`).join('')}</select></div>`;
     let html = '';
     const availableFormats = cap.psd ? [...formats,'psd'] : formats;
-    if (options.includeFormat) html += `<div class="form-row wd-generation-row"><label>输出格式</label><div class="choice-options wd-generation-formats">${availableFormats.map((format, index) => `<button type="button" class="choice-option ${value.format === format ? 'active' : ''}" data-image-format="${format}" aria-pressed="${value.format === format}"${disabled || (format !== 'png' && !cap[format] ? ' disabled title="当前模型不支持此格式"' : '')}>${['PNG 图片','SVG 矢量','GIF 动图','PSD 分层'][index]}</button>`).join('')}</div></div>`;
-    if (cap.psd && value.format === 'svg') {
+    if (options.includeFormat) html += `<div class="form-row wd-generation-row"><label>输出格式</label><div class="choice-options wd-generation-formats">${availableFormats.map((format, index) => `<button type="button" class="choice-option ${value.format === format ? 'active' : ''}" data-image-format="${format}" aria-pressed="${value.format === format}"${disabled || (format !== 'png' && !cap[format] && !(options.localVectorAvailable && format==='svg') ? ' disabled title="当前模型不支持此格式"' : '')}>${['PNG 图片','SVG 矢量','GIF 动图','PSD 分层'][index]}</button>`).join('')}</div></div>`;
+    const localVector = options.localVectorAvailable && value.format === 'svg' && (['trace','preserve'].includes(node.vectorMode) || !cap.svg);
+    if (cap.psd && value.format === 'svg' && !localVector) {
       html += `<div class="form-row wd-generation-row"><label>SVG 模式</label><select class="wd-generation-select" aria-label="SVG 模式" data-image-option="bananaSvgMode"${disabled}><option value="source">可编辑矢量重绘</option><option value="native"${node.bananaSvgMode==='native'?' selected':''}>官方分层 SVG</option></select></div>`;
     }
     if (cap.quality) html += select('生成质量', 'imageQuality', value.quality);
@@ -52,7 +53,7 @@
     if (!options.compact && value.format === 'svg') html += '<p class="wd-generation-help">SVG 保留可编辑矢量原文件，单次 1 张；节点画布支持参考图编辑，需渠道开放 SVG 编辑权限。需当前渠道开放对应模型。本软件的透明背景选项仅用于 PNG。</p>';
     if (value.format === 'gif') html += `<div class="wd-generation-animation"><div class="form-row wd-generation-row"><label>帧数</label><input class="wd-generation-input" type="number" aria-label="GIF 帧数" data-image-option="gifFrameCount" min="2" max="16" step="1" value="${escape(value.frameCount)}"${disabled}></div><div class="form-row wd-generation-row"><label>每帧时长（毫秒）</label><input class="wd-generation-input" type="number" aria-label="GIF 每帧时长（毫秒）" data-image-option="gifFrameDurationMs" min="20" max="2000" step="10" value="${escape(value.frameDurationMs)}"${disabled}></div></div><p class="wd-generation-help">GIF 单次生成 1 个动画，尺寸由模型自动选择；保留原始帧，不做 1K / 2K / 4K 本地放大。</p>`;
     if (!options.compact && value.format === 'gif') html += '<p class="wd-generation-help">GIF 需渠道开通对应模型的 GIF 预览权限。本软件不提供 GIF 透明背景选项；如返回透明像素，将保留在原件中。</p>';
-    const error = validate(node);
+    const error = localVector ? '' : validate(node);
     html += `<p class="wd-generation-error" role="status"${error ? '' : ' hidden'}>${escape(error)}</p>`;
     return `<div class="wd-generation-options${cap.complexity ? ' wd-generation-has-complexity' : ''}" data-image-options>${html}</div>`;
   }
@@ -69,7 +70,8 @@
       if (!['imageOutputFormat','imageQuality','imageComplexity','gifFrameCount','gifFrameDurationMs','bananaSvgMode'].includes(field)) return;
       const value = isFormat ? element.dataset.imageFormat : field.startsWith('gif') ? Number(element.value) : element.value;
       const previous = node[field], next = {...node, [field]: value};
-      const error = validate(next);
+      const localVector = hooks.localVectorAvailable && normalise(next).format === 'svg' && (!capabilities(next).svg || ['trace','preserve'].includes(next.vectorMode));
+      const error = localVector ? '' : validate(next);
       const notice = container.querySelector('.wd-generation-error');
       if (notice) { notice.textContent = error; notice.hidden = !error; }
       if (error) { element.setAttribute('aria-invalid', 'true'); return; }
@@ -78,6 +80,7 @@
       const detail = {field, value, previous, node, formatChanged: isFormat};
       hooks.onBeforeChange?.(detail);
       node[field] = value;
+      if (localVector && !['trace','preserve'].includes(node.vectorMode)) node.vectorMode = 'trace';
       if (isFormat) { node.outputFormat = value; if (value !== 'png') { node.count = 1; node.autoSplit = false; } }
       hooks.onChange?.(detail);
     };

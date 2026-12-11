@@ -11,7 +11,40 @@ function nativeSvgModelSupported(model) {
 
 function nativeSvgFormatRowHtml(node) {
   if (node.type !== 'generator') return '';
-  return window.WandouImageOptions.render({...node, model:imageGenerationApiModel(node.model)}, {includeFormat:true, compact:true, disabled:imageGenerationJobs.has(node.id)});
+  const busy=imageGenerationJobs.has(node.id)||vectorJobs.has(node.id);
+  const options=window.WandouImageOptions.render({...node, model:imageGenerationApiModel(node.model)}, {includeFormat:true, compact:true, localVectorAvailable:true, disabled:busy});
+  if (!nativeSvgRequested(node)) return options;
+  const method=svgOutputMethod(node), local=method!=='model', format=local?(node.vectorFormat||'svg'):'svg';
+  const supported=nativeSvgModelSupported(node.model);
+  const choice=(value,label,selected,unavailable=false)=>`<option value="${value}"${selected===value?' selected':''}${unavailable?' disabled':''}>${label}</option>`;
+  const fileTypes=local?(method==='trace'?['svg','ai','eps']:['svg','ai']):['svg'];
+  const lock=busy?' disabled':'';
+  return options+`<div class="vector-output-pair">
+    <div class="vector-choice"><span>输出方式</span><select aria-label="输出方式" data-vector-method${lock}>${choice('model','模型生成',method,!supported)}${choice('trace','本地颜色描摹',method)}${choice('preserve','本地嵌入原图',method)}</select></div>
+    <div class="vector-choice"><span>文件格式</span><select aria-label="文件格式" data-vector-file${fileTypes.length===1?' disabled':lock}>${fileTypes.map(f=>choice(f,f==='ai'?'AI（PDF 兼容）':f.toUpperCase(),format)).join('')}</select></div></div>
+    ${local?'<small class="vector-local-hint">使用第 1 张参考图，本地处理。'+(method==='preserve'?'文件中保留位图。':'按颜色生成可编辑路径。')+'</small>':''}
+    ${local && nodeExportRecord(node,'vector')?'<button type="button" data-vector-save>下载已转换文件</button>':''}`;
+}
+function svgOutputMethod(node) {
+  if (['trace','preserve'].includes(node.vectorMode)) return node.vectorMode;
+  return 'model';
+}
+function localSvgConversion(node) {
+  return node?.type==='generator' && nativeSvgRequested(node) && svgOutputMethod(node)!=='model';
+}
+function bindVectorOutputControls(wrap,node) {
+  for(const select of wrap.querySelectorAll('[data-vector-method],[data-vector-file]')){
+    select.addEventListener('change',()=>{
+      if(imageGenerationJobs.has(node.id)||vectorJobs.has(node.id))return;
+      pushHistory();
+      if(select.hasAttribute('data-vector-method')){
+        node.vectorMode=select.value;
+        if(node.vectorMode==='model'||(node.vectorMode==='preserve'&&node.vectorFormat==='eps'))node.vectorFormat='svg';
+      }else node.vectorFormat=select.value;
+      invalidateNodeExport(node,'vector');node.status='';render();
+    });
+  }
+  wrap.querySelector('[data-vector-save]')?.addEventListener('click',()=>downloadVectorExport(node.id));
 }
 
 function nativeSvgRequestError(node, references = []) {

@@ -7396,6 +7396,7 @@
     .sidebar .button-grid .ui-icon { width:17px; height:17px; flex:none; pointer-events:none; }
     .dark-theme .sidebar .button-grid .ui-icon { filter:invert(1); }
   </style>
+  <link rel="stylesheet" href="./result-image-actions.css">
 </head>
 <body class="node-canvas-page">
   <div class="app assistant-open">
@@ -7674,7 +7675,9 @@
       <button id="lightboxFavorite" class="ghost lightbox-favorite" type="button">☆ 收藏</button>
       <button id="lightboxCopy" class="ghost" type="button">复制图片</button>
       <button id="lightboxPrompt" class="ghost" type="button">查看关键词</button>
-      <button id="lightboxDownload" class="ghost" type="button">下载</button>
+      <button type="button" class="ghost" id="sendToPointEdit">发送到指哪改哪</button>
+          <button type="button" class="ghost" id="copyAsReference">以当前这张图作为参考图</button>
+          <button id="lightboxDownload" class="ghost" type="button">下载</button>
       <div id="paintControls" class="paint-controls">
         <span class="paint-mask-hint">原图独立保留</span>
         <label class="paint-size-control" title="调整画笔或橡皮擦大小"><span class="paint-size-dot" aria-hidden="true"></span><input id="paintSize" type="range" min="2" max="160" value="24" aria-label="画笔大小"><output id="paintSizeValue" for="paintSize">24 px</output></label>
@@ -16146,6 +16149,7 @@
         : "";
       promptPreviewNegative.hidden = !negative.trim();
       lightbox.classList.remove("paint-mode");
+      document.getElementById("sendToPointEdit").hidden = document.getElementById("copyAsReference").hidden = true;
       lightbox.classList.add("prompt-mode", "open");
       lightboxImage.src = "";
       updateLightboxScale();
@@ -16234,6 +16238,14 @@
       const size = node.width && node.height
         ? `${node.width}×${node.height}`
         : node.mediaUrl ? "识别中" : "--×--";
+      if (node.mediaType === "image" && !node.pending) {
+        const sizeLabel = '<span class="result-size-meta result-image-size">' + size + '</span>';
+        if (!favoriteMediaUrl(node)) return sizeLabel;
+        return sizeLabel + `<div class="result-transfer-tools" role="group" aria-label="发送当前图片">
+          <button type="button" data-image-action="reference" title="发送作为参考图" aria-label="发送作为参考图"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h12a1 1 0 0 1 1 1v12M3 8h13a1 1 0 0 1 1 1v11H3z"/><path d="m4 18 4-5 3 3 2-2 3 4"/><circle cx="13" cy="11" r="1"/></svg></button>
+          <button type="button" data-image-action="studio" title="发送到指哪改哪" aria-label="发送到指哪改哪"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M11 13l9-9m-6 0h6v6"/></svg></button>
+        </div>`;
+      }
       const seconds = resultElapsedSeconds(node);
       const elapsed = node.pending
         ? `${Number(node.elapsed) || 0}s`
@@ -21332,6 +21344,9 @@ ${formatInstruction}`;
     }
 
     function openLightbox(src, options = {}) {
+      const canUseImage = ['image','paint'].includes(options.mode || 'image') && !(typeof isAnnotationStudio !== 'undefined' && isAnnotationStudio);
+      document.getElementById('sendToPointEdit').hidden = !canUseImage;
+      document.getElementById('copyAsReference').hidden = !canUseImage;
       lightboxScale = 1;
       lightboxPan = { x: 0, y: 0 };
       activeLightbox = {
@@ -24569,5 +24584,6 @@ ${formatInstruction}`;
 
     })();
   </script>
+<script src="./canvas-image-actions.js"></script>
 </body>
 </html>

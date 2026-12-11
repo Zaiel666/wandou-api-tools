@@ -43,3 +43,8 @@ html[data-wd-theme] body .fixed[class*="bottom"] .wd-workbench-generation button
 .node.generator .test-generator-options { margin:4px 0 6px; gap:8px; }
 .node.generator :is(.auto-split-hint,.transparent-background-hint,.wd-generation-help) { display:none; }
 .node.generator .test-generator-options .form-row { padding:5px 8px; gap:0 6px; }
+.node.generator .vector-output-pair { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:6px 0; }
+.vector-output-pair .vector-choice { min-width:0; display:grid;gap:5px;color:var(--ui-muted,var(--muted));font-size:12px; }
+.vector-output-pair select[hidden] { display:none!important; }
+.vector-output-pair select { width:100%;min-width:0;color:var(--ui-text,var(--text));background:var(--ui-surface,var(--surface));border:1px solid var(--ui-line,var(--border));border-radius:7px;font:inherit;padding:7px; }
+.vector-local-hint { display:block;margin:4px 0;color:var(--ui-muted,var(--muted)); }

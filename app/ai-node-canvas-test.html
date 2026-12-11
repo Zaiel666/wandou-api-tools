@@ -7393,6 +7393,7 @@
     .node.result .preview > img { cursor:grab; }
     .node.result.dragging .preview > img { cursor:grabbing; }
     </style>
+  <link rel="stylesheet" href="./result-image-actions.css">
 </head>
 <body class="node-canvas-page canvas-test-page">
   <div class="app assistant-open">
@@ -7434,9 +7435,8 @@
           <button type="button" data-add-node="outpaint" title="扩图" aria-label="扩图"><img class="ui-icon green" src="./assets/canvas-ui-icons/arrows-maximize.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>扩图</span></button>
           <button type="button" data-add-node="style" title="风格迁移" aria-label="风格迁移"><img class="ui-icon" src="./assets/canvas-ui-icons/palette.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>风格迁移</span></button>
           <button type="button" data-add-node="psd" title="分层 PSD" aria-label="分层 PSD"><img class="ui-icon blue" src="./assets/canvas-ui-icons/stack-2.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>分层 PSD</span></button>
-          <button type="button" data-add-node="svg" title="通过支持的绘图模型生成原生 SVG 矢量图" aria-label="SVG 矢量"><img class="ui-icon blue" src="./assets/canvas-ui-icons/vector-bezier.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>SVG 矢量</span></button>
+          <button type="button" data-add-node="svg" title="模型生成 SVG，或将已有图片转换为 SVG、AI、EPS" aria-label="SVG 矢量"><img class="ui-icon blue" src="./assets/canvas-ui-icons/vector-bezier.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>SVG 矢量</span></button>
           <button type="button" data-add-node="gif" title="生成 GIF 动图，可设置帧数和每帧时长" aria-label="GIF 动图"><img class="ui-icon blue" src="./assets/canvas-ui-icons/video.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>GIF 动图</span></button>
-          <button type="button" data-add-node="vector" title="将已有图片在本地转换为 SVG / AI / EPS" aria-label="矢量转换"><img class="ui-icon blue" src="./assets/canvas-ui-icons/vector-bezier.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>矢量转换</span></button>
           <button type="button" data-add-node="audio" title="AI 音频" aria-label="AI 音频"><img class="ui-icon blue" src="./assets/canvas-ui-icons/music.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>AI 音频</span></button>
         </div>
         <p class="hint">拖动节点标题可移动。点击一个输出圆点，再点另一个输入圆点即可连线。</p>
@@ -7560,9 +7560,8 @@
         <button type="button" data-menu-node="outpaint">新建扩图</button>
         <button type="button" data-menu-node="style">新建风格迁移</button>
         <button type="button" data-menu-node="psd">新建分层 PSD</button>
-        <button type="button" data-menu-node="svg">新建 SVG 矢量生成</button>
+        <button type="button" data-menu-node="svg">新建 SVG 矢量</button>
         <button type="button" data-menu-node="gif">新建 GIF 动图生成</button>
-        <button type="button" data-menu-node="vector">新建图片转矢量（SVG / AI / EPS）</button>
         <button type="button" data-menu-node="audio">新建AI音频</button>
       </div>
       <div id="selectionBox" class="selection-box"></div>
@@ -7706,6 +7705,8 @@
         <div class="test-lightbox-media-actions">
           <button id="lightboxFavorite" class="ghost lightbox-favorite" type="button">☆ 收藏</button>
           <button id="lightboxCopy" class="ghost" type="button">复制图片</button>
+          <button type="button" class="ghost" id="sendToPointEdit">发送到指哪改哪</button>
+          <button type="button" class="ghost" id="copyAsReference">以当前这张图作为参考图</button>
           <button id="lightboxDownload" class="ghost" type="button">下载</button>
           <button id="lightboxPrompt" class="ghost" type="button">查看关键词</button>
         </div>
@@ -8243,37 +8244,20 @@
     const defaultKeywordPrompt = "";
     const preferredDefaultImageModel = "gpt-image-2.5-1k";
     const preferredPsdImageModel = "gpt-image-2.5-sunburst";
-    const gptImageModelOptions = [
-      "gpt-image-2.5-1k",
-      "GPT-image-2",
-      "gpt-image-2.5-flare",
-      "gpt-image-2.5-sunburst",
-      "gpt-image-2.6-flare",
-      "gpt-image-2.6-sunburst"
-    ];
-    const imageModelOptions = [
-      ...gptImageModelOptions,
-      "seedream-5.5",
-      "grok-imagine-image-2.0",
-      "Nano Banana2",
-      "gemini-nano-banana-3",
-      "Nano BananaPro"
-    ].sort((a,b)=>WandouDrawingCatalog.compare(a,b,()=>""));
+    const gptImageModelOptions = [];
+    const imageModelOptions = [];
+    let drawingCatalogRevision = 0;
     function defaultImageModel(options = imageModelOptions) {
       return options.includes(preferredDefaultImageModel)
         ? preferredDefaultImageModel
-        : (options[0] || "GPT-image-2");
+        : (options[0] || "");
     }
     function defaultPsdImageModel() {
       return gptImageModelOptions.includes(preferredPsdImageModel)
         ? preferredPsdImageModel
         : defaultImageModel(gptImageModelOptions);
     }
-    const upscaleModelOptions = [
-      ...gptImageModelOptions,
-      "Nano Banana2",
-      "Nano BananaPro"
-    ];
+    const upscaleModelOptions = [];
     const outpaintDirectionOptions = [
       { value: "horizontal", label: "左右扩图" },
       { value: "vertical", label: "上下扩图" },
@@ -8347,16 +8331,33 @@
     // those exact pixels for the matching previews, without altering prompts.
     creativeStyles.slice(16).forEach((style, referenceIndex) => { style.referenceIndex = referenceIndex; });
     const builtInKeywordPresets = [
-      { name: "图片高清放大", text: "4K超清放大，增强纹理与边缘细节，保持原始构图、比例、文字和主体不变" },
-      { name: "商业海报", text: "商业海报设计，高级版式，清晰视觉层级，醒目标题区，专业品牌质感" },
-      { name: "产品精修", text: "产品商业精修，材质真实，边缘干净，光影细腻，高端广告摄影质感" },
-      { name: "品牌宣传", text: "品牌宣传视觉，统一品牌色，核心卖点突出，现代简洁，适合线上推广" },
-      { name: "小红书封面", text: "小红书爆款封面，竖版构图，标题醒目，清新明亮，高点击率视觉" },
-      { name: "电商主图", text: "电商产品主图，主体突出，背景简洁，卖点清晰，适合商品详情页" },
-      { name: "人像精修", text: "自然人像精修，保留皮肤纹理，五官清晰，光线柔和，真实高级" },
-      { name: "美食摄影", text: "商业美食摄影，食物质感诱人，色彩自然，柔和侧光，干净背景" },
-      { name: "空间展示", text: "室内空间展示，透视准确，材质真实，光线通透，现代建筑摄影" },
-      { name: "社媒宣传图", text: "社交媒体宣传图，信息紧凑，视觉焦点明确，适配多平台传播" }
+      { name: "图片高清放大", text: "等比放大画面，保持主体轮廓、文字形状和构图，避免边缘出现锐化白边。" },
+      { name: "补足细节", text: "补回衣物纤维、木纹等已有材质的细节，保持原有形状和纹理方向。" },
+      { name: "照片降噪", text: "减轻暗部的彩色噪点和颗粒，保留头发与皮肤的自然纹理。" },
+      { name: "轻微去糊", text: "让轻微失焦的边缘更清楚，保留原有文字和轮廓。" },
+      { name: "人像精修", text: "淡化临时痘印和局部油光，保留毛孔、痣、五官比例与肤色。" },
+      { name: "产品精修", text: "清理产品表面的浮灰、指纹和细小污点，保留商标、刻度和材质。" },
+      { name: "压低高光", text: "压低过亮区域，恢复可见层次，维持原有光源方向。" },
+      { name: "提亮暗部", text: "只提亮阴影中的细节，保留黑位和明暗对比。" },
+      { name: "校正偏色", text: "以画面中的中性色为基准调整白平衡，还原自然肤色和产品颜色。" },
+      { name: "统一色调", text: "统一画面的冷暖与饱和度，让前后景色彩协调。" },
+      { name: "清理背景", text: "移除背景中分散注意力的零碎杂物，沿用周围纹理补全空缺。" },
+      { name: "去除指定物体", text: "移除我标记的物体，按周围的纹理、透视和光照补齐该区域。" },
+      { name: "抠出主体", text: "提取完整主体，细化发丝和半透明边缘，输出透明背景。" },
+      { name: "更换白底", text: "把背景换成干净白底，保留主体底部自然的接触阴影。" },
+      { name: "自然补光", text: "给主体暗侧补一层柔光，保持原光源方向与立体感。" },
+      { name: "校正透视", text: "拉直画面中本应平行的竖线和水平线，保持物体比例自然。" },
+      { name: "自然扩边", text: "只向画布空白处延展环境，延续原图的透视、光线和纹理。" },
+      { name: "参照图二风格", text: "以图一为底图，保留主体与构图，参考图二的配色、用光和材质表现。" },
+      { name: "匹配参考色彩", text: "让图一的色温、明暗和饱和度接近图二，保留图一的内容与细节。" },
+      { name: "保留文字精修", text: "改善画面清晰度和光照，完整保留现有文字、数字、标点、位置与排版。" },
+      { scene: true, name: "商业海报", text: "商业海报设计，高级版式，清晰视觉层级，醒目标题区，专业品牌质感" },
+      { scene: true, name: "品牌宣传", text: "品牌宣传视觉，统一品牌色，核心卖点突出，现代简洁，适合线上推广" },
+      { scene: true, name: "小红书封面", text: "小红书爆款封面，竖版构图，标题醒目，清新明亮，高点击率视觉" },
+      { scene: true, name: "电商主图", text: "电商产品主图，主体突出，背景简洁，卖点清晰，适合商品详情页" },
+      { scene: true, name: "美食摄影", text: "商业美食摄影，食物质感诱人，色彩自然，柔和侧光，干净背景" },
+      { scene: true, name: "空间展示", text: "室内空间展示，透视准确，材质真实，光线通透，现代建筑摄影" },
+      { scene: true, name: "社媒宣传图", text: "社交媒体宣传图，信息紧凑，视觉焦点明确，适配多平台传播" }
     ];
     const videoPrimaryModel = "veo3.1-fast";
     const videoModelOptions = [videoPrimaryModel, "omni-flash"];
@@ -8637,6 +8638,10 @@
     }
 
     function imageOutputTargetEdge(node, targetSize) {
+      if (node.type === "outpaint") {
+        const {width,height} = parseSize(targetSize);
+        return Math.max(width,height);
+      }
       const edge = imageOutputEdge(node.resolution);
       if (window.WandouImageCapabilities.resolve(imageGenerationApiModel(node.model)).kind !== "openai-flex") return edge;
       const size = parseSize(imageNativeRequestSize(node, targetSize));
@@ -8800,6 +8805,7 @@
     }
 
     function modelValueHtml(model) {
+      if (!model) return "请选择已同步的模型";
       return `<span class="model-value-label">${modelProviderIconHtml(model)}<span>${escapeHtml(window.WandouImageCapabilities.displayName(model))}</span></span>`;
     }
 
@@ -8817,6 +8823,7 @@
       const labels = [...channelOneLabels, ...channelTwoLabels].sort((a,b) =>
         WandouDrawingCatalog.compare(a, b, label => catalogRecord(label, isChannelTwoModel(label) ? 2 : 1)?.owner));
       if (!labels.length && !authoritative) return false;
+      if (labels.length !== imageModelOptions.length || labels.some((label,index) => label !== imageModelOptions[index])) drawingCatalogRevision++;
       imageModelOptions.splice(0, imageModelOptions.length, ...labels);
       gptImageModelOptions.splice(0, gptImageModelOptions.length, ...labels.filter((model) => /^gpt-image/i.test(modelToApiModel(model))));
       if (!gptImageModelOptions.length && channelOneLabels.includes("GPT-image-2")) gptImageModelOptions.push("GPT-image-2");
@@ -9123,8 +9130,7 @@
       const nonImage = models.map((ids,index) => profiles[index].provider === 'openai' ? [] : ids);
       applySyncedAssistantModels(nonImage[0],nonImage[1]);
       applySyncedAudioModels(nonImage[0],nonImage[1]);
-      const displayModels = models.map((ids,index) => !ok[index] && !ids.length && profiles[index].provider === 'openai' && profiles[index].key ? ['gpt-image-2.6-flare','gpt-image-2.6-sunburst'] : ids);
-      const imageModelsApplied = applySyncedImageModels(displayModels[0],displayModels[1],ok.some(Boolean));
+      const imageModelsApplied = applySyncedImageModels(models[0],models[1],true);
       if (options.render !== false && Array.isArray(nodes)) render();
       return ok.some(Boolean) && imageModelsApplied;
     }
@@ -9236,13 +9242,12 @@
         apiEditedProviders.add(id);
         imageModelSyncGeneration++;
 
-        const defaults = ['gpt-image-2.6-flare','gpt-image-2.6-sunburst'];
-        const cached = (channel) => {
-          if (imageChannelsController.profile(channel).provider === 'openai') return defaults;
-          return cachedChannelModels(imageChannelsController.profile(channel));
+        const cached = (channel, index) => {
+          const profile = imageChannelsController.profile(channel);
+          return profile.key ? WandouDrawingCatalog.ids(profile.url,index) : [];
         };
-        const one=cached('channel1'),two=cached('channel2');
-        applySyncedImageModels(one.length ? one : (id === 'channel1' ? ['gpt-image-2.6-flare','gpt-image-2.6-sunburst','gpt-image-2.5-1k'] : imageModelOptions.filter(model => !isChannelTwoModel(model))), two);
+        const one=cached("channel1",1),two=cached("channel2",2);
+        applySyncedImageModels(one,two,true);
         applySyncedAssistantModels(imageChannelsController.profile('channel1').provider === 'openai' ? [] : one, imageChannelsController.profile('channel2').provider === 'openai' ? [] : two);
         render();
       };
@@ -10847,11 +10852,11 @@
       // Persist an ordinary generator, so old projects and task ownership stay compatible.
       if (type === "svg" || type === "gif") {
         const format = type;
-        const supports = (model) => Boolean(window.WandouImageOptions?.capabilities({ model })[format]);
+        const supports = (model) => Boolean(window.WandouImageOptions?.capabilities({ type:"generator",model })[format]);
         const selectedModel = nodes.find((node) => node.id === selectedNodeId)?.model;
-        const preferredModel = [extra.model, selectedModel].find((model) => model && supports(model));
+        const preferredModel = [extra.model, selectedModel].find((model) => imageModelOptions.includes(model) && supports(model));
         const supportedModels = imageModelOptions.filter(supports);
-        const model = preferredModel || supportedModels[0] || "gpt-image-2.6-flare";
+        const model = preferredModel || supportedModels[0] || "";
         type = "generator";
         extra = {
           prompt: "", imageQuality: "high", imageComplexity: "high",
@@ -10881,7 +10886,7 @@
         ratio: type === "video" ? "9:16 竖屏" : "Auto自适应",
         customWidth: 1920,
         customHeight: 1080,
-        resolution: type === "video" ? "720P" : type === "upscale" ? "4K" : type === "outpaint" ? "2K" : "1K",
+        resolution: type === "video" ? "720P" : type === "upscale" || type === "generator" ? "4K" : type === "outpaint" ? "2K" : "1K",
         count: 1,
         transparentBackground: type === "png",
         pngTransparentToggleInitialized: type === "png",
@@ -11817,7 +11822,7 @@
         prompt: item.text,
         tags: [promptItemTag(item)],
         sourceId: item._source === "custom" ? "my-prompts" : "built-in",
-        sourceName: item._source === "custom" ? "我的提示词" : "内置精选",
+        sourceName: item._source === "custom" ? "我的提示词" : item.scene ? "场景模板" : "常用提示词",
         coverUrl: ""
       }));
       return [...remotePromptItems, ...localItems];
@@ -11860,7 +11865,7 @@
         return items.map((item) => `<button class="prompt-library-item" data-apply-prompt="${escapeHtml(item.text)}" type="button"><b>${escapeHtml(item.name)}</b><span>${escapeHtml(item.text)}</span></button>`).join("");
       }
       return items.map((item) => {
-        const sourceName = item.sourceName || "内置精选";
+        const sourceName = item.sourceName || "常用提示词";
         const tags = (Array.isArray(item.tags) && item.tags.length ? item.tags : [promptItemTag(item)]).slice(0, 2);
         const editButton = item._source === "remote" ? "" : `<button class="prompt-card-edit" data-edit-prompt="${escapeHtml(item._key)}" type="button" aria-label="编辑 ${escapeHtml(item.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-.7 4.7L8 20l11-11-4-4L4 16ZM13.8 6.2l4 4"/></svg></button>`;
         const cover = item.coverUrl
@@ -11944,9 +11949,9 @@
 
     function promptSourceOptions() {
       const counts = new Map();
-      promptLibraryItems().forEach((item) => counts.set(item.sourceName || "内置精选", (counts.get(item.sourceName || "内置精选") || 0) + 1));
+      promptLibraryItems().forEach((item) => counts.set(item.sourceName || "常用提示词", (counts.get(item.sourceName || "常用提示词") || 0) + 1));
       const registryNames = window.WandouPromptRegistry?.sources?.map((source) => source.name) || [];
-      const names = ["内置精选", "我的提示词", ...registryNames];
+      const names = ["常用提示词", "我的提示词", "场景模板", ...registryNames];
       return [{ name: "全部", count: promptLibraryItems().length }, ...names.map((name) => ({ name, count: counts.get(name) || 0 }))];
     }
 
@@ -12033,7 +12038,7 @@
       if (requestedNodeId) activePromptLibraryNodeId = requestedNodeId;
       promptLibraryPanel.classList.remove("open");
       activePromptTag = "全部";
-      activePromptSource = "全部";
+      activePromptSource = requestedNodeId ? "常用提示词" : "全部";
       promptManagerVisibleLimit = 100;
       selectedPromptManagerKey = "";
       promptManagerSearch.value = "";
@@ -13208,7 +13213,7 @@
 
     function renderGeneratorBody(node) {
       const wrap = document.createElement("div");
-      const actionText = node.type === "keyword" ? "提取提示词" : node.type === "video" ? "生成视频" : nativeSvgRequested(node) ? "生成 SVG 矢量图" : nativeGifRequested(node) ? "生成 GIF 动图" : node.imageOutputFormat === "psd" ? "生成分层 PSD" : isBanana3(node.model) && node.transparentBackground ? "生成透明 PNG" : "生成图片";
+      const actionText = localSvgConversion(node) ? "本地转换并下载 " + (node.vectorFormat || "svg").toUpperCase() : node.type === "keyword" ? "提取提示词" : node.type === "video" ? "生成视频" : nativeSvgRequested(node) ? "生成 SVG 矢量图" : nativeGifRequested(node) ? "生成 GIF 动图" : node.imageOutputFormat === "psd" ? "生成分层 PSD" : isBanana3(node.model) && node.transparentBackground ? "生成透明 PNG" : "生成图片";
       const isVideoNode = node.type === "video";
       if (!isVideoNode && specialImageRequested(node)) { node.count = 1; node.autoSplit = false; }
       const autoSplitAnalyzing = !isVideoNode && node.autoSplit && Number(node.autoSplitProgress) > 0;
@@ -13216,16 +13221,15 @@
       if (!Array.isArray(node.autoSplitPlan)) node.autoSplitPlan = [];
       if (!['series', 'frame'].includes(node.autoSplitConsistency)) node.autoSplitConsistency = "series";
       const availableModels = isVideoNode ? videoModelOptions : imageModelOptions;
-      const models = !isVideoNode && node.model && !availableModels.includes(node.model)
-        ? [node.model, ...availableModels] : availableModels;
-      if (!models.includes(node.model)) node.model = models[0];
+      const models = availableModels;
+      if (!node.model || isVideoNode && !models.includes(node.model)) node.model = models[0] || "";
       const bananaSpecial = node.type === "generator" && isBanana3(node.model) && specialImageRequested(node);
       const transparentBackgroundSupported = !isVideoNode && (isGptImageModel(imageGenerationApiModel(node.model)) || isBanana3(node.model));
       if (!transparentBackgroundSupported) node.transparentBackground = false;
       const ratios = isVideoNode ? videoRatioOptionsForModel(node.model) : imageRatioOptions;
       const resolutions = bananaSpecial ? [nativeSvgRequested(node) ? "2K" : "1K"] : isVideoNode ? videoResolutionOptionsForModel(node.model) : imageResolutionOptionsForModel(node.model);
       if (!ratios.includes(node.ratio)) node.ratio = ratioKey(node.ratio) === "Auto" ? "Auto自适应" : ratios[0];
-      if (!bananaSpecial && !resolutions.includes(node.resolution)) node.resolution = resolutions[0];
+      if (!bananaSpecial && !resolutions.includes(node.resolution)) node.resolution = !isVideoNode && resolutions.includes("4K") ? "4K" : resolutions[0];
       if (!node.duration) node.duration = isVideoNode ? "default" : "5s";
       const videoReferenceCount = isVideoNode
         ? collectReferenceItems([...getInputMediaList(node.id), node]).filter((item) => isRenderableImageUrl(item?.url)).length
@@ -13329,7 +13333,7 @@
         </div>` : ""}
         <div class="form-row">
           <label>模型</label>
-          <div class="node-select" data-node-select><button class="node-select-trigger" data-node-select-toggle type="button" aria-haspopup="listbox" aria-expanded="false">${isVideoNode ? `<span>${escapeHtml(node.model)}</span>` : modelValueHtml(node.model)}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button><div class="node-select-menu" role="listbox">${modelMenuHtml}</div></div>
+          <div class="node-select" data-node-select><button class="node-select-trigger" data-node-select-toggle type="button" aria-haspopup="listbox" aria-expanded="false">${isVideoNode ? `<span>${escapeHtml(node.model)}</span>` : models.includes(node.model) ? modelValueHtml(node.model) : "请选择已同步的模型"}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button><div class="node-select-menu" role="listbox">${modelMenuHtml}</div></div>
         </div>
         <div class="form-row image-ratio-row" ${nativeGifRequested(node) ? 'hidden' : ''}>
           <label>比例尺寸</label>
@@ -13378,15 +13382,17 @@
         </div>
         ${renderAutoSplitPlanHtml(node)}`}
         ${!isVideoNode ? `<div class="status image-resolution-hint" data-resolution-hint hidden>${escapeHtml(imageResolutionHint(node))}</div>` : ""}
-        <button data-generate class="wide-button ${autoSplitAnalyzing || /^正在生成|^正在分析/.test(node.status || "") ? "generating" : ""}" type="button" ${autoSplitAnalyzing || imageGenerationJobs.has(node.id) ? "disabled" : ""}>${autoSplitAnalyzing ? `分析并自动拆分 ${Math.max(1, Math.min(99, Number(node.autoSplitProgress) || 1))}%` : node.autoSplit && !isVideoNode ? "分析并自动拆分" : actionText}</button>
+        <button data-generate class="wide-button ${autoSplitAnalyzing || /^正在生成|^正在分析/.test(node.status || "") ? "generating" : ""}" type="button" ${autoSplitAnalyzing || vectorJobs.has(node.id) || imageGenerationJobs.has(node.id) ? "disabled" : ""}>${autoSplitAnalyzing ? `分析并自动拆分 ${Math.max(1, Math.min(99, Number(node.autoSplitProgress) || 1))}%` : node.autoSplit && !isVideoNode ? "分析并自动拆分" : actionText}</button>
         ${generatorTaskActionsHtml(node)}
         <div class="status" data-generator-status>${escapeHtml(generatorStatusText(node.status || (node.type === "generator" ? "" : referenceHint)))}</div>
         ${promptRefinePanelHtml}
       `;
 
       bindFields(wrap, node);
+      bindVectorOutputControls(wrap,node);
       window.WandouImageOptions.bind(wrap, node, {
-        isBusy:() => imageGenerationJobs.has(node.id),
+        localVectorAvailable:true,
+        isBusy:() => imageGenerationJobs.has(node.id) || vectorJobs.has(node.id),
         onBeforeChange:() => pushHistory(),
         onChange:() => render()
       });
@@ -13466,35 +13472,37 @@
       const creativeControl = wrap.querySelector("[data-creative-style-control]");
       const creativeToggle = wrap.querySelector("[data-creative-style-toggle]");
       const creativeGrid = wrap.querySelector("[data-creative-style-grid]");
-      let closeCreativeOnOutside = null;
-      const closeCreativePicker = () => {
-        creativeControl.classList.remove("open", "open-up", "align-right");
-        creativeToggle.setAttribute("aria-expanded", "false");
-        if (closeCreativeOnOutside) document.removeEventListener("click", closeCreativeOnOutside);
-        closeCreativeOnOutside = null;
-      };
+      const stylePanel = creativeControl?.querySelector("[data-creative-style-popover]");
+      let styleDialog;
+      const closeCreativePicker = () => styleDialog?.close();
       creativeToggle?.addEventListener("click", (event) => {
         event.stopPropagation();
-        const open = !creativeControl.classList.contains("open");
-        if (!open) return closeCreativePicker();
-        if (creativeGrid && !creativeGrid.dataset.loaded) {
+        if (styleDialog?.open) return;
+        if (!creativeGrid.dataset.loaded) {
           creativeGrid.innerHTML = creativeStyleOptionsHtml(node);
           creativeGrid.dataset.loaded = "true";
         }
-        const rect = creativeToggle.getBoundingClientRect();
-        const availableBelow = window.innerHeight - rect.bottom;
-        const openUp = availableBelow < 360 && rect.top > availableBelow;
-        creativeControl.classList.toggle("open-up", openUp);
-        const pickerWidth = Math.min(620, window.innerWidth * .86);
-        creativeControl.classList.toggle("align-right", window.innerWidth - rect.left < pickerWidth && rect.right >= pickerWidth);
-        creativeControl.style.setProperty("--creative-available-height", `${Math.max(120, Math.floor((openUp ? rect.top : availableBelow) - 18))}px`);
-        creativeControl.classList.add("open");
-        creativeToggle.setAttribute("aria-expanded", "true");
-        creativeControl.querySelector("[data-creative-style-search]")?.focus({ preventScroll:true });
-        closeCreativeOnOutside = (outsideEvent) => {
-          if (!creativeControl.contains(outsideEvent.target)) closeCreativePicker();
-        };
-        setTimeout(() => { if (creativeControl.classList.contains("open")) document.addEventListener("click", closeCreativeOnOutside); }, 0);
+        skillPickerPopover?.classList.remove("open");
+        skillPickerToggle?.setAttribute("aria-expanded","false");
+        const dialog = document.createElement("dialog");
+        styleDialog = dialog;
+        dialog.className = "canvas-style-dialog";
+        dialog.setAttribute("aria-label","风格预设");
+        dialog.innerHTML = '<header><h2>风格预设</h2><button type="button" aria-label="关闭风格预设">关闭</button></header>';
+        dialog.append(stylePanel);
+        document.body.append(dialog);
+        creativeToggle.setAttribute("aria-expanded","true");
+        dialog.querySelector("header button").addEventListener("click",closeCreativePicker);
+        dialog.addEventListener("keydown", e => e.stopPropagation());
+        dialog.addEventListener("close", () => {
+          creativeControl.append(stylePanel);
+          creativeToggle.setAttribute("aria-expanded","false");
+          dialog.remove();
+          styleDialog = null;
+          canvas.querySelector('[data-id="'+node.id+'"] [data-skill-picker-toggle]')?.focus({preventScroll:true});
+        }, {once:true});
+        dialog.showModal();
+        stylePanel.querySelector("[data-creative-style-search]").focus();
       });
       wrap.querySelector("[data-creative-style-popover]")?.addEventListener("click", (event) => event.stopPropagation());
       wrap.querySelector("[data-creative-style-popover]")?.addEventListener("wheel", (event) => event.stopPropagation(), { passive:true });
@@ -13502,19 +13510,19 @@
       creativeSearch?.addEventListener("input", () => {
         const query = creativeSearch.value.trim().normalize("NFKC").toLocaleLowerCase();
         let visible = 0;
-        wrap.querySelectorAll("[data-creative-style][data-creative-search]").forEach((button) => {
+        creativeGrid.querySelectorAll("[data-creative-style][data-creative-search]").forEach((button) => {
           const matches = !query || button.dataset.creativeSearch.includes(query);
           button.hidden = !matches;
           if (matches) visible++;
         });
-        const empty = wrap.querySelector("[data-creative-style-empty]");
+        const empty = stylePanel.querySelector("[data-creative-style-empty]");
         if (empty) empty.hidden = visible > 0;
       });
       creativeSearch?.addEventListener("keydown", (event) => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
         closeCreativePicker();
-        creativeToggle.focus();
+        event.preventDefault();
       });
       creativeGrid?.addEventListener("click", (event) => {
         const button = event.target.closest("[data-creative-style]");
@@ -13687,7 +13695,8 @@
         button.addEventListener("click", () => {
           pushHistory();
           node.model = button.dataset.nodeModel;
-          if (specialImageRequested(node) && !window.WandouImageOptions.capabilities(node)[node.imageOutputFormat || node.outputFormat]) { node.imageOutputFormat = 'png'; node.outputFormat = 'png'; node.status = '此模型使用 PNG 输出。'; }
+          if (nativeSvgRequested(node) && !nativeSvgModelSupported(node.model) && !['trace','preserve'].includes(node.vectorMode)) node.vectorMode = 'trace';
+          if (!nativeSvgRequested(node) && specialImageRequested(node) && !window.WandouImageOptions.capabilities(node)[node.imageOutputFormat || node.outputFormat]) { node.imageOutputFormat = 'png'; node.outputFormat = 'png'; node.status = '此模型使用 PNG 输出。'; }
           if (isVideoNode) {
             const capabilities = videoCapabilitiesForModel(node.model);
             node.resolution = capabilities.resolutions[0];
@@ -13695,7 +13704,8 @@
             node.duration = "default";
             node.status = `${node.model}：时长由模型默认生成（${capabilities.defaultDuration} 秒）。`;
           } else {
-            node.resolution = imageResolutionOptionsForModel(node.model)[0];
+            const tiers = imageResolutionOptionsForModel(node.model);
+            if (!tiers.includes(node.resolution)) node.resolution = tiers.includes("4K") ? "4K" : tiers[0];
             if (!isBanana3(node.model) && !isGptImageModel(imageGenerationApiModel(node.model))) node.transparentBackground = false;
           }
           render();
@@ -13914,13 +13924,13 @@
       const visualFrame = first ? outpaintTargetFrame(first, node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets) : null;
       const uploadControl = `<label class="outpaint-preview-upload" title="${first ? "更换图片" : "上传图片"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><span>${first ? "更换图片" : "上传图片"}</span><input data-outpaint-upload type="file" accept="image/*" hidden></label>`;
       const preview = first
-        ? `<div class="outpaint-visual-preview" data-outpaint-drop data-outpaint-open role="button" tabindex="0" aria-label="调整扩图画布"><div class="outpaint-preview-frame" style="--outpaint-ratio:${visualFrame.targetWidth} / ${visualFrame.targetHeight};--outpaint-ratio-number:${visualFrame.targetWidth / visualFrame.targetHeight}"><img src="${escapeHtml(first.url)}" alt="扩图来源图片" loading="lazy" decoding="async" style="left:${visualFrame.x / visualFrame.targetWidth * 100}%;top:${visualFrame.y / visualFrame.targetHeight * 100}%;width:${visualFrame.originalWidth / visualFrame.targetWidth * 100}%;height:${visualFrame.originalHeight / visualFrame.targetHeight * 100}%"></div><div class="outpaint-preview-footer"><span class="outpaint-preview-hint">${visualFrame.size} · 点击调整扩图范围</span>${uploadControl}</div></div>`
+        ? `<div class="outpaint-visual-preview" data-outpaint-drop data-outpaint-open role="button" tabindex="0" aria-label="调整扩图画布"><div class="outpaint-preview-frame" style="--outpaint-ratio:${visualFrame.targetWidth} / ${visualFrame.targetHeight};--outpaint-ratio-number:${visualFrame.targetWidth / visualFrame.targetHeight}"><img src="${escapeHtml(first.url)}" alt="扩图来源图片" loading="lazy" decoding="async" style="left:${visualFrame.x / visualFrame.targetWidth * 100}%;top:${visualFrame.y / visualFrame.targetHeight * 100}%;width:${visualFrame.originalWidth / visualFrame.targetWidth * 100}%;height:${visualFrame.originalHeight / visualFrame.targetHeight * 100}%"></div><div class="outpaint-preview-footer"><span class="outpaint-preview-hint">点击调整扩图范围</span>${uploadControl}</div></div>`
         : `<div class="placeholder-art reference-empty-visual workflow-empty-visual"><span class="reference-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="3" stroke-width="1.7"/><path d="m5 18 4.5-4.5 3 3 2.5-2.5 4 4" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>添加需要扩展的图片</strong><span>上传图片，或连接参考图/效果图</span><span class="ratio-readout">原图区域会原位覆盖回输出，避免主体被重绘</span></div>`;
       const modelMenu = imageModelOptions.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-outpaint-model-option="${escapeHtml(model)}" type="button">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
       const resolutionButtons = allowedResolutions.map((resolution) => `<button class="choice-option ${node.resolution === resolution ? "active" : ""}" data-outpaint-resolution="${resolution}" type="button">${resolution}</button>`).join("");
       wrap.innerHTML = `
         ${first ? preview : `<div class="outpaint-visual-preview outpaint-empty-preview" data-outpaint-drop>${preview}${uploadControl}</div>`}
-        ${first ? '<button class="outpaint-edit-button" data-outpaint-edit type="button"><span class="outpaint-edit-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4M8 12h8m-4-4v8"/></svg></span><span class="outpaint-edit-copy"><strong>调整扩图画布与比例</strong><small>拖动边框 · 选择画幅 · 预览扩展范围</small></span><span class="outpaint-edit-arrow" aria-hidden="true">›</span></button>' : ""}
+        ${first ? `<div class="outpaint-frame-caption">${outpaintSizeLabel(node, visualFrame)}</div>` : ""}
         <div class="form-row">
           <label>模型</label>
           <div class="node-select" data-node-select><button class="node-select-trigger" data-outpaint-model-toggle type="button">${modelValueHtml(node.model)}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button><div class="node-select-menu">${modelMenu}</div></div>
@@ -13930,7 +13940,7 @@
           <div class="choice-options">${resolutionButtons}</div>
         </div>
         ${transparentBackgroundRowHtml(node, transparentBackgroundSupported)}
-        <div class="upscale-ratio-copy"><strong>保护原图内容</strong><div class="ratio-readout">优先保留原图；若接口重绘原图，将保留完整结果并提示检查</div></div>
+        <div class="upscale-ratio-copy"><strong>保护原图内容</strong><div class="ratio-readout">原图主体保留，沿边缘自然延展</div></div>
         <button data-generate class="wide-button" type="button">生成扩图</button>
       `;
       wrap.querySelector("[data-outpaint-model-toggle]").addEventListener("click", (event) => {
@@ -13950,7 +13960,6 @@
         render();
       }));
       bindTransparentBackgroundToggle(wrap, node, transparentBackgroundSupported);
-      wrap.querySelector("[data-outpaint-edit]")?.addEventListener("click", () => openOutpaintEditor(node.id));
       wrap.querySelector("[data-outpaint-open]")?.addEventListener("click", () => openOutpaintEditor(node.id));
       wrap.querySelector(".outpaint-preview-upload")?.addEventListener("click", (event) => event.stopPropagation());
       wrap.querySelector("[data-outpaint-open]")?.addEventListener("keydown", (event) => {
@@ -13996,6 +14005,7 @@
     }
 
     function psdSourceReference(node) {
+      if (localSvgConversion(node)) return generatorReferenceItems(node)[0] || null;
       const linked = getInputMediaList(node.id).flatMap((source) => normalizeReferences(source));
       return [...normalizeReferences(node), ...linked].find((item) => isRenderableImageUrl(item?.url) || String(item?.url || "").startsWith(localMediaPrefix)) || null;
     }
@@ -14367,7 +14377,7 @@
     }
 
     async function downloadVectorExport(id) {
-      const node = nodes.find((item) => item.id === id && item.type === "vector");
+      const node = nodes.find((item) => item.id === id && (item.type === "vector" || localSvgConversion(item)));
       const projectId = activeProjectId;
       const exported = await resolveNodeExport(node, "vector");
       if (!exported || !nodes.includes(node) || activeProjectId !== projectId) return;
@@ -14382,7 +14392,7 @@
 
     async function generateVectorFromNode(id) {
       if (canvasProjectTransition) return;
-      const node = nodes.find((item) => item.id === id && item.type === "vector");
+      const node = nodes.find((item) => item.id === id && (item.type === "vector" || localSvgConversion(item)));
       if (!node || vectorJobs.has(id)) return;
       const source = psdSourceReference(node);
       if (!source) {
@@ -14399,7 +14409,7 @@
       const mode = node.vectorMode;
       const outputFormat = node.vectorFormat;
       const isCurrent = () => nodes.includes(node) && activeProjectId === projectId && currentFolderId === folderId
-        && vectorJobTokens.get(id) === token && psdSourceReference(node)?.url === source.url
+        && (node.type === "vector" || localSvgConversion(node)) && vectorJobTokens.get(id) === token && psdSourceReference(node)?.url === source.url
         && node.vectorMode === mode && node.vectorFormat === outputFormat;
       invalidateNodeExport(node, "vector");
       try {
@@ -14619,12 +14629,16 @@
 
     function renderPsdBody(node) {
       const wrap = document.createElement("div");
-      if (gptImageModelOptions.length && !gptImageModelOptions.includes(node.model)) node.model = defaultPsdImageModel();
+      const models = imageModelOptions.filter(model => gptImageModelOptions.includes(model) || isBanana3(model));
+      if (!psdJobs.has(node.id) && !models.includes(node.model) && !isBanana3(node.model)) {
+        node.model = models.includes(defaultPsdImageModel()) ? defaultPsdImageModel() : models[0] || "";
+      }
+      const banana = isBanana3(node.model);
       if (gptImageModelOptions.includes(preferredPsdImageModel) && /^(?:gpt-image-2\.5-1k|GPT-image-2)$/i.test(String(node.model || ""))) {
         node.model = preferredPsdImageModel;
       }
       const source = psdSourceReference(node);
-      const review = psdReviewForNode(node, source);
+      const review = !banana && psdReviewForNode(node, source);
       const exportFile = nodeExportRecord(node, "psd");
       const busy = psdJobs.has(node.id);
       if (!review && !busy && /^已识别 \d+ 个对象。请核对/.test(node.status || "")) {
@@ -14636,7 +14650,7 @@
         else if (psdStatusWasInterrupted(node.status)) node.status = "上次 PSD 生成已中断，任务不会在页面重开后继续。请重新点击生成。";
       }
       const layerNames = exportFile?.layerNames || [];
-      const modelMenu = gptImageModelOptions.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-psd-model-option="${escapeHtml(model)}" type="button">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
+      const modelMenu = models.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-psd-model-option="${escapeHtml(model)}" type="button">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
       const reviewHtml = review ? `<section class="psd-review" aria-label="PSD 图层生成前检查">
         <h3 class="psd-review-title">图层检查 · ${review.layers.length} 个识别对象</h3>
         <p class="psd-review-note">先核对框选位置和文字；取消勾选错误对象。位置按原图 0–1000 比例填写。确认后才会调用图片模型生成遮罩，仍可能需要人工检查成品。</p>
@@ -14656,18 +14670,19 @@
           ${source ? `<img src="${escapeHtml(source.url)}" alt="待拆层图片" loading="lazy">` : '<span>连接参考图 / 效果图，或上传一张图片</span>'}
         </div>
         <label class="psd-source-upload">${source ? "更换图片" : "上传图片"}<input data-psd-upload type="file" accept="image/*" ${busy ? "disabled" : ""} hidden></label>
-        <div class="psd-explain">自动按完整视觉对象拆层：每个独立文字块、主体、装饰组合和整体光效会分别保留为可移动图层，再生成干净背景。最多 16 个对象，每层需一次图像请求。支持最长边 3072px、最多 800 万像素。文字和光效仍是透明位图层，无法还原原字体与设计参数。</div>
+        <div class="psd-explain">${banana ? "一次请求将原图拆成背景和透明前景。可下载分层 PSD 或各图层的 ZIP，文字保存在像素图层中。" : "自动按完整视觉对象拆层：每个独立文字块、主体、装饰组合和整体光效会分别保留为可移动图层，再生成干净背景。最多 16 个对象，每层需一次图像请求。支持最长边 3072px、最多 800 万像素。文字和光效仍是透明位图层，无法还原原字体与设计参数。"}</div>
         <div class="form-row"><label>图片模型</label><div class="node-select" data-psd-model-select><button class="node-select-trigger" data-psd-model-toggle type="button" ${busy ? "disabled" : ""} aria-haspopup="listbox" aria-expanded="false">${modelValueHtml(node.model)}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button><div class="node-select-menu" role="listbox">${modelMenu}</div></div></div>
         ${reviewHtml}
         <div class="psd-actions">
-          <button data-psd-generate type="button" ${busy ? "disabled" : ""}>${busy ? "正在处理…" : review ? "确认所选图层并生成 PSD" : "先分析图层"}</button>
+          <button data-psd-generate type="button" ${busy || !models.includes(node.model) ? "disabled" : ""}>${busy ? "正在处理…" : banana ? "生成分层 PSD" : review ? "确认所选图层并生成 PSD" : "先分析图层"}</button>
           ${review && !busy ? '<button data-psd-reanalyze type="button">重新分析原图</button>' : ""}
           ${busy ? '<button data-psd-cancel type="button">取消生成</button>' : ""}
           ${exportFile ? '<button data-psd-download type="button">下载 PSD</button>' : ""}
+          ${exportFile?.mode === "banana-layers" ? '<button data-psd-zip type="button">下载图层 ZIP</button>' : ""}
         </div>
         ${busy ? `<div class="psd-countdown" data-psd-countdown role="timer" aria-live="off">${escapeHtml(psdCountdownText(psdCountdowns.get(node.id)))}</div>` : ""}
         ${layerNames.length ? `<div class="psd-layer-list">${layerNames.map((name) => `<span>${escapeHtml(name)}</span>`).join("")}</div>` : ""}
-        <div class="status">${escapeHtml(node.status || "上传图片或连接图片后生成。接口需同时支持视觉聊天模型和 GPT 图片模型。")}</div>
+        <div class="status">${escapeHtml(models.includes(node.model) ? node.status || "上传或连接一张图片后即可开始。" : "所选分层模型未出现在当前渠道列表中，请同步或选择其他模型。")}</div>
       `;
       const uploadFile = async (file) => {
         if (!file) return;
@@ -14680,7 +14695,7 @@
           node.mediaUrl = url;
           node.width = size.width;
           node.height = size.height;
-          node.status = "图片已上传。请先分析并检查图层，再确认生成 PSD。";
+          node.status = isBanana3(node.model) ? "图片已上传，可以生成分层 PSD。" : "图片已上传。请先分析并检查图层，再确认生成 PSD。";
           psdReviewPlans.delete(node.id);
           delete node.psdReview;
           invalidateNodeExport(node, "psd");
@@ -14705,7 +14720,7 @@
         if (psdJobs.has(node.id)) return;
         pushHistory();
         node.model = button.dataset.psdModelOption;
-        node.status = `已选择 ${node.model}。生成 PSD 时会用于抠图和背景修补。`;
+        node.status = "";
         render();
       }));
       const drop = wrap.querySelector("[data-psd-drop]");
@@ -14718,7 +14733,7 @@
       wrap.querySelector("[data-psd-generate]").addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        void (review ? generatePsdFromNode(node.id) : analyzePsdFromNode(node.id));
+        void (banana || review ? generatePsdFromNode(node.id) : analyzePsdFromNode(node.id));
       });
       wrap.querySelector("[data-psd-reanalyze]")?.addEventListener("click", () => void analyzePsdFromNode(node.id));
       wrap.querySelectorAll("[data-psd-review-selected], [data-psd-review-name], [data-psd-review-bound]").forEach((input) => input.addEventListener("change", () => {
@@ -14734,6 +14749,7 @@
       }));
       wrap.querySelector("[data-psd-cancel]")?.addEventListener("click", () => psdJobControllers.get(node.id)?.abort(new Error("用户已取消 PSD 生成")));
       wrap.querySelector("[data-psd-download]")?.addEventListener("click", () => downloadPsdExport(node.id));
+      wrap.querySelector("[data-psd-zip]")?.addEventListener("click", () => downloadPsdExport(node.id, "zip").catch(error => showToast(friendlyErrorMessage(error), "error")));
       return wrap;
     }
 
@@ -15094,9 +15110,10 @@
         return;
       }
       let layers;
-      try { layers = psdReviewedLayers(psdReviewForNode(node, source)); }
+      const banana = isBanana3(node.model) && imageModelOptions.includes(node.model);
+      try { if (!banana) layers = psdReviewedLayers(psdReviewForNode(node, source)); }
       catch (error) { node.status = friendlyErrorMessage(error); render(); showToast(node.status, "error", 4200); return; }
-      if (!gptImageModelOptions.includes(node.model)) {
+      if (!banana && !gptImageModelOptions.includes(node.model)) {
         node.status = "接口模型列表中没有可用的 GPT 图片模型，请先同步模型。";
         render();
         showToast(node.status, "error", 4200);
@@ -15113,7 +15130,7 @@
       }
       const selectedImageModel = node.model;
       psdJobs.add(id);
-      invalidateNodeExport(node, "psd");
+      if (!banana) invalidateNodeExport(node, "psd");
       const controller = new AbortController();
       psdJobControllers.set(id, controller);
       const totalTimeout = setTimeout(() => controller.abort(new Error("PSD 任务已达到 10 分钟总时限，已停止。请减少拆层对象或稍后重试。")), 600000);
@@ -15136,6 +15153,25 @@
         const width = dimensions.width;
         const height = dimensions.height;
         if (!width || !height) throw new Error("无法读取原图尺寸");
+        if (banana) {
+          const ensureCurrent = () => {
+            if (!isCurrent()) throw new Error("拆层任务或原图已变化，请重新生成。");
+          };
+          ensureCurrent();
+          node.status = "正在拆分背景和前景图层…";
+          setPsdJobMarker(id, "拆分图层");
+          render({skipSave:true});
+          const result = await callApi({
+            id, type:"generator", model:selectedImageModel, imageOutputFormat:"psd", resolution:"1K",
+            _directReferencesOnly:true, references:[{url:resolvedSourceUrl, mediaType:"image", width, height}]
+          }, controller.signal);
+          ensureCurrent();
+          if (!result.layerFiles?.length) throw new Error("渠道未返回独立图层。");
+          await saveBanana3Layers(node, result.layerFiles, ensureCurrent, controller.signal, undefined, source.url);
+          ensureCurrent();
+          await downloadPsdExport(id);
+          return;
+        }
         if (width > 3072 || height > 3072 || width * height > 8000000) throw new Error("当前 PSD 拆层上限为 3072px 长边、800 万像素；请先缩小原图。");
         const original = await runPsdStage(controller, () => psdCanvasFromUrl(resolvedSourceUrl, width, height), "读取原图", 45000);
         const originalUrl = original.toDataURL("image/png");
@@ -15250,10 +15286,32 @@
       }
     }
 
+    const outpaintRatios = WandouImageCapabilities.resolve("gemini-nano-banana-3").ratios;
+    function outpaintPresetLabel(value) {
+      if (value === "original") return "原比例";
+      if (outpaintRatios.includes(value)) return value;
+      return outpaintRatios.find(key => {
+        const [w,h] = key.split(":").map(Number);
+        return Math.abs(w/h - Number(value)) < 0.00001;
+      }) || "";
+    }
+    function outpaintSizeLabel(node, frame) {
+      let label = outpaintPresetLabel(node.outpaintRatioPreset) || "自由尺寸";
+      if (label === "原比例") {
+        const source = outpaintSourceReference(node);
+        const w = Number(source?.width) || frame.originalWidth, h = Number(source?.height) || frame.originalHeight;
+        let a = Math.round(w), b = Math.round(h);
+        while (b) [a,b] = [b,a%b];
+        label += " " + Math.round(w/a) + ":" + Math.round(h/a);
+      }
+      return label + " · " + frame.targetWidth + " × " + frame.targetHeight + " px";
+    }
+
     function outpaintRatioInsets(reference, ratio, scale, current) {
       const sourceWidth = Math.max(1, Number(reference.width) || 1024);
       const sourceHeight = Math.max(1, Number(reference.height) || 1024);
-      const targetRatio = ratio === "original" ? sourceWidth / sourceHeight : Number(ratio);
+      const [w,h] = String(ratio).split(":").map(Number);
+      const targetRatio = ratio === "original" ? sourceWidth / sourceHeight : h ? w/h : w;
       const targetHeight = Math.max(sourceHeight * scale, sourceWidth * scale / targetRatio);
       const targetWidth = targetHeight * targetRatio;
       const extraX = Math.max(0, targetWidth / sourceWidth - 1);
@@ -15286,20 +15344,41 @@
         if (token === outpaintEditorLoadToken && project === activeProjectId && nodes.includes(node)) showToast("扩图原图暂时无法读取，请稍后重试", "error");
         return;
       }
-      document.querySelector(".outpaint-editor-overlay")?.remove();
-      const overlay = document.createElement("div");
+      document.querySelector("dialog.outpaint-editor-overlay[open]")?.close();
+      const overlay = document.createElement("dialog");
       overlay.className = "outpaint-editor-overlay";
       overlay.setAttribute("role", "dialog");
       overlay.setAttribute("aria-modal", "true");
       overlay.setAttribute("aria-label", "扩图画布编辑器");
-      const ratios = [["original", "原比例"], ["2.333333", "21:9"], ["1.777778", "16:9"], ["1.333333", "4:3"], ["1", "1:1"], ["0.5625", "9:16"]];
-      overlay.innerHTML = `<div class="outpaint-editor-panel"><div class="outpaint-editor-head"><strong>调整扩图画布</strong><button data-outpaint-close type="button">完成</button></div><div class="outpaint-editor-stage" data-outpaint-stage></div><div class="outpaint-editor-tools"><select data-outpaint-scale aria-label="画布倍率"><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>${ratios.map(([value,label]) => `<button data-outpaint-ratio="${value}" type="button">${label}</button>`).join("")}<span class="outpaint-editor-size" data-outpaint-size></span></div><div class="outpaint-editor-compose"><textarea class="outpaint-editor-prompt" data-outpaint-prompt placeholder="描述你想如何扩展图片（可选）"></textarea><button data-outpaint-generate type="button" title="生成扩图" aria-label="生成扩图">↑</button></div><div class="outpaint-editor-help">拖动画框边缘或四角改变扩图范围；拖动原图改变扩展方向。棋盘格就是要生成的新区域。</div></div>`;
+      overlay.innerHTML = `<div class="outpaint-editor-panel">
+        <div class="outpaint-editor-head"><strong>调整扩图范围</strong></div>
+        <div class="outpaint-editor-stage" data-outpaint-stage></div>
+        <div class="outpaint-dimensions">
+          <span class="outpaint-editor-size" data-outpaint-size></span>
+          <span data-outpaint-fields><input type="number" step="1" max="6144" data-outpaint-width aria-label="扩图宽度像素"> × <input type="number" step="1" max="6144" data-outpaint-height aria-label="扩图高度像素"> px</span>
+        </div>
+        <button data-outpaint-close type="button">完成</button>
+        <div class="outpaint-editor-tools">
+          <div class="outpaint-ratios" role="group" aria-label="扩图比例">
+            ${[["","自由尺寸"],["original","原比例"],...outpaintRatios.map(key=>[key,key])].map(([key,label]) =>
+              `<button type="button" data-outpaint-ratio="${key}">${label}</button>`).join("")}
+          </div>
+          <div class="outpaint-scales" role="group" aria-label="清晰放大" title="调整扩图画布相对于原图的倍率">
+            <span>清晰放大</span>${[1.25,1.5,2].map(scale=>`<button type="button" data-outpaint-scale="${scale}">${scale}×</button>`).join("")}
+          </div>
+        </div></div>`;
       document.body.appendChild(overlay);
+      overlay.showModal();
       const stage = overlay.querySelector("[data-outpaint-stage]");
-      const scaleSelect = overlay.querySelector("[data-outpaint-scale]");
-      const prompt = overlay.querySelector("[data-outpaint-prompt]");
-      scaleSelect.value = String([1.25, 1.5, 2].includes(Number(node.outpaintScale)) ? Number(node.outpaintScale) : 1.5);
-      prompt.value = node.prompt || "";
+      const scaleButtons = overlay.querySelectorAll("[data-outpaint-scale]");
+      const ratioButtons = overlay.querySelectorAll("[data-outpaint-ratio]");
+      const widthInput = overlay.querySelector("[data-outpaint-width]");
+      const heightInput = overlay.querySelector("[data-outpaint-height]");
+      const baseFrame = outpaintTargetFrame(reference,"horizontal",50,{left:0,right:0,top:0,bottom:0});
+      widthInput.min = baseFrame.targetWidth; heightInput.min = baseFrame.targetHeight;
+      let dimensionsEdited = false;
+      const selectedScale = () => node.outpaintScale ?? (node.outpaintCustomInsets && !node.outpaintRatioPreset ? 0 : 1.5);
+
       let layout = null;
       let drag = null;
       const currentInsets = () => outpaintInsets(node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets);
@@ -15325,58 +15404,90 @@
         Object.assign(stage.querySelector("[data-outpaint-source]").style, { left:`${layout.sourceLeft}px`, top:`${layout.sourceTop}px`, width:`${layout.sourceWidth}px`, height:`${layout.sourceHeight}px` });
         const points = { nw:[left,top], n:[left+width/2,top], ne:[left+width,top], e:[left+width,top+height/2], se:[left+width,top+height], s:[left+width/2,top+height], sw:[left,top+height], w:[left,top+height/2] };
         stage.querySelectorAll("[data-edge]").forEach((element) => { const [x,y] = points[element.dataset.edge]; element.style.left = `${x}px`; element.style.top = `${y}px`; });
-        overlay.querySelector("[data-outpaint-size]").textContent = `${frame.size} px · 左 ${Math.round(insets.left*100)}% / 右 ${Math.round(insets.right*100)}% / 上 ${Math.round(insets.top*100)}% / 下 ${Math.round(insets.bottom*100)}%`;
-        overlay.querySelectorAll("[data-outpaint-ratio]").forEach((button) => button.classList.toggle("active", button.dataset.outpaintRatio === node.outpaintRatioPreset));
+        const freelySized = !node.outpaintRatioPreset;
+        overlay.querySelector("[data-outpaint-fields]").hidden = !freelySized;
+        overlay.querySelector("[data-outpaint-size]").textContent = freelySized ? "自由尺寸" : outpaintSizeLabel(node,frame);
+        widthInput.value = frame.targetWidth; heightInput.value = frame.targetHeight;
+        dimensionsEdited = false;
+        const ratio = node.outpaintRatioPreset === "original" ? "original" : outpaintPresetLabel(node.outpaintRatioPreset);
+        ratioButtons.forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.outpaintRatio === ratio)));
+        scaleButtons.forEach(button=>button.setAttribute("aria-pressed",String(Number(button.dataset.outpaintScale) === Number(selectedScale()))));
       };
-      const close = () => { outpaintEditorLoadToken++; overlay.remove(); window.removeEventListener("keydown", onKeydown); window.removeEventListener("resize", onResize); window.removeEventListener("pointermove", onPointerMove); window.removeEventListener("pointerup", onPointerUp); render(); };
-      const onKeydown = (event) => { if (event.key === "Escape") close(); };
       const onResize = () => paint(true);
-      overlay.querySelector("[data-outpaint-close]").addEventListener("click", close);
-      overlay.querySelector("[data-outpaint-generate]").addEventListener("click", () => { node.prompt = prompt.value; close(); generateFromNode(node.id); });
-      overlay.addEventListener("pointerdown", (event) => { if (event.target === overlay) close(); });
-      window.addEventListener("keydown", onKeydown);
+      overlay.addEventListener("close", () => {
+        overlay.remove();
+        window.removeEventListener("resize", onResize);
+        window.removeEventListener("blur", finishDrag);
+        render();
+      }, {once:true});
+      overlay.addEventListener("keydown", event => event.stopPropagation());
+      overlay.addEventListener("contextmenu", event => event.preventDefault());
+      overlay.querySelector("[data-outpaint-close]").addEventListener("click", () => {
+        if (!node.outpaintRatioPreset && dimensionsEdited && (!widthInput.reportValidity() || !heightInput.reportValidity())) return;
+        overlay.close();
+      });
+      for (const input of [widthInput,heightInput]) {
+        input.required = true;
+        input.addEventListener("input", () => { dimensionsEdited = true; });
+        input.addEventListener("change", () => {
+          if (!widthInput.checkValidity() || !heightInput.checkValidity()) return;
+          const width = widthInput.valueAsNumber, height = heightInput.valueAsNumber;
+          const insets = currentInsets();
+          const extraX = width/baseFrame.targetWidth-1, extraY = height/baseFrame.targetHeight-1;
+          const left = extraX * (insets.left+insets.right ? insets.left/(insets.left+insets.right) : .5);
+          const top = extraY * (insets.top+insets.bottom ? insets.top/(insets.top+insets.bottom) : .5);
+          pushHistory();
+          node.outpaintScale = 0;
+          node.outpaintCustomInsets = {left,right:extraX-left,top,bottom:extraY-top};
+          paint(true); render();
+        });
+      }
       window.addEventListener("resize", onResize);
-      overlay.querySelectorAll("[data-outpaint-ratio]").forEach((button) => button.addEventListener("click", () => {
+      ratioButtons.forEach(button=>button.addEventListener("click", () => {
         pushHistory();
-        const insets = currentInsets();
-        node.outpaintScale = Number(scaleSelect.value);
-        node.outpaintCustomInsets = outpaintRatioInsets(reference, button.dataset.outpaintRatio, node.outpaintScale, insets);
         node.outpaintRatioPreset = button.dataset.outpaintRatio;
+        if (node.outpaintRatioPreset) {
+          node.outpaintScale = Number(selectedScale()) || 1.5;
+          node.outpaintCustomInsets = outpaintRatioInsets(reference,node.outpaintRatioPreset,node.outpaintScale,currentInsets());
+        }
         paint(true);
         render();
       }));
-      scaleSelect.addEventListener("change", () => {
+      scaleButtons.forEach(button=>button.addEventListener("click", () => {
         pushHistory();
         const frame = outpaintTargetFrame(reference, node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets);
         const ratio = node.outpaintRatioPreset || String(frame.targetWidth / frame.targetHeight);
-        node.outpaintScale = Number(scaleSelect.value);
+        node.outpaintScale = Number(button.dataset.outpaintScale);
         node.outpaintCustomInsets = outpaintRatioInsets(reference, ratio, node.outpaintScale, currentInsets());
         paint(true);
         render();
-      });
-      prompt.addEventListener("focus", () => pushHistory(), { once:true });
-      prompt.addEventListener("input", () => { node.prompt = prompt.value; scheduleCanvasSave(); });
+      }));
       stage.addEventListener("pointerdown", (event) => {
+        if (drag || !event.isPrimary || event.button !== 0) return;
         const edge = event.target.closest("[data-edge]")?.dataset.edge;
         const moveSource = Boolean(event.target.closest("[data-outpaint-source]"));
         if (!edge && !moveSource) return;
         event.preventDefault();
         pushHistory();
-        drag = { edge: edge || "move", x:event.clientX, y:event.clientY, start:currentInsets(), width:layout.sourceWidth, height:layout.sourceHeight };
-        node.outpaintCustomInsets = { ...drag.start };
-        node.outpaintRatioPreset = "";
+        drag = { pointerId:event.pointerId, edge: edge || "move", x:event.clientX, y:event.clientY, start:currentInsets(), width:layout.sourceWidth, height:layout.sourceHeight, left:layout.sourceLeft, top:layout.sourceTop };
+        stage.setPointerCapture(event.pointerId);
       });
       const onPointerMove = (event) => {
-        if (!drag) return;
+        if (!drag || event.pointerId !== drag.pointerId) return;
         const dx = (event.clientX - drag.x) / drag.width;
         const dy = (event.clientY - drag.y) / drag.height;
         const next = { ...drag.start };
-        const clamp = (value) => Math.max(0, Math.min(6, value));
+        const clamp = (value) => Math.max(0, value);
         if (drag.edge === "move") {
           const shiftX = Math.max(-next.left, Math.min(next.right, dx));
           const shiftY = Math.max(-next.top, Math.min(next.bottom, dy));
+          layout.sourceLeft = drag.left + shiftX * drag.width;
+          layout.sourceTop = drag.top + shiftY * drag.height;
           next.left += shiftX; next.right -= shiftX; next.top += shiftY; next.bottom -= shiftY;
         } else {
+          if (!dx && !dy) return;
+          node.outpaintRatioPreset = "";
+          node.outpaintScale = 0;
           if (drag.edge.includes("w")) next.left = clamp(next.left - dx);
           if (drag.edge.includes("e")) next.right = clamp(next.right + dx);
           if (drag.edge.includes("n")) next.top = clamp(next.top - dy);
@@ -15385,9 +15496,17 @@
         node.outpaintCustomInsets = next;
         paint();
       };
-      const onPointerUp = () => { if (!drag) return; drag = null; paint(true); render(); };
-      window.addEventListener("pointermove", onPointerMove);
-      window.addEventListener("pointerup", onPointerUp);
+      function finishDrag(event) {
+        if (!drag || event.pointerId != null && event.pointerId !== drag.pointerId) return;
+        const pointerId = drag.pointerId;
+        drag = null;
+        if (stage.hasPointerCapture(pointerId)) stage.releasePointerCapture(pointerId);
+        paint(true);
+        render();
+      }
+      stage.addEventListener("pointermove", onPointerMove);
+      for (const type of ["pointerup","pointercancel","lostpointercapture"]) stage.addEventListener(type,finishDrag);
+      window.addEventListener("blur",finishDrag);
       paint(true);
     }
 
@@ -15957,8 +16076,27 @@
       );
     }
 
-    function generatorPromptWithAnnotations(node, prompt, references = generatorReferenceItems(node)) {
+    function editReferenceOrder(references, primary) {
+      return primary ? [primary,...references.filter(item=>item !== primary)] : references;
+    }
+
+    function generatorPromptWithAnnotations(node, prompt, references = generatorReferenceItems(node), inputReferences = references) {
       if (node.type !== "generator") return prompt;
+      const bindings = new Map();
+      const originals = references.filter(ref => !ref.annotationGuideFor);
+      const editSource = inputReferences.find(ref=>ref.markupUrl) || inputReferences.find(ref=>ref.maskUrl);
+      const ordered = isNanoBananaModel(modelToApiModel(node.model)) ? inputReferences : editReferenceOrder(inputReferences,editSource);
+      const inputUrls = [...new Set(ordered.map(ref => ref.url))];
+      for (const match of promptImageMentions(prompt)) {
+        const source = originals[match.number-1];
+        if (!source || bindings.has(match.text)) continue;
+        const inputIndex = inputUrls.indexOf(source.url);
+        if (inputIndex >= 0) bindings.set(match.text,inputIndex+1);
+      }
+      if (bindings.size) {
+        const legend = Array.from(bindings, ([label,index]) => "“"+label+"”指按输入顺序排列的第"+index+"张参考图").join("；");
+        prompt = String(prompt) + "\n\n参考图编号：" + legend + "。";
+      }
       const annotations = generatorAnnotationItems(node, references);
       if (!annotations.length) return prompt;
       const requirements = annotations.map((item) => {
@@ -16074,20 +16212,34 @@
       } : item);
     }
 
+    function* promptImageMentions(value) {
+      const digits = "零一二三四五六七八九";
+      const ordinal = "([0-9０-９]+|[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])";
+      const pattern = new RegExp("(?:第\\s*"+ordinal+"\\s*张(?:参考)?图|(?:关联图|参考图|图)\\s*"+ordinal+")(?:(?![0-9０-９零〇一二两三四五六七八九十百千])|(?=一(?:样|起|致|键|模一样)))","gu");
+      for (const match of String(value ?? "").matchAll(pattern)) {
+        const raw = (match[1] || match[2]).normalize("NFKC").replaceAll("两","二").replaceAll("〇","零");
+        let number;
+        if (/^\d+$/.test(raw)) number = Number(raw);
+        else if (/^[一二三四五六七八九]?十[一二三四五六七八九]?$/.test(raw)) {
+          const [tens,ones] = raw.split("十");
+          number = (tens ? digits.indexOf(tens) : 1)*10 + (ones ? digits.indexOf(ones) : 0);
+        } else if (/^[零一二三四五六七八九]+$/.test(raw)) {
+          number = Number(Array.from(raw, digit=>digits.indexOf(digit)).join(""));
+        }
+        if (!Number.isSafeInteger(number) || number < 1) continue;
+        if (match[2] === "一" && /^(?:样|下|起|键|致|模一样)/.test(match.input.slice(match.index+match[0].length))) continue;
+        yield {text:match[0],start:match.index,number};
+      }
+    }
+
     function renderPromptReferenceTokens(value, referenceCount) {
       const text = String(value || "");
-      const tokenPattern = /(?:关联图|图)\s*([1-9]\d*)/g;
-      let cursor = 0;
-      let html = "";
-      let match;
-      while ((match = tokenPattern.exec(text))) {
-        html += escapeHtml(text.slice(cursor, match.index));
-        const index = Number(match[1]);
-        const token = escapeHtml(match[0]);
-        html += index <= referenceCount
-          ? `<span class="prompt-reference-token" style="--reference-color:${referenceTokenColor(index)}">${token}</span>`
-          : token;
-        cursor = match.index + match[0].length;
+      let cursor = 0, html = "";
+      for (const match of promptImageMentions(text)) {
+        if (match.number > referenceCount) continue;
+        html += escapeHtml(text.slice(cursor,match.start));
+        html += '<span class="prompt-reference-token" style="--reference-color:'+referenceTokenColor(match.number)+'">'+escapeHtml(match.text)+'</span>';
+        cursor = match.start + match.text.length;
       }
       return html + escapeHtml(text.slice(cursor));
     }
@@ -16699,6 +16851,7 @@
         : "";
       promptPreviewNegative.hidden = !negative.trim();
       lightbox.classList.remove("paint-mode");
+      document.getElementById("sendToPointEdit").hidden = document.getElementById("copyAsReference").hidden = true;
       lightbox.classList.add("prompt-mode", "open");
       lightboxImage.src = "";
       updateLightboxScale();
@@ -16787,6 +16940,14 @@
       const size = node.width && node.height
         ? `${node.width}×${node.height}`
         : node.mediaUrl ? "识别中" : "--×--";
+      if (node.mediaType === "image" && !node.pending) {
+        const sizeLabel = '<span class="result-size-meta result-image-size">' + size + '</span>';
+        if (!favoriteMediaUrl(node)) return sizeLabel;
+        return sizeLabel + `<div class="result-transfer-tools" role="group" aria-label="发送当前图片">
+          <button type="button" data-image-action="reference" title="发送作为参考图" aria-label="发送作为参考图"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h12a1 1 0 0 1 1 1v12M3 8h13a1 1 0 0 1 1 1v11H3z"/><path d="m4 18 4-5 3 3 2-2 3 4"/><circle cx="13" cy="11" r="1"/></svg></button>
+          <button type="button" data-image-action="studio" title="发送到指哪改哪" aria-label="发送到指哪改哪"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M11 13l9-9m-6 0h6v6"/></svg></button>
+        </div>`;
+      }
       const seconds = resultElapsedSeconds(node);
       const elapsed = node.pending
         ? `${Number(node.elapsed) || 0}s`
@@ -18055,19 +18216,22 @@
 
     function outpaintInsets(direction = "horizontal", amount = 50, customInsets = null) {
       if (customInsets && ["left", "right", "top", "bottom"].every((key) => Number.isFinite(Number(customInsets[key])))) {
-        return Object.fromEntries(["left", "right", "top", "bottom"].map((key) => [key, Math.max(0, Math.min(6, Number(customInsets[key])))]));
+        return Object.fromEntries(["left", "right", "top", "bottom"].map((key) => [key, Math.max(0, Number(customInsets[key]))]));
       }
       const half = Math.max(0.1, Math.min(1, (Number(amount) || 50) / 100)) / 2;
       return { left: direction === "vertical" ? 0 : half, right: direction === "vertical" ? 0 : half, top: direction === "horizontal" ? 0 : half, bottom: direction === "horizontal" ? 0 : half };
     }
 
     function outpaintTargetFrame(reference = {}, direction = "horizontal", amount = 50, customInsets = null) {
-      const sourceWidth = Math.max(1, Number(reference.width) || 1024);
-      const sourceHeight = Math.max(1, Number(reference.height) || 1024);
+      const maxSide = 6144;
+      const originalW = Math.max(1, Number(reference.width) || 1024);
+      const originalH = Math.max(1, Number(reference.height) || 1024);
+      const baseScale = Math.min(1,maxSide/Math.max(originalW,originalH));
+      const sourceWidth = Math.max(1,Math.round(originalW*baseScale));
+      const sourceHeight = Math.max(1,Math.round(originalH*baseScale));
       const insets = outpaintInsets(direction, amount, customInsets);
       let targetWidth = Math.round(sourceWidth * (1 + insets.left + insets.right));
       let targetHeight = Math.round(sourceHeight * (1 + insets.top + insets.bottom));
-      const maxSide = 6144;
       const scale = Math.min(1, maxSide / Math.max(targetWidth, targetHeight));
       targetWidth = Math.max(1, Math.round(targetWidth * scale));
       targetHeight = Math.max(1, Math.round(targetHeight * scale));
@@ -18087,18 +18251,13 @@
     }
 
     function outpaintPromptFor(node, targetSize, reference = {}) {
-      const direction = node.outpaintDirection || "horizontal";
-      const frame = outpaintTargetFrame(reference, direction, node.outpaintAmount, node.outpaintCustomInsets);
-      const placement = `原图在目标画布中的位置：左上角 (${frame.x}, ${frame.y})；原图区域 ${frame.originalWidth} × ${frame.originalHeight}，画布 ${frame.targetWidth} × ${frame.targetHeight}。补全原图边界之外的透明区域，并衔接边缘窄过渡带。`;
       return [
-        node.prompt || "",
-        `扩图布局：${node.outpaintCustomInsets ? "按画布自定义" : outpaintDirectionLabel(direction)}；输出尺寸：${targetSize}。`,
-        placement,
+        "沿用原图的画风、色彩和材质延展画面。",
         "输入图片已经是目标尺寸的完整画布；透明区域与原图边缘的窄过渡带需要补全。请从原图边缘连续延伸场景，不要移动、缩放或复制原图。",
         "这是画布扩展任务；只允许在新增区域和边缘过渡带生成内容。",
         "原图过渡带以内的像素必须保持不变，不得重绘、裁切、拉伸、移动或覆盖原图中的人物、产品、文字、Logo、构图、颜色和细节。",
         "新增区域需要自然延续原图的透视、光线、纹理、景深和环境，边缘无接缝。",
-        node.transparentBackground || promptRequestsTransparentPng(node.prompt)
+        node.transparentBackground
           ? "透明背景已开启：只延展需要保留的主体内容，其余背景保持真实 Alpha 透明；不要生成白底、纯色底或棋盘格图案。"
           : ""
       ].filter(Boolean).join("\n\n");
@@ -18375,6 +18534,14 @@
     }
 
     async function generateFromNode(id, options = {}) {
+      const target = nodes.find(n => n.id === id);
+      if (localSvgConversion(target)) {
+        if (imageGenerationJobs.has(id)) return;
+        target.vectorMode = svgOutputMethod(target);
+        target.vectorFormat ||= "svg";
+        return generateVectorFromNode(id);
+      }
+      if (vectorJobs.has(id)) return;
       if (!requireApiRequestReady()) return;
       const node = nodes.find((item) => item.id === id);
       if (!node || canvasProjectTransition) return;
@@ -18413,6 +18580,10 @@
         : orderedGeneratorInputs(node);
       const formatError = imageGenerationOptionsError(node, formatReferences) || nativeSvgRequestError(node, formatReferences);
       if (formatError) { node.status = formatError; showToast(formatError, 'error', 6000); return; }
+      if (["generator","outpaint"].includes(node.type) && !imageModelOptions.includes(node.model)) {
+        showToast("请先同步渠道模型并选择可用的绘图模型。", "error");
+        return;
+      }
       const generationProfile = apiProfileForModel(node.model);
       if (!generationProfile.key) {
         setSettingsOpen(true);
@@ -18431,7 +18602,7 @@
         }
       }
       const transparentPngOutput = !specialImageRequested(node) && ((node.type === "png" && node.transparentBackground !== false)
-        || ((node.type === "generator" || node.type === "outpaint") && (node.transparentBackground || !isBanana3(node.model) && promptRequestsTransparentPng(node.prompt))));
+        || ((node.type === "generator" || node.type === "outpaint") && (node.transparentBackground || node.type === "generator" && !isBanana3(node.model) && promptRequestsTransparentPng(node.prompt))));
       pausePerformanceMonitor(30000);
       const inputMedia = node.annotationStudio ? nodes.find(item => item.id === node.annotationSourceId) : getInputMedia(node.id);
       const inputMediaList = node.annotationStudio ? [inputMedia].filter(Boolean) : getInputMediaList(node.id);
@@ -18681,7 +18852,7 @@
               : [motherReference, ...batchSource.references]
             : batchSource.references;
           const generatedPrompt = planItem
-            ? generatorPromptWithAnnotations(node, autoSplitGenerationPrompt(node, planItem, planIndex, confirmedAutoSplitPlan.length, Boolean(motherReference)), references)
+            ? generatorPromptWithAnnotations(node, autoSplitGenerationPrompt(node, planItem, planIndex, confirmedAutoSplitPlan.length, Boolean(motherReference)), references, referenceList)
             : batchSource.prompt;
           pending.prompt = planItem ? generatorPromptWithAnnotations(node, planItem.prompt, references) : batchSource.prompt;
           pending.generationPrompt = generatedPrompt;
@@ -19198,9 +19369,7 @@
         pending.status = pending.outputRatioMismatch
           ? `接口返回 ${finalWidth}×${finalHeight}，与所选 ${targetSize.replace("x", "×")} 的比例不符；已保留完整原图，请检查模型或重试。`
           : sourceNode.type === "outpaint" && outpaintComposition.sourcePreserved === false
-          ? (outpaintComposition.reason === "ratio"
-            ? `接口返回 ${finalWidth}×${finalHeight}，与扩图画布比例不符；已保留完整结果，原图位置可能变化，请检查后下载。`
-            : "接口重绘了原图区域，已保留完整生成画面以避免矩形拼接。原图内容可能有变化，请检查后下载。")
+          ? "扩图已按所选尺寸保存，并还原了原图主体。请检查延展区域的边缘衔接。"
           : sourceNode.type === "png"
           ? (apiResult.fromApi ? "透明 PNG 已生成，可放大预览、收藏和下载。" : "透明 PNG 演示图已生成，可下载测试。")
           : apiResult.fromApi ? `接口生成完成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。` : "演示生成完成，可下载。";
@@ -20291,7 +20460,7 @@ ${formatInstruction}`;
       const requestedSize = node._targetSize || sizeFromRatio(node.ratio, node.resolution, references, { customWidth: node.customWidth, customHeight: node.customHeight });
       const { imageConfig, size: targetSize } = nanoBananaImageSettings(node, requestedSize);
       const inputReferences = node.type === "outpaint" && references[0]?.url
-        ? [{ url: (await createOutpaintGuide(references[0], requestedSize, node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets)).imageUrl }]
+        ? [{ url: (await createOutpaintGuide(references[0], requestedSize, node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets, targetSize)).imageUrl }]
         : references;
       const parts = [{
         text: [
@@ -20470,9 +20639,7 @@ ${formatInstruction}`;
       // Unsupported masked edits are rejected before request construction.
       const imageModel = selectedImageModel;
       const grokImageModel = isGrokImageModel(imageModel);
-      const orderedImageReferences = markupReference ? [markupReference, ...references.filter(item => item !== markupReference)] : maskedReference
-        ? [maskedReference, ...references.filter((item) => item !== maskedReference)]
-        : references;
+      const orderedImageReferences = editReferenceOrder(references,markupReference || maskedReference);
       const imagePrompt = node.type === "png" && transparentPngRequested
         ? transparentEditPrompt
         : [
@@ -20554,7 +20721,7 @@ ${formatInstruction}`;
       }
 
       if (node.type === "outpaint" && references[0]?.url) {
-        const guide = await createOutpaintGuide(references[0], guideSize, node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets);
+        const guide = await createOutpaintGuide(references[0], guideSize, node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets, /^\d+x\d+$/.test(imagePayload.size) ? imagePayload.size : targetSize);
         const imageFile = await referenceToFile({ url: guide.imageUrl }, 0);
         if (!imageFile) throw new Error("无法准备扩图画布，请重新上传原图。");
         const form = new FormData();
@@ -21629,7 +21796,7 @@ ${formatInstruction}`;
       });
     }
 
-    async function createOutpaintGuide(reference, targetSize, direction, amount, customInsets = null) {
+    async function createOutpaintGuide(reference, targetSize, direction, amount, customInsets = null, nativeSize = targetSize) {
       if (!reference?.url) throw new Error("扩图缺少原图。请重新上传或连接图片节点。");
       const original = await loadCanvasImage(reference.url);
       try {
@@ -21638,18 +21805,23 @@ ${formatInstruction}`;
           width: original.image.naturalWidth,
           height: original.image.naturalHeight
         }, direction, amount, customInsets);
-        const placement = outpaintPlacement(frame, expected);
+        const native = parseSize(nativeSize);
+        const scale = Math.min(native.width / expected.width, native.height / expected.height);
+        const fitted = {width:Math.max(1,Math.round(expected.width*scale)),height:Math.max(1,Math.round(expected.height*scale))};
+        const placement = outpaintPlacement(frame, fitted);
+        placement.x += Math.floor((native.width-fitted.width)/2);
+        placement.y += Math.floor((native.height-fitted.height)/2);
         const canvas = document.createElement("canvas");
-        canvas.width = expected.width;
-        canvas.height = expected.height;
+        canvas.width = native.width;
+        canvas.height = native.height;
         canvas.getContext("2d").drawImage(original.image, placement.x, placement.y, placement.width, placement.height);
         const mask = document.createElement("canvas");
-        mask.width = expected.width;
-        mask.height = expected.height;
+        mask.width = native.width;
+        mask.height = native.height;
         const maskCtx = mask.getContext("2d");
         maskCtx.fillStyle = "#ffffff";
         maskCtx.fillRect(placement.x, placement.y, placement.width, placement.height);
-        fadeOutpaintOriginalEdges(maskCtx, placement, expected);
+        fadeOutpaintOriginalEdges(maskCtx, placement, native);
         return { imageUrl: canvas.toDataURL("image/png"), maskUrl: mask.toDataURL("image/png") };
       } finally {
         original.release();
@@ -21841,8 +22013,12 @@ ${formatInstruction}`;
         if (Math.abs(returnedRatio - targetRatio) / targetRatio > .02) {
           layer = outpaintLetterbox(generated.image,original.image,placement,expected);
           if (!layer) {
-            if (compositionInfo) Object.assign(compositionInfo,{sourcePreserved:false,reason:"ratio"});
-            return generatedSrc;
+            // The guide fits inside a native-ratio canvas. Remove the model-side margins.
+            const cropScale = Math.min(generated.image.naturalWidth / expected.width, generated.image.naturalHeight / expected.height);
+            const cw = expected.width * cropScale, ch = expected.height * cropScale;
+            layer = document.createElement("canvas");
+            layer.width = expected.width; layer.height = expected.height;
+            layer.getContext("2d").drawImage(generated.image,(generated.image.naturalWidth-cw)/2,(generated.image.naturalHeight-ch)/2,cw,ch,0,0,expected.width,expected.height);
           }
         }
         const canvas = document.createElement("canvas");
@@ -21854,7 +22030,7 @@ ${formatInstruction}`;
           compositionInfo.sourcePreserved = !redrawn;
           if (redrawn) compositionInfo.reason = "redrawn";
         }
-        blendOutpaintSource(ctx,original.image,placement,expected,redrawn);
+        blendOutpaintSource(ctx,original.image,placement,expected,false);
         return canvas.toDataURL("image/png");
       } finally {
         generated.release();
@@ -22325,6 +22501,9 @@ ${formatInstruction}`;
     }
 
     function openLightbox(src, options = {}) {
+      const canUseImage = ['image','paint'].includes(options.mode || 'image') && !(typeof isAnnotationStudio !== 'undefined' && isAnnotationStudio);
+      document.getElementById('sendToPointEdit').hidden = !canUseImage;
+      document.getElementById('copyAsReference').hidden = !canUseImage;
       lightboxScale = 1;
       lightboxPan = { x: 0, y: 0 };
       activeLightbox = {
@@ -22892,6 +23071,7 @@ ${formatInstruction}`;
       return JSON.stringify({
         ...rest,
         taskControls: canvasTaskRenderKey(node),
+        drawingCatalogRevision:["generator","outpaint","style","upscale","png","psd"].includes(node.type) ? drawingCatalogRevision : undefined,
         displayOrdinal: node.type === "image" ? imageNodeOrdinal(node) : 0,
         upstream,
         mediaUrl: compactMediaRenderKey(mediaUrl),
@@ -25966,5 +26146,6 @@ ${formatInstruction}`;
   <script src="./batch-image.js"></script>
   <link rel="stylesheet" href="./point-edit-canvas.css">
   <script src="./point-edit-canvas.js"></script>
+<script src="./canvas-image-actions.js"></script>
 </body>
 </html>

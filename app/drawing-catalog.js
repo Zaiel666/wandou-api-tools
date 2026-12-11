@@ -1,8 +1,8 @@
 (function(root){
   'use strict';
   const vendors=[
-    ['OpenAI',/openai|gpt[-_. ]?image|chatgpt|dall[-_. ]?e/i],
     ['Google',/google|gemini|imagen|nano[-_. ]?banana|bananer/i],
+    ['OpenAI',/openai|gpt[-_. ]?image|chatgpt|dall[-_. ]?e/i],
     ['字节跳动',/bytedance|seedream|doubao|volcengine/i],
     ['xAI',/\bxai\b|grok/i],['Black Forest Labs',/black forest|\bflux/i],
     ['Ideogram',/ideogram/i],['Recraft',/recraft/i],['阿里巴巴',/alibaba|qwen|wanx/i]
