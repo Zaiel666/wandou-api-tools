@@ -15,8 +15,8 @@ using System.Web.Script.Serialization;
 
 [assembly: AssemblyTitle("豌豆工作站安装程序")]
 [assembly: AssemblyProduct("豌豆工作站")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.0.1.0")]
+[assembly: AssemblyFileVersion("3.0.1.0")]
 public static class LocalInstallerCore {
     public static void EnableLongPaths(){
         AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling",false);
@@ -50,7 +50,7 @@ public static class LocalInstallerCore {
             using(var hash=SHA256.Create())if(BitConverter.ToString(hash.ComputeHash(input)).Replace("-","").ToLowerInvariant()!=InstallBuild.Sha256)throw new IOException("请重新获取完整安装包。");
             input.Position=0;
             using(var archive=new ZipArchive(input,ZipArchiveMode.Read,true,Encoding.UTF8)){
-                if(archive.Entries.Count!=manifest.Count||manifest.Count!=500)throw new IOException("文件清单不完整。");
+                if(archive.Entries.Count!=manifest.Count||manifest.Count<1)throw new IOException("文件清单不完整。");
                 int i=0;
                 foreach(var item in archive.Entries){
                     var name=item.FullName.Replace('\\','/');
@@ -88,77 +88,47 @@ public static class LocalInstallerCore {
         }
     }
 
-    public static void CreateShortcuts(string target, string desktop, string menu)
-    {
-        var saved = new Dictionary<string,byte[]>(); var outputs = new List<string>();
-        object shell = null;
-        try
-        {
-            shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
-            foreach (var folder in new[] { desktop, menu })
-            {
-                Directory.CreateDirectory(folder); var link = Path.Combine(folder,"豌豆工作站 3.0.lnk"); if(File.Exists(link))throw new IOException("已有同名快捷方式，未覆盖。");
-                saved[link] = File.Exists(link) ? File.ReadAllBytes(link) : null; outputs.Add(link);
-                object shortcut = shell.GetType().InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[] {link});
-                try
-                {
-                    shortcut.GetType().InvokeMember("TargetPath",BindingFlags.SetProperty,null,shortcut,new object[]{Path.Combine(target,"豌豆工作站.exe")});
-                    shortcut.GetType().InvokeMember("WorkingDirectory",BindingFlags.SetProperty,null,shortcut,new object[]{target});
-                    shortcut.GetType().InvokeMember("Description",BindingFlags.SetProperty,null,shortcut,new object[]{"豌豆工作站 桌面版"});
-                    shortcut.GetType().InvokeMember("Save",BindingFlags.InvokeMethod,null,shortcut,null);
-                    if (!File.Exists(link)) throw new IOException("未能创建快捷方式。");
+    [STAThread]
+    public static int Main(){
+        EnableLongPaths();
+        string work=Path.Combine(Path.GetTempPath(),"wd-installer-"+Guid.NewGuid().ToString("N"));
+        string program=Path.Combine(work,"program");
+        string list=Path.Combine(work,"hashes.txt");
+        try{
+            Directory.CreateDirectory(work);
+            var asm=Assembly.GetExecutingAssembly();
+            using(var input=asm.GetManifestResourceStream("wandou.package.zip"))Install(input,program,p=>{},dir=>{});
+            using(var table=asm.GetManifestResourceStream("hashes.txt"))
+            using(var file=File.Open(list,FileMode.CreateNew,FileAccess.Write)){table.CopyTo(file);}
+            string hash;
+            using(var alg=SHA256.Create())hash=BitConverter.ToString(alg.ComputeHash(File.ReadAllBytes(list))).Replace("-","").ToLowerInvariant();
+            var info=new ProcessStartInfo(Path.Combine(program,"豌豆工作站.exe"),"--wandou-installer --check-list="+hash);
+            info.WorkingDirectory=program;info.UseShellExecute=false;
+            info.EnvironmentVariables.Remove("ELECTRON_RUN_AS_NODE");
+            using(var child=Process.Start(info)){child.WaitForExit();return child.ExitCode;}
+        }catch(Exception e){MessageBox.Show(e.Message,"豌豆工作站 · 安装未完成",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
+        finally{
+            // Delete only files in our verified embedded file list at this random path.
+            try{
+                PlainParents(program);
+                var dirs=new HashSet<string>();
+                using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("hashes.txt"))
+                using(var lines=new StreamReader(input,Encoding.UTF8)){
+                    string line;
+                    while((line=lines.ReadLine())!=null){
+                        string name=Path.GetFullPath(Path.Combine(program,line.Substring(66)));
+                        if(!name.StartsWith(program+"\\",StringComparison.OrdinalIgnoreCase))continue;
+                        string dir=Path.GetDirectoryName(name);
+                        PlainParents(dir);
+                        try{File.Delete(name);}catch{}
+                        while(dir.Length>program.Length){dirs.Add(dir);dir=Path.GetDirectoryName(dir);}
+                    }
                 }
-                finally { if (System.Runtime.InteropServices.Marshal.IsComObject(shortcut)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shortcut); }
-            }
+                var ordered=new List<string>(dirs);ordered.Sort((x,y)=>y.Length.CompareTo(x.Length));
+                foreach(var item in ordered)try{Directory.Delete(item,false);}catch{}
+                File.Delete(list);Directory.Delete(program,false);Directory.Delete(work,false);
+            } catch{}
         }
-        catch { foreach(var link in outputs) { if (saved[link] == null) File.Delete(link); else File.WriteAllBytes(link,saved[link]); } throw; }
-        finally { if(shell!=null && System.Runtime.InteropServices.Marshal.IsComObject(shell)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell); }
     }
 }
-
-internal sealed class InstallerWindow : Form
-{
-    TextBox location = new TextBox(); Label status = new Label(); Button browse = new Button(), install = new Button(); ProgressBar progress = new ProgressBar(); bool running;
-    public InstallerWindow()
-    {
-        Text = "豌豆工作站 安装 · " + InstallBuild.Version; Font = new Font("Microsoft YaHei",10); ClientSize = new Size(640,430); MinimumSize = new Size(580,440); StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.Dpi;
-        var layout = new TableLayoutPanel { Dock=DockStyle.Fill,Padding=new Padding(24),RowCount=7,ColumnCount=1 };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute,45)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,72)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,45)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,72)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,25)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,100)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,45));
-        layout.Controls.Add(new Label {Text="将豌豆工作站 安装到你选择的位置",Font=new Font(Font.FontFamily,16,FontStyle.Bold),Dock=DockStyle.Fill},0,0);
-        layout.Controls.Add(new Label {Text="下方是程序安装位置，可以更改。首次使用会提示实际数据位置。\n保存画布后，在项目名对应的文件夹中打开“原图快捷方式”查找图片。",Dock=DockStyle.Fill},0,1);
-        var row = new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2}; row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,100)); location.Dock=DockStyle.Fill; location.Text=DefaultDirectory(); browse.Text="选择目录…"; browse.Dock=DockStyle.Fill; row.Controls.Add(location,0,0); row.Controls.Add(browse,1,0); layout.Controls.Add(row,0,2);
-        layout.Controls.Add(new Label {Text="3.0 与 2.0、内测版独立安装，旧项目保持原样。\n请选用新的空文件夹。首次启动后可在存储设置中查看项目和原图的实际位置。",Dock=DockStyle.Fill},0,3);
-        progress.Dock=DockStyle.Fill;layout.Controls.Add(progress,0,4);status.Dock=DockStyle.Fill;status.Text="选择专用文件夹。安装前请正常保存并关闭已打开的软件。";layout.Controls.Add(status,0,5);install.Text="安装";install.Dock=DockStyle.Right;install.Width=120;layout.Controls.Add(install,0,6);Controls.Add(layout);
-        browse.Click += delegate { using(var chooser=new FolderBrowserDialog {Description="选择安装父目录；会在其中使用“豌豆工作站”文件夹",ShowNewFolderButton=true}) if(chooser.ShowDialog(this)==DialogResult.OK) location.Text=Path.Combine(chooser.SelectedPath,"豌豆工作站"); };
-        install.Click += async delegate { if(install.Tag==null)await RunInstall(); };
-        FormClosing += delegate(object sender,FormClosingEventArgs e) { if(running)e.Cancel=true; };
-    }
-    static string DefaultDirectory() {
-        return Directory.Exists(@"D:\") ? @"D:\AI\Apps\豌豆工作站" : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","豌豆工作站");
-    }
-    async Task RunInstall()
-    {
-        running=true;install.Enabled=browse.Enabled=location.Enabled=false;var target=location.Text;status.Text="正在检查安装包和目标目录…";
-        try
-        {
-            var backup=await Task.Run(()=>{
-                using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("wandou.package.zip"))
-                {
-                    if(input==null)throw new IOException("安装包资源缺失。");
-                    using(var hash=SHA256.Create())if(BitConverter.ToString(hash.ComputeHash(input)).Replace("-","").ToLowerInvariant()!=InstallBuild.Sha256)throw new IOException("安装包完整性校验失败，请重新获取完整安装包。");
-                    input.Position=0;
-                    return LocalInstallerCore.Install(input,target,p=>BeginInvoke(new Action(()=>{progress.Value=p;status.Text="正在安装… "+p+"%";})),p=>LocalInstallerCore.CreateShortcuts(p,Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"豌豆工作站")));
-                }
-            });
-            status.Text="安装完成。桌面和开始菜单均已创建快捷方式。"+(backup.Length>0?"\n旧程序备份："+backup:"");install.Text="打开软件";install.Enabled=true;
-            // The completed window becomes a launch action; no automatic paid/network operation.
-            install.Click += delegate { try { Process.Start(new ProcessStartInfo(Path.Combine(target,"豌豆工作站.exe")){WorkingDirectory=target,UseShellExecute=true}); Close(); }catch(Exception e){MessageBox.Show(this,e.Message,"无法启动");} };
-            install.Tag="done";
-        }
-        catch(Exception ex){status.Text="安装未完成："+ex.Message;install.Enabled=browse.Enabled=location.Enabled=true;}
-        finally {running=false;}
-    }
-    [STAThread] static void Main() { LocalInstallerCore.EnableLongPaths();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new InstallerWindow()); }
-}
-
-internal static class InstallBuild { public const string Version="3.0.0",Sha256="5469d68a4b957d6baf093e76c8ca454229b819c4ef23554d8b718967f5c2da2e"; }
+internal static class InstallBuild { public const string Sha256="__ZIP_HASH__"; }

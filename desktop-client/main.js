@@ -72,9 +72,14 @@ function defaultPreviewBase(){
     throw error;
   }
 }
-const previewBase = process.env.WANDOU_TEST_USER_DATA_DIR || defaultPreviewBase();
-const previewRoot = process.env.WANDOU_TEST_USER_DATA_DIR ||
-  (process.env.WANDOU_SIDE_REVIEW==='1'?path.join(previewBase,'独立试用'):previewBase);
+const upgrade=require('./upgrade-library.cjs');
+const override=process.env.WANDOU_TEST_USER_DATA_DIR;
+const dataFile=path.join(path.dirname(process.execPath),'工作站数据位置.json');
+const customBase=fs.existsSync(dataFile)?JSON.parse(fs.readFileSync(dataFile,'utf8')).root:null;
+const legacyLaunch=path.basename(process.execPath)==='豌豆AI工具.exe' && path.basename(path.dirname(process.execPath))==='程序文件';
+const previewBase = override || (legacyLaunch?path.dirname(process.execPath):customBase||defaultPreviewBase());
+const upgradePlan=upgrade.plan({app,exe:legacyLaunch&&!override?fs.realpathSync.native(process.execPath):process.execPath,base:previewBase,testRoot:override});
+const previewRoot=process.env.WANDOU_SIDE_REVIEW==='1'?path.join(previewBase,'独立试用'):upgradePlan.root;
 const previewProfile = path.join(previewRoot, '偏好设置');
 fs.mkdirSync(previewProfile, {recursive:true});
 app.setPath('userData',previewProfile);
@@ -95,11 +100,12 @@ function reportProjectStorageProgress(state) {
   }
 }
 const projectInstallRoot = previewRoot;
-const projectStorage = require('./project-storage.cjs')({
+const openProjectStorage = () => require('./project-storage.cjs')({
   legacyRoot: app.getPath('userData'), installRoot: projectInstallRoot,
   onProgress: reportProjectStorageProgress,
   isBrowserSessionActive: () => Boolean(applicationSession)
 });
+let projectStorage=openProjectStorage();
 const browserSessionStorage = require('./browser-session-storage.cjs')({
   legacyProfileRoot: app.getPath('userData'),
   projectRoot: () => projectStorage.root(),
@@ -2275,6 +2281,27 @@ handleDesktop('desktop:request-project-storage-migration',(event,payload={})=>{
 
 app.whenReady().then(async () => {
   if(!primaryInstance)return;
+  if(upgradePlan.legacy && previewRoot===upgradePlan.root){
+    for(;;){
+      try {
+        let view;
+        try{
+          if(!fs.existsSync(path.join(previewProfile,'升级记录.json'))){
+            view=await require('./setup-window.cjs')({busy:()=>true,call:()=>({upgrading:true})});
+          }
+          await upgrade.migrate(upgradePlan,{progress:message=>{
+            const m=message.match(/(\d+) \/ (\d+)$/);
+            const pct=m?Math.floor((message.includes('恢复')?50:0)+50*Number(m[1])/Number(m[2])):0;
+            view?.update({message,pct})
+          },link:shell});
+        }finally{if(view&&!view.win.isDestroyed())view.win.destroy()}
+        projectStorage=openProjectStorage();break;
+      } catch(e) {
+        const result=await dialog.showMessageBox({type:'error',title:'旧项目未迁移',message:'已保留旧项目，未打开空白工作台。',detail:e.message,buttons:['重试','退出'],defaultId:0,cancelId:1});
+        if(result.response!==0){app.quit();return}
+      }
+    }
+  }
   meigen.start();
   while(true){
     try{await projectStorage.prepareStartup();await projectStorage.available();break;}
