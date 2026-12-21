@@ -1,0 +1,39 @@
+name: Verify public Windows release 3.0.1
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published version
+        required: true
+        default: v3.0.1
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Anonymous download and verify 7 public assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -q --proto '=https' --proto-redir '=https' --max-time 200 -fsSL --retry 2 -o update-manifest.json 'https://github.com/Zaiel666/wandou-api-tools/releases/download/v3.0.1/update-manifest.json'
+          test $(stat -c%s update-manifest.json) = 634
+          echo '2dbe1e4977aedb7d96cef73cff39f83e30b27c253e8c5d8631ccd0ff6d081270  update-manifest.json' | sha256sum --check
+          curl -q --proto '=https' --proto-redir '=https' --max-time 200 -fsSL --retry 2 -o wandou-ai-tools-windows-x64.zip 'https://github.com/Zaiel666/wandou-api-tools/releases/download/v3.0.1/wandou-ai-tools-windows-x64.zip'
+          test $(stat -c%s wandou-ai-tools-windows-x64.zip) = 254519621
+          echo '4d30c21281df60aab8461f0606638369e4e4a7d801ef139c80ea23ed3fe84baa  wandou-ai-tools-windows-x64.zip' | sha256sum --check
+          curl -q --proto '=https' --proto-redir '=https' --max-time 200 -fsSL --retry 2 -o wandou-ai-tools-windows-x64.zip.sha256 'https://github.com/Zaiel666/wandou-api-tools/releases/download/v3.0.1/wandou-ai-tools-windows-x64.zip.sha256'
+          test $(stat -c%s wandou-ai-tools-windows-x64.zip.sha256) = 99
+          echo 'da3b5e6fa7a49df594608a014cccc17a4c86e5c210a78b4fbd8aee4b2b2ddbcb  wandou-ai-tools-windows-x64.zip.sha256' | sha256sum --check
+          curl -q --proto '=https' --proto-redir '=https' --max-time 200 -fsSL --retry 2 -o wandou-studio-setup-3.0.1.exe 'https://github.com/Zaiel666/wandou-api-tools/releases/download/v3.0.1/wandou-studio-setup-3.0.1.exe'
+          test $(stat -c%s wandou-studio-setup-3.0.1.exe) = 254504448
+          echo '9f6e5889e9072c4d67782d420a73009b04d59276b883fb17dd2359e0fbe10bd3  wandou-studio-setup-3.0.1.exe' | sha256sum --check
+          curl -q --proto '=https' --proto-redir '=https' --max-time 200 -fsSL --retry 2 -o wandou-studio-setup-3.0.1.exe.sha256 'https://github.com/Zaiel666/wandou-api-tools/releases/download/v3.0.1/wandou-studio-setup-3.0.1.exe.sha256'
+          test $(stat -c%s wandou-studio-setup-3.0.1.exe.sha256) = 97
+          echo '81ebde078eecd3893848283bed803a56d947536a146ea17a0a0e408bbe4b2bd0  wandou-studio-setup-3.0.1.exe.sha256' | sha256sum --check
+          curl -q --proto '=https' --proto-redir '=https' --max-time 200 -fsSL --retry 2 -o wandou-studio-windows-3.0.1.zip 'https://github.com/Zaiel666/wandou-api-tools/releases/download/v3.0.1/wandou-studio-windows-3.0.1.zip'
+          test $(stat -c%s wandou-studio-windows-3.0.1.zip) = 254176626
+          echo '1e72e4183443d8d1b3fedf14379259e4e3941b497e4da8203eaba18c71cc73ab  wandou-studio-windows-3.0.1.zip' | sha256sum --check
+          curl -q --proto '=https' --proto-redir '=https' --max-time 200 -fsSL --retry 2 -o wandou-studio-windows-3.0.1.zip.sha256 'https://github.com/Zaiel666/wandou-api-tools/releases/download/v3.0.1/wandou-studio-windows-3.0.1.zip.sha256'
+          test $(stat -c%s wandou-studio-windows-3.0.1.zip.sha256) = 99
+          echo '29da50fcd28ef60af2b2b80709d030c10c175c554d3a0b1389c4db2e09281e05  wandou-studio-windows-3.0.1.zip.sha256' | sha256sum --check
