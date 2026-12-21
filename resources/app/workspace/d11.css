@@ -1,0 +1,14 @@
+/* Keep the template list scrollable within its original column. */
+#tpl-grid { overflow-y:auto; min-height:0; align-content:start; grid-auto-rows:max-content; }
+#tpl-grid .tpl-card { min-height:max-content; }
+@media(min-width:1024px) {
+  main > .grid { height:max(570px,calc(100dvh - 150px)); }
+  main > .grid > * { min-height:0; min-width:0; overflow-y:auto; }
+  main > .grid > aside:last-of-type > * { flex-shrink:0; }
+  #tpl-grid { flex:1; }
+}
+@media(max-width:1023px) {
+  #tpl-grid { max-height:clamp(145px,26dvh,285px); }
+  #tpl-grid .tpl-card > :first-child { height:110px; aspect-ratio:auto; }
+  #tpl-grid .tpl-card canvas { object-fit:contain; }
+}

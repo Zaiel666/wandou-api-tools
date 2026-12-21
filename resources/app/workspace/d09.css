@@ -1,0 +1,14 @@
+[data-asset-filter]{position:relative}
+[data-asset-filter] select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+[data-asset-filter]:focus-within,#assets button[aria-pressed=true],[aria-label="批量管理"][aria-pressed=true]{outline:2px solid rgb(var(--wd-primary));outline-offset:1px}
+#asset-search{width:clamp(100px,14vw,240px);min-width:0}
+#assets button{min-width:0}
+#assets button[data-fallback]:before{content:attr(data-fallback);display:block;overflow-wrap:anywhere;padding:.45rem;font-size:12px}
+#assets img:not([src]){display:none}
+#asset-preview{margin:auto;max-width:92vw;max-height:92vh}
+#asset-preview::backdrop{background:rgb(0 0 0 / .6)}
+#asset-preview :is(img,video){display:block;max-width:85vw;max-height:74vh;object-fit:contain;margin:auto}
+#asset-preview audio{max-width:80vw}
+#asset-preview strong{display:block;max-width:76vw;min-width:0;overflow-wrap:anywhere;white-space:normal}
+#asset-preview button{white-space:nowrap}
+@media(max-width:1130px){.src-tab:first-child{flex-shrink:0}.src-tab~button{flex-shrink:0}.type-tab,[data-asset-filter]{white-space:nowrap}}

@@ -1,0 +1,15 @@
+#wm-mask { position:absolute; touch-action:none; z-index:12; cursor:crosshair; opacity:.52; }
+#compare-stage[data-paint] #split-range { pointer-events:none; }
+#compare-stage[data-paint] #split-divider { display:none; }
+#before-img, #after-img { box-shadow:none; }
+
+@media(max-width:1100px) {
+  body .h-14:has(.mode-tab) { padding-inline:12px; gap:6px; }
+  body .h-14:has(.mode-tab) button { padding-inline:8px; white-space:nowrap; }
+  body .h-14:has(.mode-tab) h1 + span { white-space:nowrap; }
+}
+#compare-stage { min-height: min(420px,calc(100dvh - 240px)); }
+@media(max-height:490px) {
+  #compare-stage { min-height:250px; }
+  div:has(> #compare-stage) { overflow-y:auto; }
+}

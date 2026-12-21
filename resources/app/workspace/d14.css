@@ -1,0 +1,4 @@
+#audio-name { max-width: min(24vw,230px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#seek { cursor:pointer; }
+#view-asr > *, #view-tts > * { flex-shrink:0; }
+#transcript { resize:vertical; }

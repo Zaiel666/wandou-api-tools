@@ -445,3 +445,149 @@ button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   .tab-list { max-width: 54vw; }
   .tab { min-width: 102px; max-width: 160px; }
 }
+
+/* D03A · live tabs, with the native Windows caption buttons at the right. */
+.desktop-bar {
+  --caption-surface: #fff;
+  --caption-active: #f0f2f7;
+  --caption-hover: rgb(232 235 242 / 60%);
+  --caption-text: #191b26;
+  --caption-secondary: #454839;
+  --caption-outline: #c5c8b4;
+  --caption-muted: #757967;
+  --caption-accent: #8ce248;
+  height: 40px;
+  gap: 4px;
+  padding: 0 max(150px, calc(100% - env(titlebar-area-width, 100%) + 12px)) 0 12px;
+  border-bottom: 1px solid var(--caption-outline);
+  background: var(--caption-surface);
+}
+html[data-theme="dark"] .desktop-bar {
+  --caption-surface: #0b0e18;
+  --caption-active: #191b26;
+  --caption-hover: #1d1f2a;
+  --caption-text: #e6e8f0;
+  --caption-secondary: #a9aab9;
+  --caption-outline: #2e303c;
+  --caption-muted: #a9aab9;
+  --caption-accent: #c9eb76;
+}
+.desktop-bar + .views { height: calc(100% - 40px); }
+.desktop-bar .brand, .desktop-bar .tab {
+  gap: 8px;
+  padding: 0 12px;
+  height: 32px;
+  flex: 0 0 auto;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  color: var(--caption-secondary);
+  background: transparent;
+  transition: color .12s, background .12s;
+}
+.desktop-bar .brand, .desktop-bar .tab-label {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: .2px;
+}
+.home-dot, .desktop-bar .tab.active::before {
+  content: "";
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--caption-accent);
+}
+.brand:not(.active) .home-dot { display: none; }
+.desktop-bar .tab-list { gap: 4px; max-width: none; overflow-y: hidden; }
+.desktop-bar .tab-list:not(:has(.tab:not(.home-tab))) { display: none; }
+.desktop-bar .tab { max-width: min(240px, 46vw); }
+.desktop-bar .tab-close {
+  flex: 0 0 18px;
+  height: 18px;
+  border-radius: 6px;
+  color: var(--caption-muted);
+}
+.desktop-bar .tab-close:hover { background: transparent; color: var(--caption-text); }
+#newTabButton {
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--caption-secondary);
+  border: 0;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.desktop-bar .brand:hover, .desktop-bar .tab:hover, #newTabButton:hover {
+  color: var(--caption-text);
+  background: var(--caption-hover);
+}
+.desktop-bar .brand.active, .desktop-bar .tab.active {
+  background: var(--caption-active);
+  border-color: var(--caption-outline);
+  color: var(--caption-text);
+}
+.desktop-bar .window-drag-region { min-width: clamp(36px, 7vw, 100px); }
+.desktop-bar button:focus-visible { outline: 2px solid var(--caption-accent); outline-offset: -2px; }
+.tab-more {
+  display: grid;
+  place-items: center;
+  flex: 0 0 20px;
+  height: 20px;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--caption-secondary);
+  cursor: pointer;
+}
+.tab-more:hover, .tab-more[aria-expanded="true"] {
+  background: var(--caption-surface);
+  color: var(--caption-text);
+}
+.tab-label[role="tab"]:focus-visible { outline: 2px solid var(--caption-accent); }
+#webTabMenu {
+  -webkit-app-region: no-drag;
+  position: fixed;
+  width: min(176px, 100vw - 16px);
+  max-height: calc(100vh - 50px);
+  overflow: auto;
+  padding: 5px;
+  background: var(--caption-surface);
+  color: var(--caption-text);
+  border-radius: 9px;
+  border: 1px solid var(--caption-outline);
+  box-shadow: 0 5px 16px #191b261a;
+  z-index: 2;
+}
+#webTabMenu:has([data-web-action="preview"]) { width: min(154px, 100vw - 16px); }
+#webTabMenu button {
+  display: block;
+  padding: 0 11px;
+  color: inherit;
+  font-size: 13px;
+  width: 100%;
+  height: 34px;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  text-align: left;
+  cursor: pointer;
+}
+#webTabMenu button:is(:hover,:focus-visible) { background: var(--caption-hover); }
+#webTabMenu button:last-child {
+  margin-top: 5px;
+  position: relative;
+}
+#webTabMenu button:last-child::before {
+  content: "";
+  position: absolute;
+  inset: -3px 5px auto;
+  border-top: 1px solid var(--caption-outline);
+}

@@ -1,0 +1,99 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="stylesheet" href="./workspace.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>D20 自动更新与检测新版 · 豌豆 AI 创作空间</title>
+  
+  
+  
+  
+  
+  
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Geist', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; }
+    .material-symbols-rounded { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; line-height: 1; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+<link rel="stylesheet" href="./common.css"><script defer="" src="./common.js"></script></head>
+<body class="bg-light-background text-light-on-background flex flex-col relative selection:bg-light-primary selection:text-light-on-primary" data-page="d20">
+
+  <!-- 桌面工作台背景壳（不打断用户当前作图） -->
+  
+
+  <div class="flex-1 flex min-h-0 opacity-45 pointer-events-none select-none">
+    <aside class="hidden lg:flex w-[228px] shrink-0 bg-light-surface-container-lowest border-r border-light-outline-variant flex-col py-4 px-3 space-y-4">
+      <div class="flex items-center gap-2.5 px-2.5 pb-3 border-b border-light-outline-variant/60">
+        <img alt="豌豆 AI" class="w-7 h-7 rounded-sm shrink-0" src="../stitch/logo.png">
+        <div>
+          <div class="font-headline text-title-md text-light-on-surface">豌豆 AI</div>
+          <div class="text-[11px] text-light-on-surface-variant font-mono">DESKTOP STUDIO</div>
+        </div>
+      </div>
+      <div class="space-y-1.5 px-1">
+        <div class="h-8 rounded-DEFAULT bg-light-surface-container-high"></div>
+        <div class="h-8 rounded-DEFAULT bg-light-surface-container-low"></div>
+        <div class="h-8 rounded-DEFAULT bg-light-surface-container-low"></div>
+      </div>
+    </aside>
+    <main class="flex-1 p-8 space-y-6">
+      <div class="grid grid-cols-4 gap-3">
+        <div class="h-20 rounded-md bg-light-surface-container-low border border-light-outline-variant"></div>
+        <div class="h-20 rounded-md bg-light-surface-container-low border border-light-outline-variant"></div>
+        <div class="h-20 rounded-md bg-light-surface-container-low border border-light-outline-variant"></div>
+        <div class="h-20 rounded-md bg-light-surface-container-low border border-light-outline-variant"></div>
+      </div>
+      <div class="h-80 rounded-xl bg-light-surface-container-low border border-light-outline-variant"></div>
+    </main>
+  </div>
+
+  <!-- 中央交互演示面板：完整呈现后台自动更新 4 个阶段 -->
+  <div class="fixed inset-0 z-40 bg-light-surface-container-lowest/50 flex flex-col items-center justify-center p-6">
+    <!-- 状态切换条 -->
+    
+
+    <!-- 自动更新主卡片 -->
+    <div class="w-full max-w-[540px] rounded-xl bg-light-surface-container-low/95 border border-light-outline-variant/60 p-6 shadow-xl space-y-5">
+      <div class="flex items-center justify-between pb-3 border-b border-light-outline-variant/50">
+        <div class="flex items-center gap-2.5">
+          <span class="material-symbols-rounded text-[20px] text-light-secondary">system_update</span>
+          <h1 class="font-headline text-headline-md text-light-on-surface">自动更新中心</h1>
+        </div>
+        <span class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high font-mono text-mono-sm text-light-on-surface-variant">v3.0.0</span>
+      </div>
+
+      <!-- 阶段 1：后台检测新版 -->
+      <div id="upd-stage-1" class="space-y-4">
+        <div class="rounded-lg bg-light-surface-container/80 border border-light-outline-variant/50 p-4 flex items-center gap-3.5">
+          <span class="material-symbols-rounded text-[24px] text-light-secondary animate-spin">sync</span>
+          <div>
+            <div class="font-title text-title-md text-light-on-surface">正在后台静默检测新版本...</div>
+            <div class="font-body text-body-sm text-light-on-surface-variant mt-0.5"></div>
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <button type="button" class="h-9 px-4 rounded-DEFAULT bg-light-primary text-light-on-primary font-label text-label-sm">重新检查</button>
+        </div>
+      </div>
+
+      <!-- 阶段 2：后台静默下载中（默认展示） -->
+      
+
+      <!-- 阶段 3：下载完成，自动/重启安装 -->
+      
+
+      <!-- 阶段 4：自动替换升级 -->
+      
+    </div>
+  </div>
+
+  <!-- 右下角静默后台下载胶囊提示（不打断作图时在工作台角落显示） -->
+  <div class="fixed bottom-5 right-5 z-50 rounded-full bg-light-surface-container-low/95 border border-light-primary/40 px-4 py-2 shadow-xl flex items-center gap-2.5">
+    <span class="w-2 h-2 rounded-full bg-light-primary"></span>
+    <span class="font-label text-label-sm text-light-on-surface">后台静默更新 v2.1.0</span>
+    <span class="font-mono text-mono-sm text-light-secondary tabular-nums">64%</span>
+  </div>
+
+  
+
+
+</body></html>

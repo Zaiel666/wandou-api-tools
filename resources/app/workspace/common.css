@@ -1,0 +1,20 @@
+html,body{height:100%;min-height:0}
+body>div.flex-1{min-height:0}
+body:is([data-page=d04c],[data-page=d08],[data-page=d09],[data-page=d10],[data-page=d16])>div.flex-1>aside{display:flex;overflow:auto}
+body>div.flex-1>aside>div.overflow-y-auto:first-child{min-height:0}
+body>div.flex-1>aside>div.overflow-y-auto:first-child+div{flex:none}
+body[data-page=d04c] main{overflow-y:auto}
+body[data-page=d10] main{min-width:0}
+body[data-page=d10] .skill-cat{white-space:nowrap}
+body[data-page=d10] .skill-card img{object-fit:cover}
+body[data-page=d20]>div.fixed{overflow:auto}
+[hidden]{display:none!important}
+body:is([data-page=d08],[data-page=d16]) [data-theme-toggle]:focus-visible{outline:2px solid rgb(var(--wd-secondary));outline-offset:2px}
+body:is([data-page=d08],[data-page=d16]) .h-14>.relative:has(input){flex-shrink:1;min-width:90px}
+body:is([data-page=d08],[data-page=d16]) .ticker-track .text-light-outline{color:rgb(var(--wd-on-surface-variant))}
+html[data-theme=dark] body:is([data-page=d08],[data-page=d16]) .text-on-warning{color:#ffcf85}
+html[data-theme=dark] body:is([data-page=d08],[data-page=d16]) .text-on-info{color:#acd5ff}
+html[data-theme=dark] body:is([data-page=d08],[data-page=d16]) .text-on-success{color:#89ebbd}
+html[data-theme=dark] body[data-page=d08] .model-tab.bg-light-primary svg{color:rgb(var(--wd-on-primary))}
+body[data-page=d08] .prompt-card .backdrop-blur-sm.font-mono{color:#e2f7b2}
+body:not([data-page=d19]):not([data-page=d20])>#toast.hidden{display:none!important}

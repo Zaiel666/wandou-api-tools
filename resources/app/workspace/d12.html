@@ -1,0 +1,392 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="stylesheet" href="./workspace.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>D12 抠图/放大/去水印 · 豌豆 AI 创作空间</title>
+  
+  
+  
+  
+  
+  
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Geist', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F6F7F9;
+      color: #E6E8F0;
+      margin: 0;
+    }
+    .material-symbols-rounded {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      line-height: 1;
+      vertical-align: middle;
+    }
+    .material-symbols-rounded.fill-icon {
+      font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 20;
+    }
+    .checkerboard-dark {
+      background-color: #161824;
+      background-image:
+        linear-gradient(45deg, #212434 25%, transparent 25%),
+        linear-gradient(-45deg, #212434 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #212434 75%),
+        linear-gradient(-45deg, transparent 75%, #212434 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+    input[type="range"] {
+      accent-color: #C9EB76;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #F0F2F7; }
+    ::-webkit-scrollbar-thumb { background: #272935; border-radius: 9999px; }
+  </style>
+<link rel="stylesheet" href="./common.css"><script defer="" src="./common.js"></script><script defer="" src="./creative.js"></script><link rel="stylesheet" href="./d12.css"><script defer="" src="./d12.js"></script></head>
+<body class="bg-light-background text-light-on-background flex flex-col selection:bg-light-primary selection:text-light-on-primary" data-page="d12">
+
+  <!-- 1. 桌面端窗口标题栏 -->
+  
+
+  <div class="flex-1 flex min-h-0">
+    <!-- 主工作台区域（全屏专注模式，无左侧边栏） -->
+    <div class="flex-1 flex flex-col min-w-0 bg-light-background">
+      <!-- 顶部工具栏：标题 + 三合一功能切换 + 导出操作 -->
+      <div class="h-14 border-b border-light-outline-variant bg-light-surface-container-lowest/70 px-5 flex items-center justify-between gap-4 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <a href="#d10" class="w-8 h-8 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface transition-colors" aria-label="返回创作技能" data-href="../D10/D10-创作技能.html" data-route="d10">
+            <span class="material-symbols-rounded text-[18px]">arrow_back</span>
+          </a>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 class="font-headline text-title-md text-light-on-surface tracking-tight truncate">抠图 / 放大 / 去水印</h1>
+              <span class="px-2 py-0.5 rounded-full bg-light-primary/15 text-light-secondary font-mono text-[10px] font-semibold">AI 精修</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 三合一核心模式切换 -->
+        <div class="flex items-center gap-1 p-1 rounded-full bg-light-surface-container-low border border-light-outline-variant">
+          <button type="button" data-mode="cutout" class="mode-tab h-8 px-4 rounded-full bg-light-primary text-light-on-primary font-semibold text-[12px] flex items-center gap-1.5 transition-all" data-proto="switchToolMode('cutout')">
+            <span class="material-symbols-rounded fill-icon text-[16px]">content_cut</span>
+            <span>智能抠图</span>
+          </button>
+          <button type="button" data-mode="upscale" class="mode-tab h-8 px-4 rounded-full text-light-on-surface-variant hover:text-light-on-surface font-medium text-[12px] flex items-center gap-1.5 transition-all" data-proto="switchToolMode('upscale')">
+            <span class="material-symbols-rounded text-[16px]">hd</span>
+            <span>高清放大</span>
+          </button>
+          <button type="button" data-mode="watermark" class="mode-tab h-8 px-4 rounded-full text-light-on-surface-variant hover:text-light-on-surface font-medium text-[12px] flex items-center gap-1.5 transition-all" data-proto="switchToolMode('watermark')">
+            <span class="material-symbols-rounded text-[16px]">cleaning_services</span>
+            <span>智能去水印</span>
+          </button>
+        </div>
+
+        <!-- 右侧动作 -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" class="h-9 px-3.5 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-light-on-surface text-[12px] font-medium flex items-center gap-1.5 transition-colors" data-proto="resetSplit()">
+            <span class="material-symbols-rounded text-[16px]">restart_alt</span>
+            <span>重置对比</span>
+          </button>
+          <button type="button" class="h-9 px-3.5 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-light-on-surface text-[12px] font-medium flex items-center gap-1.5 transition-colors" data-proto="showToast('已发送至节点画布工作流')">
+            <span class="material-symbols-rounded text-[16px]">hub</span>
+            <span>发送到画布</span>
+          </button>
+          <button type="button" class="h-9 px-4 rounded-DEFAULT bg-light-primary hover:brightness-105 text-light-on-primary text-[12px] font-semibold flex items-center gap-1.5 transition-all" data-proto="exportResult()">
+            <span class="material-symbols-rounded fill-icon text-[16px]">download</span>
+            <span>导出成片</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 中央画布 + 右侧参数栏 -->
+      <div class="flex-1 flex min-h-0">
+        <!-- 中央对比预览区 -->
+        <div class="flex-1 flex flex-col min-w-0 p-5 gap-4" data-drop="">
+          <!-- 状态条 -->
+          <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+            <div class="flex items-center gap-3 text-[12px]">
+              <span id="stage-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-light-primary/15 text-light-secondary font-medium">
+                <span class="w-1.5 h-1.5 rounded-full bg-light-primary"></span>
+                <span id="stage-status-text">请上传本地图片</span>
+              </span>
+              <span id="stage-dim-text" class="font-mono text-light-on-surface-variant">—</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] text-light-on-surface-variant">对比比例</span>
+              <span id="split-percent-label" class="font-mono text-[12px] text-light-on-surface w-10 text-right">52%</span>
+            </div>
+          </div>
+
+          <!-- 交互式前后对比画布 -->
+          <div id="compare-stage" class="relative flex-1 min-h-[420px] rounded-xl border border-light-outline-variant bg-light-surface-container-lowest overflow-hidden select-none flex items-center justify-center">
+            <!-- 底层：处理后画面（右侧区域展示） -->
+            <div id="after-layer" class="absolute inset-0 flex items-center justify-center checkerboard-dark transition-colors">
+              <div class="relative w-[78%] h-[84%] flex items-center justify-center">
+                <img id="after-img" alt="处理后预览" class="max-w-full max-h-full object-contain rounded-lg shadow-2xl transition-all duration-300" hidden="" style="width: 100%; height: 100%;">
+                <!-- 高清放大角标 -->
+                <div id="upscale-loupe" class="hidden absolute bottom-4 right-4 px-3 py-1.5 rounded-lg bg-light-surface-container-lowest/95 border border-light-primary/60 text-light-secondary font-mono text-[12px] font-semibold shadow-lg">
+                  4K 超清细节增强 · 4096 × 4096
+                </div>
+              </div>
+              <span class="absolute top-4 right-4 px-2.5 py-1 rounded-full bg-light-surface-container-high border border-light-primary/40 text-light-secondary font-mono text-[11px] font-semibold shadow">
+                <span id="after-badge-text">处理后</span>
+              </span>
+            </div>
+
+            <!-- 顶层：原图画面（通过 clip-path 随滑杆裁剪展示左侧） -->
+            <div id="before-layer" class="absolute inset-0 flex items-center justify-center bg-light-surface-container-lowest" style="clip-path: inset(0 48% 0 0);">
+              <div class="relative w-[78%] h-[84%] flex items-center justify-center">
+                <img id="before-img" alt="原图预览" class="max-w-full max-h-full object-contain rounded-lg opacity-95" hidden="" style="width: 100%; height: 100%;">
+                <!-- 去水印模式下的待清理标记框 -->
+                
+              </div>
+              <span class="absolute top-4 left-4 px-2.5 py-1 rounded-full bg-light-surface-container-high border border-light-outline-variant text-light-on-surface font-mono text-[11px]">
+                原图
+              </span>
+            </div>
+
+            <!-- 中央分割线与拖拽手柄 -->
+            <div id="split-divider" class="absolute inset-y-0 w-0.5 bg-light-primary pointer-events-none" style="left: 52%;">
+              <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-light-primary text-light-on-primary shadow-lg flex items-center justify-center border-2 border-light-surface-container-lowest">
+                <span class="material-symbols-rounded text-[18px]">compare_arrows</span>
+              </div>
+            </div>
+
+            <!-- 覆盖整个画布的透明滑杆，保证鼠标/触控顺滑拖动 -->
+            <input id="split-range" type="range" min="5" max="95" value="52" aria-label="对比滑杆" class="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-20" data-proto-input="updateSplit(this.value)">
+          <canvas hidden="" id="wm-mask" aria-label="涂抹需要修复的区域"></canvas></div>
+
+          <!-- 底部：上传图片与示例图快速切换 -->
+          <div class="flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-light-surface-container-low border border-light-outline-variant shrink-0">
+            <div class="flex items-center gap-3 shrink-0">
+              <button type="button" class="h-11 px-4 rounded-lg border border-dashed border-light-primary/50 bg-light-primary/10 hover:bg-light-primary/15 text-light-secondary text-[12px] font-medium flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors" data-proto="showToast('请选择本地 JPG / PNG / WEBP 图片上传')">
+                <span class="material-symbols-rounded text-[20px]">upload_file</span>
+                <span>上传图片</span>
+              </button>
+              <div class="h-7 w-px bg-light-outline-variant"></div>
+              <span class="text-[12px] text-light-on-surface-variant whitespace-nowrap hidden xl:inline">示例素材：</span>
+            </div>
+
+            <div class="flex items-center gap-2.5 overflow-x-auto">
+              <button type="button" class="sample-btn flex items-center gap-2 pr-3 pl-1.5 py-1.5 rounded-lg bg-light-surface-container-high border border-light-primary/60 text-light-on-surface text-[12px] shrink-0 transition-colors" data-proto="selectSample(this, '../../images/meigen_product_studio.jpg', '1024 × 1024 px')">
+                <img alt="商业静物" class="w-8 h-8 rounded object-cover" hidden="">
+                <span>商业静物</span>
+              </button>
+              <button type="button" class="sample-btn flex items-center gap-2 pr-3 pl-1.5 py-1.5 rounded-lg bg-light-surface-container-lowest hover:bg-light-surface-container-high border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[12px] shrink-0 transition-colors" data-proto="selectSample(this, '../../images/meigen_3d_character.jpg', '1280 × 1280 px')">
+                <img alt="3D 角色" class="w-8 h-8 rounded object-cover" hidden="">
+                <span>3D 角色</span>
+              </button>
+              <button type="button" class="sample-btn flex items-center gap-2 pr-3 pl-1.5 py-1.5 rounded-lg bg-light-surface-container-lowest hover:bg-light-surface-container-high border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[12px] shrink-0 transition-colors" data-proto="selectSample(this, '../../images/art_crystal_sculpture.jpg', '1440 × 1080 px')">
+                <img alt="水晶雕塑" class="w-8 h-8 rounded object-cover" hidden="">
+                <span>水晶雕塑</span>
+              </button>
+              <button type="button" class="sample-btn flex items-center gap-2 pr-3 pl-1.5 py-1.5 rounded-lg bg-light-surface-container-lowest hover:bg-light-surface-container-high border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[12px] shrink-0 transition-colors" data-proto="selectSample(this, '../../images/meigen_retro_portrait.jpg', '1024 × 1365 px')">
+                <img alt="人像摄影" class="w-8 h-8 rounded object-cover" hidden="">
+                <span>人像摄影</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧参数面板 (320px) -->
+        <aside class="w-[320px] shrink-0 border-l border-light-outline-variant bg-light-surface-container-lowest flex flex-col justify-between p-5 overflow-y-auto">
+          <!-- 模式 1：智能抠图参数 -->
+          <div id="panel-cutout" class="mode-panel space-y-5">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface">智能抠图设置</h2>
+              <p class="text-[12px] text-light-on-surface-variant mt-0.5">本机识别连通背景，适合背景较统一的主体</p>
+            </div>
+
+            <div class="space-y-2">
+              <label class="block text-[12px] font-medium text-light-on-surface">主体识别模型</label>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" class="cutout-model py-2 px-2 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary text-[12px] font-semibold" data-proto="selectOptionGroup(this, 'cutout-model')">通用主体</button>
+                <button type="button" class="cutout-model py-2 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[12px]" data-proto="selectOptionGroup(this, 'cutout-model')">人像发丝</button>
+                <button type="button" class="cutout-model py-2 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[12px]" data-proto="selectOptionGroup(this, 'cutout-model')">电商白底</button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-[12px]">
+                <span class="font-medium text-light-on-surface">边缘羽化</span>
+                <span id="feather-val" class="font-mono text-light-secondary">2 px</span>
+              </div>
+              <input type="range" min="0" max="10" value="2" class="w-full focus-visible:ring-2 focus-visible:ring-light-primary rounded" data-proto-input="document.getElementById('feather-val').textContent = this.value + ' px'">
+            </div>
+
+            <div class="space-y-2.5">
+              <label class="block text-[12px] font-medium text-light-on-surface">背景填充</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="btn-bg-checker" class="cutout-bg-btn flex items-center gap-2 p-2.5 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary text-[12px] font-medium" data-proto="setCutoutBg('checker', this)">
+                  <span class="w-4 h-4 rounded-sm checkerboard-dark border border-light-outline shrink-0"></span>
+                  <span>透明底 PNG</span>
+                </button>
+                <button type="button" id="btn-bg-custom" class="cutout-bg-btn flex items-center gap-2 p-2.5 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[12px]" data-proto="toggleColorWheelPanel()">
+                  <span id="custom-color-dot" class="w-4 h-4 rounded-full border border-light-outline shrink-0" style="background: conic-gradient(#ef4444, #eab308, #22c55e, #3b82f6, #a855f7, #ef4444);"></span>
+                  <span>自选背景颜色</span>
+                </button>
+              </div>
+
+              <!-- 自选背景颜色色轮面板（点击“自选背景颜色”展开） -->
+              <div id="color-wheel-panel" class="hidden p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-medium text-light-on-surface">快速黑白与色轮选色</span>
+                  <span id="custom-hex-label" class="font-mono text-[11px] text-light-secondary">#FFFFFF</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <button type="button" title="纯白" aria-label="选择纯白背景" class="w-7 h-7 rounded-full bg-white border border-light-outline hover:scale-105 transition-transform" data-proto="applyCustomBgColor('#FFFFFF')"></button>
+                    <button type="button" title="纯黑" aria-label="选择纯黑背景" class="w-7 h-7 rounded-full bg-black border border-light-outline hover:scale-105 transition-transform" data-proto="applyCustomBgColor('#000000')"></button>
+                    <button type="button" title="深空黑" aria-label="选择深空黑背景" class="w-7 h-7 rounded-full bg-light-background border border-light-outline hover:scale-105 transition-transform" data-proto="applyCustomBgColor('#11131E')"></button>
+                  </div>
+                  <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-DEFAULT bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 cursor-pointer text-[11px] text-light-on-surface transition-colors">
+                    <span class="w-4 h-4 rounded-full shrink-0 border border-light-outline" style="background: conic-gradient(#ef4444, #eab308, #22c55e, #3b82f6, #a855f7, #ef4444);"></span>
+                    <span>打开色轮</span>
+                    <input id="bg-color-wheel" type="color" value="#FFFFFF" class="sr-only" data-proto-input="applyCustomBgColor(this.value)">
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+              <div>
+                <div class="text-[12px] font-medium text-light-on-surface">保留自然阴影</div>
+                <div class="text-[11px] text-light-on-surface-variant">电商静物贴地更真实</div>
+              </div>
+              <input type="checkbox" checked="" class="w-4 h-4 accent-[#C9EB76] rounded focus-visible:ring-2 focus-visible:ring-light-primary">
+            </div>
+
+            <button type="button" class="w-full h-11 rounded-DEFAULT bg-light-primary hover:brightness-105 text-light-on-primary font-semibold text-[13px] flex items-center justify-center gap-2 transition-all" data-proto="runProcessing('已完成智能抠图处理')">
+              <span class="material-symbols-rounded fill-icon text-[18px]">auto_fix_high</span>
+              <span>一键智能抠图</span>
+            </button>
+          </div>
+
+          <!-- 模式 2：高清放大参数 -->
+          <div id="panel-upscale" class="mode-panel hidden space-y-5">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface">高清超分放大</h2>
+              <p class="text-[12px] text-light-on-surface-variant mt-0.5">本机等比缩放、降噪与锐化，长边最高 7680 px</p>
+            </div>
+
+            <div class="space-y-2">
+              <label class="block text-[12px] font-medium text-light-on-surface">输出分辨率</label>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" class="scale-opt py-2.5 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[12px] font-mono font-semibold" data-proto="setUpscaleFactor('2K', '2048 × 2048 px', this)">2K 超清</button>
+                <button type="button" class="scale-opt py-2.5 px-2 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary text-[12px] font-mono font-semibold" data-proto="setUpscaleFactor('4K', '4096 × 4096 px', this)">4K 极清</button>
+                <button type="button" class="scale-opt py-2.5 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[12px] font-mono font-semibold" data-proto="setUpscaleFactor('8K', '7680 × 7680 px', this)">8K 至臻</button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <label class="block text-[12px] font-medium text-light-on-surface">模型选择 · 云端未开放</label>
+              <div class="space-y-1.5">
+                <button type="button" class="upscale-model w-full flex items-center justify-between px-3 py-2 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary text-[12px] font-semibold" aria-disabled="true" title="当前仅使用本机处理，云端模型未开放" data-proto="selectUpscaleModel(this, 'Nano Banana 3')">
+                  <span>Nano Banana 3</span>
+                  <span class="font-mono text-[10px] opacity-80">Google</span>
+                </button>
+                <button type="button" class="upscale-model w-full flex items-center justify-between px-3 py-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[12px]" aria-disabled="true" title="当前仅使用本机处理，云端模型未开放" data-proto="selectUpscaleModel(this, 'Seedream 5.5')">
+                  <span>Seedream 5.5</span>
+                  <span class="font-mono text-[10px] opacity-70">ByteSeed</span>
+                </button>
+                <button type="button" class="upscale-model w-full flex items-center justify-between px-3 py-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[12px]" aria-disabled="true" title="当前仅使用本机处理，云端模型未开放" data-proto="selectUpscaleModel(this, 'Image 2.6 Flare')">
+                  <span>Image 2.6 Flare</span>
+                  <span class="font-mono text-[10px] opacity-70">Flare Lab</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-[12px]">
+                <span class="font-medium text-light-on-surface">降噪平滑</span>
+                <span id="denoise-val" class="font-mono text-light-secondary">35%</span>
+              </div>
+              <input type="range" min="0" max="100" value="35" class="w-full focus-visible:ring-2 focus-visible:ring-light-primary rounded" data-proto-input="document.getElementById('denoise-val').textContent = this.value + '%'">
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-[12px]">
+                <span class="font-medium text-light-on-surface">纹理锐化</span>
+                <span id="sharpen-val" class="font-mono text-light-secondary">68%</span>
+              </div>
+              <input type="range" min="0" max="100" value="68" class="w-full focus-visible:ring-2 focus-visible:ring-light-primary rounded" data-proto-input="document.getElementById('sharpen-val').textContent = this.value + '%'">
+            </div>
+
+            <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between text-[12px]">
+              <span class="text-light-on-surface-variant">预计输出尺寸</span>
+              <span id="upscale-out-dim" class="font-mono font-semibold text-light-secondary">—</span>
+            </div>
+
+            <button type="button" class="w-full h-11 rounded-DEFAULT bg-light-primary hover:brightness-105 text-light-on-primary font-semibold text-[13px] flex items-center justify-center gap-2 transition-all" data-proto="runProcessing(`已完成 ${currentResolution} 超清放大处理（${currentUpscaleModel}）`)">
+              <span class="material-symbols-rounded fill-icon text-[18px]">hd</span>
+              <span>开始超清放大</span>
+            </button>
+          </div>
+
+          <!-- 模式 3：智能去水印参数 -->
+          <div id="panel-watermark" class="mode-panel hidden space-y-5">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface">智能去水印</h2>
+              <p class="text-[12px] text-light-on-surface-variant mt-0.5">本机查找浅色角标，或手动涂抹后修复</p>
+            </div>
+
+            <div class="space-y-2">
+              <label class="block text-[12px] font-medium text-light-on-surface">消除模式</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" class="wm-mode py-2.5 px-2 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary text-[12px] font-semibold" data-proto="selectOptionGroup(this, 'wm-mode')">自动全图检测</button>
+                <button type="button" class="wm-mode py-2.5 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[12px]" data-proto="selectOptionGroup(this, 'wm-mode')">手动涂抹选区</button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-[12px]">
+                <span class="font-medium text-light-on-surface">涂抹画笔大小</span>
+                <span id="brush-val" class="font-mono text-light-secondary">36 px</span>
+              </div>
+              <input type="range" min="12" max="80" value="36" class="w-full focus-visible:ring-2 focus-visible:ring-light-primary rounded" data-proto-input="document.getElementById('brush-val').textContent = this.value + ' px'">
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-[12px]">
+                <span class="font-medium text-light-on-surface">边缘融合强度</span>
+                <span id="blend-val" class="font-mono text-light-secondary">85%</span>
+              </div>
+              <input type="range" min="10" max="100" value="85" class="w-full focus-visible:ring-2 focus-visible:ring-light-primary rounded" data-proto-input="document.getElementById('blend-val').textContent = this.value + '%'">
+            </div>
+
+            <div class="space-y-2">
+              <div class="text-[12px] font-medium text-light-on-surface" id="wm-status">尚未选择修复区域</div>
+              <div class="space-y-1.5"></div>
+            </div>
+
+            <button type="button" class="w-full h-11 rounded-DEFAULT bg-light-primary hover:brightness-105 text-light-on-primary font-semibold text-[13px] flex items-center justify-center gap-2 transition-all" data-proto="runProcessing('已自动消除全部水印与角标')">
+              <span class="material-symbols-rounded fill-icon text-[18px]">cleaning_services</span>
+              <span>立即去除水印</span>
+            </button>
+          </div>
+
+          <!-- 底部算力提示与历史 -->
+          <div class="pt-4 mt-5 border-t border-light-outline-variant space-y-2.5 text-[12px]">
+            <div class="flex items-center justify-between text-light-on-surface-variant">
+              <span>单次处理消耗</span>
+              <span class="font-mono text-light-on-surface font-medium">本机处理不扣豆</span>
+            </div>
+            <div class="flex items-center justify-between text-light-on-surface-variant">
+              <span>当前账户余额</span>
+              <span class="font-mono text-light-secondary font-semibold">—</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 提示 -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-lg bg-light-surface-container-high border border-light-primary/40 text-light-on-surface text-[13px] shadow-xl flex items-center gap-2">
+    <span class="material-symbols-rounded fill-icon text-[18px] text-light-secondary">check_circle</span>
+    <span id="toast-msg">操作成功</span>
+  </div>
+
+  
+
+
+</body></html>

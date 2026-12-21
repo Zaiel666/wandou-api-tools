@@ -1,0 +1,14 @@
+@media(max-width:1100px) {
+  body > .h-14 { padding-inline:12px; gap:6px; }
+  body > .h-14 :is(a,button) { padding-inline:8px; white-space:nowrap; }
+}
+#reverse-upload { display:grid; place-items:center; cursor:pointer; overflow:hidden; }
+#reverse-upload img { object-fit:contain; min-height:0; }
+#reverse-features, [contenteditable] { overflow-wrap:anywhere; }
+#history-modal > div { max-height:calc(100dvh - 32px); overflow-y:auto; }
+#out-polish-llm { min-width:0; display:flex; align-items:center; gap:4px; white-space:nowrap; }
+#target-engine { min-width:0; max-width:19em; flex:1; font:inherit; color:inherit; background:transparent; }
+html[data-theme=dark] #target-engine { color-scheme:dark; }
+#prompt-status { white-space:nowrap; }
+.pm-model > span:first-child { overflow-wrap:anywhere; min-width:0; text-align:left; }
+.pm-model > span:last-child { flex-shrink:0; }

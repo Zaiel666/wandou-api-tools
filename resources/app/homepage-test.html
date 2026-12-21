@@ -1,0 +1,784 @@
+<!DOCTYPE html><html lang="zh-CN" data-theme="light"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>首页 · 豌豆工作站</title>
+<script src="./theme-sync.js"></script><script src="./canvas-save-pipeline.js"></script><link rel="stylesheet" href="./workspace/member.css">
+<link rel="stylesheet" href="./stitch/d03.css">
+<link rel="stylesheet" href="./v3-home.css"><link rel="stylesheet" href="./storage-settings.css"><link rel="stylesheet" href="./v3-settings.css">
+<link rel="stylesheet" href="./workspace/project-versions.css"></head>
+<body class="bg-light-background text-light-on-background flex flex-col selection:bg-light-primary selection:text-light-on-primary home-test-page">
+<div class="flex-1 flex min-h-0" id="workbench">
+<aside class="hidden lg:flex w-[228px] shrink-0 bg-light-surface-container-lowest border-r border-light-outline-variant flex-col justify-between py-4 px-3">
+      <div class="overflow-y-auto pr-0.5">
+        
+        <div class="flex items-center gap-2.5 px-2.5 pt-0.5 pb-4 mb-2 border-b border-light-outline-variant/60">
+          <img src="./stitch/logo.png" alt="豌豆工作站" class="w-7 h-7 rounded-sm shrink-0">
+          <div class="min-w-0">
+            <div class="font-headline text-title-md text-light-on-surface tracking-tight leading-tight">豌豆工作站</div>
+            <div class="text-[11px] text-light-on-surface-variant font-mono">DESKTOP STUDIO</div>
+          </div>
+        </div>
+<div class="pb-4">
+          <nav class="space-y-1">
+            <a href="#home" id="nav-home" class="relative flex items-center gap-3 px-3 py-2 rounded-DEFAULT bg-light-surface-container-high text-light-secondary font-semibold text-[13px] border border-light-primary/30 transition-colors" data-action="home">
+              <span id="nav-home-bar" class="w-1 h-4 rounded-full bg-light-primary shrink-0"></span>
+              <span class="material-symbols-rounded fill-icon text-[22px]">home</span>
+              <span>首页</span>
+            </a>
+            <a href="./project-hub.html" class="flex items-center gap-3 px-3 py-2 rounded-DEFAULT text-light-on-surface hover:bg-light-surface-container-low font-medium text-[13px] transition-colors" data-tab-title="画布和项目">
+              <span class="material-symbols-rounded fill-icon text-[22px] text-light-on-surface-variant">workspaces</span>
+              <span>画布和项目</span>
+            </a>
+            <a href="#styles" class="flex items-center gap-3 px-3 py-2 rounded-DEFAULT text-light-on-surface hover:bg-light-surface-container-low font-medium text-[13px] transition-colors" data-action="styles">
+              <span class="material-symbols-rounded fill-icon text-[22px] text-light-on-surface-variant">palette</span>
+              <span>风格库</span>
+            </a>
+            <a href="./asset-library-test.html" class="flex items-center gap-3 px-3 py-2 rounded-DEFAULT text-light-on-surface hover:bg-light-surface-container-low font-medium text-[13px] transition-colors" data-tab-title="资产">
+              <span class="material-symbols-rounded fill-icon text-[22px] text-light-on-surface-variant">inventory_2</span>
+              <span>资产</span>
+            </a>
+            <a href="#manager" id="nav-skill-manager" class="w-full flex items-center gap-3 px-3 py-2 rounded-DEFAULT text-left text-light-on-surface hover:bg-light-surface-container-low font-medium text-[13px] transition-colors" data-action="manager">
+              <span id="nav-skill-manager-bar" class="hidden w-1 h-4 rounded-full bg-light-primary shrink-0"></span>
+              <span class="material-symbols-rounded fill-icon text-[22px] text-light-on-surface-variant">extension</span>
+              <span>Skill 管理</span>
+            </a>
+          </nav>
+        </div>
+<div class="pt-3.5 pb-4 border-t border-light-outline-variant/60">
+          <div class="flex items-center justify-between mb-1">
+            <button type="button" id="nav-skills-btn" class="flex-1 flex items-center gap-3 px-3 py-2 rounded-DEFAULT text-left text-light-on-surface hover:bg-light-surface-container-low font-medium text-[13px] transition-colors" data-action="tools">
+              <span class="material-symbols-rounded fill-icon text-[22px] text-light-on-surface-variant">auto_awesome</span>
+              <span>创作技能</span>
+            </button>
+            <button type="button" aria-expanded="true" aria-controls="creative-skills-nav" aria-label="展开或收起创作技能" class="w-7 h-7 flex items-center justify-center rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors shrink-0" data-action="expand">
+              <span id="creative-skills-arrow" class="material-symbols-rounded fill-icon text-[18px] transition-transform duration-150">expand_more</span>
+            </button>
+          </div>
+          <nav id="creative-skills-nav" class="pl-8 space-y-0.5">
+            <a href="./ai-node-canvas-test.html?studio=ps" class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-DEFAULT text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low text-[12px] transition-colors" data-tab-title="touch_app
+                指哪改哪">
+              <span class="flex items-center gap-3">
+                <span class="material-symbols-rounded fill-icon text-[19px]">touch_app</span>
+                <span>指哪改哪</span>
+              </span>
+              <span class="px-1.5 py-0.5 rounded bg-light-primary/15 text-light-secondary font-mono text-[10px] font-semibold">PS</span>
+            </a>
+            <a href="https://wandou-video-workbench.netlify.app/" class="flex items-center gap-3 px-3 py-1.5 rounded-DEFAULT text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low text-[12px] transition-colors" data-tab-title="录音文字互转">
+              <span class="material-symbols-rounded fill-icon text-[19px]">mic</span>
+              <span>录音文字互转</span>
+            </a>
+            <a href="./type-motion.html" class="flex items-center gap-3 px-3 py-1.5 rounded-DEFAULT text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low text-[12px] transition-colors" data-tab-title="文字动态海报">
+              <span class="material-symbols-rounded fill-icon text-[19px]">animation</span>
+              <span>文字动态海报</span>
+            </a>
+            <a href="#image" class="flex items-center gap-3 px-3 py-1.5 rounded-DEFAULT text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low text-[12px] transition-colors" data-action="image">
+              <span class="material-symbols-rounded fill-icon text-[19px]">photo_library</span>
+              <span>抠图/放大/去水印</span>
+            </a>
+            <a href="#text" class="flex items-center gap-3 px-3 py-1.5 rounded-DEFAULT text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low text-[12px] transition-colors" data-action="text">
+              <span class="material-symbols-rounded fill-icon text-[19px]">segment</span>
+              <span>提示词工具</span>
+            </a>
+          </nav>
+        </div>
+
+      </div>
+<div class="pt-3 mt-3 border-t border-light-outline-variant space-y-2">
+        <button type="button" class="w-full flex items-center justify-between px-3 py-2 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-[12px] text-light-on-surface transition-colors" data-action="blog">
+          <span class="flex items-center gap-2.5 font-medium">
+            <span class="material-symbols-rounded fill-icon text-[19px] text-light-secondary">menu_book</span>
+            <span>博客与教程</span>
+          </span>
+          <span class="material-symbols-rounded fill-icon text-[16px] text-light-on-surface-variant">arrow_outward</span>
+        </button>
+
+        <button type="button" class="w-full flex items-center justify-between px-3 py-2 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-[12px] text-light-on-surface transition-colors" data-action="notice" data-home-nav="notice">
+          <span class="flex items-center gap-2.5 font-medium">
+            <span class="material-symbols-rounded fill-icon text-[19px] text-light-secondary">notifications</span>
+            <span>公告通知</span>
+          </span>
+          <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-mono text-[11px] font-semibold">3</span>
+        </button>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" class="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-DEFAULT bg-light-surface-container-low/60 hover:bg-light-surface-container-high border border-light-outline-variant/80 text-[11px] text-light-on-surface-variant hover:text-light-on-surface transition-colors" data-action="contact">
+            <span class="material-symbols-rounded fill-icon text-[17px]">call</span>
+            <span>联系方式</span>
+          </button>
+          <a href="#feedback" class="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-DEFAULT bg-light-surface-container-low/60 hover:bg-light-surface-container-high border border-light-outline-variant/80 text-[11px] text-light-on-surface-variant hover:text-light-on-surface transition-colors" data-action="feedback">
+            <span class="material-symbols-rounded fill-icon text-[17px]">bug_report</span>
+            <span>问题反馈</span>
+          </a>
+        </div>
+
+        <div class="px-1 pt-0.5 text-[11px] text-light-on-surface-variant text-center">
+          把灵感，变成作品 · 豌豆工作站
+        </div>
+      </div>
+    </aside>
+<div class="flex-1 flex flex-col min-w-0 bg-light-background">
+<div class="h-14 border-b border-light-outline-variant bg-light-surface-container-lowest px-gutter-md lg:px-gutter-lg flex items-center justify-between gap-4 shrink-0">
+        
+        <div class="relative w-64 xl:w-72 shrink-0">
+          <span class="material-symbols-rounded text-[18px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+          <input type="text" id="global-search" placeholder="搜索项目、画布节点、图片工具..." class="w-full h-9 pl-9 pr-12 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary transition-colors">
+          <span class="font-mono text-[11px] text-light-on-surface-variant bg-light-surface-container-high px-1.5 py-0.5 rounded-sm border border-light-outline-variant absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">Ctrl K</span>
+        </div>
+<div role="button" tabindex="0" title="点击查看全部同步公告" class="hidden md:flex flex-1 min-w-0 h-9 items-center gap-2.5 px-3 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary/60 cursor-pointer overflow-hidden transition-colors" data-action="notice">
+          <span class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-light-primary-container text-light-on-primary-container text-[11px] font-medium">
+            <span class="w-1.5 h-1.5 rounded-full bg-light-primary"></span>
+            <span>同步公告</span>
+          </span>
+          <div class="ticker-wrap flex-1 min-w-0 overflow-hidden">
+            <div class="ticker-track items-center gap-8 text-body-sm text-light-on-surface-variant whitespace-nowrap">
+              <span class="inline-flex items-center gap-2">
+                <span class="text-light-secondary font-mono text-[11px]">[绘图]</span>
+                <span class="text-light-on-surface">指哪改哪</span>
+              </span>
+              <span class="text-light-on-surface-variant">•</span>
+              <span class="inline-flex items-center gap-2">
+                <span class="text-on-info font-mono text-[11px]">[存储]</span>
+                <span>项目保存在本机</span>
+              </span>
+              <span class="text-light-on-surface-variant">•</span>
+              <span class="inline-flex items-center gap-2">
+                <span class="text-on-success font-mono text-[11px]">[版本]</span>
+                <span>豌豆工作站 3.0</span>
+              </span>
+              
+              <span class="text-light-on-surface-variant">•</span>
+              <span class="inline-flex items-center gap-2">
+                <span class="text-light-secondary font-mono text-[11px]">[绘图]</span>
+                <span class="text-light-on-surface">指哪改哪</span>
+              </span>
+              <span class="text-light-on-surface-variant">•</span>
+              <span class="inline-flex items-center gap-2">
+                <span class="text-on-info font-mono text-[11px]">[存储]</span>
+                <span>项目保存在本机</span>
+              </span>
+              <span class="text-light-on-surface-variant">•</span>
+              <span class="inline-flex items-center gap-2">
+                <span class="text-on-success font-mono text-[11px]">[版本]</span>
+                <span>豌豆工作站 3.0</span>
+              </span>
+            </div>
+          </div>
+        </div>
+<div class="flex items-center gap-2 shrink-0">
+          <button type="button" aria-label="设置" class="w-9 h-9 rounded-full bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant hover:text-light-secondary hover:border-light-primary/60 transition-colors" data-api-open="">
+            <span class="material-symbols-rounded text-[18px]">settings</span>
+          </button>
+          <button type="button" aria-label="主题外观" class="w-9 h-9 rounded-full bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface hover:border-light-outline transition-colors" data-theme-toggle="">
+            <span class="material-symbols-rounded text-[18px]">wb_sunny</span>
+          </button>
+          <a href="https://wandouwork.cn/v3/u01.html#register" class="h-9 px-4 rounded-full bg-light-primary hover:brightness-105 text-light-on-primary font-semibold text-label-lg inline-flex items-center gap-1.5 transition-all home-membership" data-tab-title="登录">
+            <span class="material-symbols-rounded text-[18px]">login</span>
+            <span>登录</span>
+          </a>
+        </div>
+      </div>
+<main class="flex-1 overflow-y-auto px-gutter-md lg:px-gutter-xl py-gutter-lg space-y-8">
+        <div id="home-main-sections">
+          
+          <section class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+            
+            <div class="xl:col-span-8 flex flex-col gap-4">
+              
+              <div class="rounded-xl bg-light-surface-container-low border border-light-outline-variant p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div class="font-mono text-mono-sm text-light-secondary tracking-wider">A SPACE FOR IDEAS</div>
+                  <h2 class="font-headline text-headline-md text-light-on-surface mt-1">今天想从哪里开始创作？</h2>
+                  <p class="text-body-sm text-light-on-surface-variant mt-0.5">新建项目文件夹即可打开节点画布，或直接启动工作台。</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                  <button type="button" class="h-10 px-4 rounded-DEFAULT bg-light-primary text-light-on-primary font-semibold text-label-lg inline-flex items-center gap-1.5 hover:brightness-105 transition-all" data-action="projects">
+                    <span class="material-symbols-rounded text-[18px]">add</span>
+                    <span>新建项目画布</span>
+                  </button>
+                  <button type="button" class="h-10 px-3.5 rounded-DEFAULT bg-light-surface-container-high hover:border-light-primary/60 border border-light-outline-variant text-light-on-surface text-label-sm inline-flex items-center gap-1.5 transition-colors" data-action="styles">
+                    <span class="material-symbols-rounded fill-icon text-[17px] text-light-secondary">palette</span>
+                    <span>风格库</span>
+                  </button>
+                </div>
+              </div>
+<div class="relative rounded-xl bg-light-surface-container-low border border-light-outline-variant overflow-hidden h-[520px] shrink-0 group cursor-pointer" id="hero">
+                <a id="hero-target" href="./ai-node-canvas-v2.html" data-tab-title="节点画布"><img id="hero-img" src="./stitch/poster-1.png" alt="无限画布" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" fetchpriority="high"></a>
+                <div id="hero-dots" class="absolute bottom-4 left-4 flex items-center gap-1.5 z-10">
+                  <button class="h-1.5 w-6 rounded-full bg-light-primary transition-all" type="button" aria-label="无限画布" data-slide="0"></button>
+                  <button class="h-1.5 w-1.5 rounded-full bg-light-outline transition-all" type="button" aria-label="指哪改哪" data-slide="1"></button>
+                  <button class="h-1.5 w-1.5 rounded-full bg-light-outline transition-all" type="button" aria-label="分层模式" data-slide="2"></button>
+                  <button class="h-1.5 w-1.5 rounded-full bg-light-outline transition-all" type="button" aria-label="抠图与放大" data-slide="3"></button>
+                  
+                </div>
+                <div class="absolute bottom-3.5 right-3.5 flex items-center gap-1.5 z-10">
+                  <button type="button" aria-label="上一张" class="w-8 h-8 rounded-full bg-light-surface-container-lowest/85 hover:bg-light-primary hover:text-light-on-primary active:scale-95 border border-light-outline-variant text-light-on-surface flex items-center justify-center transition-all" data-action="prev">
+                    <span class="material-symbols-rounded text-[17px]">chevron_left</span>
+                  </button>
+                  <button type="button" aria-label="下一张" class="w-8 h-8 rounded-full bg-light-surface-container-lowest/85 hover:bg-light-primary hover:text-light-on-primary active:scale-95 border border-light-outline-variant text-light-on-surface flex items-center justify-center transition-all" data-action="next">
+                    <span class="material-symbols-rounded text-[17px]">chevron_right</span>
+                  </button>
+                </div>
+              </div>
+<section>
+                <div class="flex items-center justify-between mb-3">
+                  <div class="flex items-center gap-2">
+                    <h2 class="font-headline text-headline-md text-light-on-surface">Skill 每日热讯</h2>
+                    <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-mono text-[11px] font-semibold">本机可用</span>
+                  </div>
+                  <a href="#manager" class="text-label-sm text-light-on-surface-variant hover:text-light-secondary transition-colors" data-action="manager">全部 Skill 管理 ↗</a>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5" id="skill-news">
+                  <a href="#manager" class="group p-4 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 flex items-start gap-3.5 transition-all duration-200 hover:scale-[1.015] active:scale-[0.985]" data-action="manager">
+                    <div class="w-11 h-11 rounded-md bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0 mt-0.5">
+                      <span class="material-symbols-rounded fill-icon text-[22px]">local_fire_department</span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="px-1.5 py-0.5 rounded bg-light-primary/15 text-light-secondary font-mono text-[10px] font-semibold">本地 Skill</span>
+                        <span class="font-mono text-[11px] text-light-on-surface-variant"></span>
+                      </div>
+                      <div class="mt-1.5 text-title-md text-light-on-surface group-hover:text-light-secondary transition-colors truncate"></div>
+                      <p class="mt-0.5 text-body-sm text-light-on-surface-variant truncate"></p>
+                    </div>
+                  </a>
+
+                  <a href="#manager" class="group p-4 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 flex items-start gap-3.5 transition-all duration-200 hover:scale-[1.015] active:scale-[0.985]" data-action="manager">
+                    <div class="w-11 h-11 rounded-md bg-light-surface-container-high text-on-warning flex items-center justify-center shrink-0 mt-0.5 border border-light-outline-variant">
+                      <span class="material-symbols-rounded fill-icon text-[22px]">trending_up</span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="px-1.5 py-0.5 rounded bg-warning/25 text-on-warning font-mono text-[10px] font-semibold">本地 Skill</span>
+                        <span class="font-mono text-[11px] text-light-on-surface-variant"></span>
+                      </div>
+                      <div class="mt-1.5 text-title-md text-light-on-surface group-hover:text-light-secondary transition-colors truncate"></div>
+                      <p class="mt-0.5 text-body-sm text-light-on-surface-variant truncate"></p>
+                    </div>
+                  </a>
+
+                  <a href="#manager" class="group p-4 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 flex items-start gap-3.5 transition-all duration-200 hover:scale-[1.015] active:scale-[0.985]" data-action="manager">
+                    <div class="w-11 h-11 rounded-md bg-light-surface-container-high text-on-info flex items-center justify-center shrink-0 mt-0.5 border border-light-outline-variant">
+                      <span class="material-symbols-rounded fill-icon text-[22px]">auto_awesome</span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="px-1.5 py-0.5 rounded bg-info/20 text-on-info font-mono text-[10px] font-semibold">本地 Skill</span>
+                        <span class="font-mono text-[11px] text-light-on-surface-variant"></span>
+                      </div>
+                      <div class="mt-1.5 text-title-md text-light-on-surface group-hover:text-light-secondary transition-colors truncate"></div>
+                      <p class="mt-0.5 text-body-sm text-light-on-surface-variant truncate"></p>
+                    </div>
+                  </a>
+
+                  <a href="#manager" class="group p-4 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 flex items-start gap-3.5 transition-all duration-200 hover:scale-[1.015] active:scale-[0.985]" data-action="manager">
+                    <div class="w-11 h-11 rounded-md bg-light-surface-container-high text-on-success flex items-center justify-center shrink-0 mt-0.5 border border-light-outline-variant">
+                      <span class="material-symbols-rounded fill-icon text-[22px]">newspaper</span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="px-1.5 py-0.5 rounded bg-success/20 text-on-success font-mono text-[10px] font-semibold">本地 Skill</span>
+                        <span class="font-mono text-[11px] text-light-on-surface-variant"></span>
+                      </div>
+                      <div class="mt-1.5 text-title-md text-light-on-surface group-hover:text-light-secondary transition-colors truncate"></div>
+                      <p class="mt-0.5 text-body-sm text-light-on-surface-variant truncate"></p>
+                    </div>
+                  </a>
+                </div>
+              </section>
+            </div>
+<aside class="xl:col-span-4 flex flex-col gap-4">
+              
+              <section class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant p-4">
+                <div class="flex items-center justify-between mb-2.5">
+                  <div class="flex items-center gap-2">
+                    <h2 class="font-headline text-title-md text-light-on-surface">最近项目</h2>
+                    <span class="px-1.5 py-0.5 rounded bg-light-surface-container-high font-mono text-[11px] text-light-on-surface-variant" id="project-total">0</span>
+                  </div>
+                  <a href="./project-hub.html" class="inline-flex items-center gap-1 text-label-sm text-light-on-surface-variant hover:text-light-secondary transition-colors" data-tab-title="所有项目">
+                    <span>所有项目</span>
+                    <span class="material-symbols-rounded text-[14px]">north_east</span>
+                  </a>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5" id="recent-projects" aria-live="polite"><template id="project-card"><a class="group bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/50 rounded-lg p-2 flex flex-col gap-2 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]">
+                    <div class="w-full h-16 rounded-sm overflow-hidden border border-light-outline-variant bg-light-surface-container-high">
+                      
+                    </div>
+                    <div class="flex items-start justify-between gap-1 min-w-0">
+                      <div class="min-w-0">
+                        <div class="text-label-lg text-light-on-surface group-hover:text-light-secondary truncate transition-colors"></div>
+                        <div class="text-[11px] text-light-on-surface-variant font-mono"></div>
+                      </div>
+                      <span class="material-symbols-rounded text-[14px] text-light-outline group-hover:text-light-secondary shrink-0 mt-0.5">north_east</span>
+                    </div>
+                  </a></template></div>
+              </section>
+<section class="rounded-xl bg-light-surface-container-low border border-light-outline-variant p-4 space-y-2">
+                <div class="text-title-md text-light-on-surface">快速上手</div>
+                <button type="button" class="group w-full flex items-center justify-between p-2 rounded-md bg-light-surface-container hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/50 text-left transition-all duration-200 hover:scale-[1.015] active:scale-[0.985]" data-action="settings">
+                  <span class="flex items-center gap-2 text-label-sm text-light-on-surface group-hover:text-light-secondary transition-colors">
+                    <span class="material-symbols-rounded fill-icon text-[16px] text-light-secondary group-hover:scale-110 transition-transform">key</span>
+                    <span>配置 API 密钥与本地存储</span>
+                  </span>
+                  <span class="material-symbols-rounded text-[15px] text-light-outline group-hover:text-light-secondary group-hover:translate-x-0.5 transition-transform">chevron_right</span>
+                </button>
+                <button type="button" class="group w-full flex items-center justify-between p-2 rounded-md bg-light-surface-container hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/50 text-left transition-all duration-200 hover:scale-[1.015] active:scale-[0.985]" data-action="guide">
+                  <span class="flex items-center gap-2 text-label-sm text-light-on-surface group-hover:text-light-secondary transition-colors">
+                    <span class="material-symbols-rounded fill-icon text-[16px] text-light-secondary group-hover:scale-110 transition-transform">menu_book</span>
+                    <span>项目与画布入门</span>
+                  </span>
+                  <span class="material-symbols-rounded text-[15px] text-light-outline group-hover:text-light-secondary group-hover:translate-x-0.5 transition-transform">chevron_right</span>
+                </button>
+                <button type="button" class="group w-full flex items-center justify-between p-2 rounded-md bg-light-surface-container hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/50 text-left transition-all duration-200 hover:scale-[1.015] active:scale-[0.985]" data-action="styles">
+                  <span class="flex items-center gap-2 text-label-sm text-light-on-surface group-hover:text-light-secondary transition-colors">
+                    <span class="material-symbols-rounded fill-icon text-[16px] text-light-secondary group-hover:scale-110 transition-transform">auto_awesome</span>
+                    <span>探索本周精选风格库</span>
+                  </span>
+                  <span class="material-symbols-rounded text-[15px] text-light-outline group-hover:text-light-secondary group-hover:translate-x-0.5 transition-transform">chevron_right</span>
+                </button>
+              </section>
+<section class="rounded-xl bg-light-surface-container-low border border-light-outline-variant p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <div class="text-title-md text-light-on-surface">博客与教程</div>
+                  <button type="button" class="inline-flex items-center gap-0.5 text-label-sm text-light-on-surface-variant hover:text-light-secondary transition-colors" data-action="blog">
+                    <span>全部文章</span>
+                    <span class="material-symbols-rounded text-[14px]">north_east</span>
+                  </button>
+                </div>
+
+                <a href="#guide" class="group flex items-center justify-between gap-2.5 p-2 rounded-md bg-light-surface-container hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/50 transition-all duration-200 hover:scale-[1.015] active:scale-[0.985]" data-action="guide">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="px-1.5 py-0.5 rounded bg-light-primary-container text-light-on-primary-container font-mono text-[10px] shrink-0">入门</span>
+                    <span class="text-label-sm text-light-on-surface group-hover:text-light-secondary truncate">项目与画布入门</span>
+                  </div>
+                  <span class="text-[11px] font-mono text-light-on-surface-variant shrink-0"></span>
+                </a>
+
+                <a href="#ps" class="group flex items-center justify-between gap-2.5 p-2 rounded-md bg-light-surface-container hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/50 transition-all duration-200 hover:scale-[1.015] active:scale-[0.985]" data-action="ps">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="px-1.5 py-0.5 rounded bg-light-surface-container-high text-light-secondary font-mono text-[10px] shrink-0">技巧</span>
+                    <span class="text-label-sm text-light-on-surface group-hover:text-light-secondary truncate">指哪改哪 · 局部重绘</span>
+                  </div>
+                  <span class="text-[11px] font-mono text-light-on-surface-variant shrink-0"></span>
+                </a>
+
+                <a href="#grid" class="group flex items-center justify-between gap-2.5 p-2 rounded-md bg-light-surface-container hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/50 transition-all duration-200 hover:scale-[1.015] active:scale-[0.985]" data-action="grid">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="px-1.5 py-0.5 rounded bg-light-surface-container-high text-light-on-surface-variant font-mono text-[10px] shrink-0">工具</span>
+                    <span class="text-label-sm text-light-on-surface group-hover:text-light-secondary truncate">网格海报工作台</span>
+                  </div>
+                  <span class="text-[11px] font-mono text-light-on-surface-variant shrink-0"></span>
+                </a>
+              </section>
+            </aside>
+          </section>
+        </div>
+<section id="all-skills-view" class="hidden space-y-6">
+          <div class="flex items-center justify-between gap-4 pb-4 border-b border-light-outline-variant">
+            <div>
+              <h2 class="font-headline text-headline-md text-light-on-surface">全部创作技能</h2>
+              <p class="text-body-sm text-light-on-surface-variant mt-1">一站式查看并启动所有 AI 视觉、版式、音视频与提示词技能</p>
+            </div>
+            <button type="button" class="h-8 px-3.5 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-label-sm text-light-on-surface inline-flex items-center gap-1.5 transition-colors" data-action="home">
+              <span class="material-symbols-rounded fill-icon text-[16px]">arrow_back</span>
+              <span>返回首页</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            <button type="button" class="text-left p-4 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 transition-all" data-action="grid">
+              <div class="w-10 h-10 rounded-DEFAULT bg-light-primary-container text-light-on-primary-container flex items-center justify-center mb-3">
+                <span class="material-symbols-rounded fill-icon text-[22px]">dashboard</span>
+              </div>
+              <div class="text-title-md text-light-on-surface">网格海报</div>
+              <p class="mt-1 text-body-sm text-light-on-surface-variant">30 种专业构图模板，自由编辑文字、图片与品牌 Logo。</p>
+            </button>
+
+            <button type="button" class="text-left p-4 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 transition-all" data-action="audio">
+              <div class="w-10 h-10 rounded-DEFAULT bg-light-primary-container text-light-on-primary-container flex items-center justify-center mb-3">
+                <span class="material-symbols-rounded fill-icon text-[22px]">mic</span>
+              </div>
+              <div class="text-title-md text-light-on-surface">录音转文字</div>
+              <p class="mt-1 text-body-sm text-light-on-surface-variant">上传音频文件，快速识别语音并整理为结构化可编辑文本。</p>
+            </button>
+
+            <button type="button" class="text-left p-4 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 transition-all" data-action="motion">
+              <div class="w-10 h-10 rounded-DEFAULT bg-light-primary-container text-light-on-primary-container flex items-center justify-center mb-3">
+                <span class="material-symbols-rounded fill-icon text-[22px]">animation</span>
+              </div>
+              <div class="text-title-md text-light-on-surface">文字动态海报</div>
+              <p class="mt-1 text-body-sm text-light-on-surface-variant">立体字效与动态排版，一键导出高清宣传短视频。</p>
+            </button>
+
+            <button type="button" class="text-left p-4 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 transition-all" data-action="image">
+              <div class="w-10 h-10 rounded-DEFAULT bg-light-primary-container text-light-on-primary-container flex items-center justify-center mb-3">
+                <span class="material-symbols-rounded fill-icon text-[22px]">photo_library</span>
+              </div>
+              <div class="text-title-md text-light-on-surface">图片工具</div>
+              <p class="mt-1 text-body-sm text-light-on-surface-variant">集成局部重绘、发丝级抠图去背、4K 无损放大与元素清理。</p>
+            </button>
+
+            <button type="button" class="text-left p-4 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 transition-all" data-action="text">
+              <div class="w-10 h-10 rounded-DEFAULT bg-light-primary-container text-light-on-primary-container flex items-center justify-center mb-3">
+                <span class="material-symbols-rounded fill-icon text-[22px]">segment</span>
+              </div>
+              <div class="text-title-md text-light-on-surface">提示词工具</div>
+              <p class="mt-1 text-body-sm text-light-on-surface-variant">智能反推画面提示词、风格词润色与多语言精准翻译。</p>
+            </button>
+
+            <button type="button" class="text-left p-4 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 transition-all" data-action="canvas">
+              <div class="w-10 h-10 rounded-DEFAULT bg-light-primary-container text-light-on-primary-container flex items-center justify-center mb-3">
+                <span class="material-symbols-rounded fill-icon text-[22px]">workspaces</span>
+              </div>
+              <div class="text-title-md text-light-on-surface">节点画布工作流</div>
+              <p class="mt-1 text-body-sm text-light-on-surface-variant">先新建项目文件，再进入画布自由串联多模型节点与参考图。</p>
+            </button>
+          </div>
+        </section>
+<section id="skill-manager-view" class="hidden space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-light-outline-variant">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="font-headline text-headline-md text-light-on-surface">Skill 管理</h2>
+                <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-mono text-[11px] font-semibold">本机</span>
+              </div>
+              <p class="text-body-sm text-light-on-surface-variant mt-1">查看本机可用的创作技能，选择后可在画布助手中使用。</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" class="h-8 px-3 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-label-sm text-light-on-surface inline-flex items-center gap-1.5 transition-colors" data-action="refresh">
+                <span class="material-symbols-rounded text-[16px] text-light-secondary">sync</span>
+                <span>刷新列表</span>
+              </button>
+              <button type="button" class="h-8 px-3.5 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-label-sm text-light-on-surface inline-flex items-center gap-1.5 transition-colors" data-action="home">
+                <span class="material-symbols-rounded fill-icon text-[16px]">arrow_back</span>
+                <span>返回首页</span>
+              </button>
+            </div>
+          </div>
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            
+            <div class="xl:col-span-8 space-y-5">
+              
+              <div class="rounded-xl bg-light-surface-container-low border border-light-outline-variant p-5 space-y-3.5">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-rounded text-[20px] text-on-warning">leaderboard</span>
+                    <h3 class="font-headline text-title-md text-light-on-surface">可用 Skill</h3>
+                  </div>
+                  <span class="font-mono text-[11px] text-light-on-surface-variant"></span>
+                </div>
+</div>
+<div id="local-skills" class="grid gap-3"></div></div>
+<div class="xl:col-span-4 rounded-xl bg-light-surface-container-lowest border border-light-outline-variant p-5 space-y-3.5">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="material-symbols-rounded text-[20px] text-on-success">download_done</span>
+                  <h3 class="font-headline text-title-md text-light-on-surface">已安装到本地</h3>
+                </div>
+                <span id="full-installed-count" class="px-2 py-0.5 rounded-full bg-success/20 text-on-success font-mono text-[11px] font-semibold">5 个</span>
+              </div>
+
+              <div id="installed-skills-list" class="space-y-2.5">
+                <div class="p-3 rounded-lg bg-light-surface-container border border-light-outline-variant flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-body-sm font-medium text-light-on-surface truncate">文字动态海报</div>
+                    <div class="text-[11px] text-light-on-surface-variant font-mono">本机可用</div>
+                  </div>
+                  <a href="#tool" class="shrink-0 h-7 px-2.5 rounded-sm bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 text-[11px] text-light-on-surface inline-flex items-center" data-action="motion">打开</a>
+                </div>
+                <div class="p-3 rounded-lg bg-light-surface-container border border-light-outline-variant flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-body-sm font-medium text-light-on-surface truncate">抠图/放大/去水印</div>
+                    <div class="text-[11px] text-light-on-surface-variant font-mono">本机可用</div>
+                  </div>
+                  <a href="#tool" class="shrink-0 h-7 px-2.5 rounded-sm bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 text-[11px] text-light-on-surface inline-flex items-center" data-action="image">打开</a>
+                </div>
+                <div class="p-3 rounded-lg bg-light-surface-container border border-light-outline-variant flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-body-sm font-medium text-light-on-surface truncate">提示词工具</div>
+                    <div class="text-[11px] text-light-on-surface-variant font-mono">本机可用</div>
+                  </div>
+                  <a href="#tool" class="shrink-0 h-7 px-2.5 rounded-sm bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 text-[11px] text-light-on-surface inline-flex items-center" data-action="text">打开</a>
+                </div>
+                <div class="p-3 rounded-lg bg-light-surface-container border border-light-outline-variant flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-body-sm font-medium text-light-on-surface truncate">指哪改哪 (PS版)</div>
+                    <div class="text-[11px] text-light-on-surface-variant font-mono">本机可用</div>
+                  </div>
+                  <a href="#tool" class="shrink-0 h-7 px-2.5 rounded-sm bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 text-[11px] text-light-on-surface inline-flex items-center" data-action="ps">打开</a>
+                </div>
+                <div class="p-3 rounded-lg bg-light-surface-container border border-light-outline-variant flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-body-sm font-medium text-light-on-surface truncate">录音文字互转</div>
+                    <div class="text-[11px] text-light-on-surface-variant font-mono">本机可用</div>
+                  </div>
+                  <a href="#tool" class="shrink-0 h-7 px-2.5 rounded-sm bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 text-[11px] text-light-on-surface inline-flex items-center" data-action="audio">打开</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+<div id="announcement-modal" class="hidden fixed inset-0 z-50 bg-light-surface-container-lowest/80 items-center justify-center p-4" data-home-panel="notice" role="dialog" aria-modal="true" aria-label="同步公告通知">
+    <div class="w-full max-w-lg rounded-xl bg-light-surface-container-low border border-light-outline-variant p-5 shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-rounded text-light-secondary">notifications_active</span>
+          <h3 class="font-headline text-headline-md text-light-on-surface">同步公告通知</h3>
+        </div>
+        <button type="button" class="text-light-on-surface-variant hover:text-light-on-surface" data-action="close" aria-label="关闭">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div class="mt-4 space-y-3">
+        <div class="p-3.5 rounded-DEFAULT bg-light-surface-container border border-light-outline-variant">
+          <div class="flex items-center justify-between text-label-sm">
+            <span class="text-light-secondary font-semibold">指哪改哪</span>
+            <span class="font-mono text-light-outline"></span>
+          </div>
+          <p class="mt-1 text-body-sm text-light-on-surface-variant">在画布中添加原图，圈选需要修改的位置，再填写提示词。</p>
+        </div>
+        <div class="p-3.5 rounded-DEFAULT bg-light-surface-container border border-light-outline-variant">
+          <div class="flex items-center justify-between text-label-sm">
+            <span class="text-on-info font-semibold">项目保存在本机</span>
+            <span class="font-mono text-light-outline"></span>
+          </div>
+          <p class="mt-1 text-body-sm text-light-on-surface-variant">请在项目文件夹中管理作品。迁移前先备份项目和原图。</p>
+        </div>
+        <div class="p-3.5 rounded-DEFAULT bg-light-surface-container border border-light-outline-variant">
+          <div class="flex items-center justify-between text-label-sm">
+            <span class="text-on-success font-semibold">豌豆工作站 3.0</span>
+            <span class="font-mono text-light-outline"></span>
+          </div>
+          <p class="mt-1 text-body-sm text-light-on-surface-variant">3.0 项目独立保存，不覆盖 2.0 项目。</p>
+        </div>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <a href="./daily-news/index.html" class="px-4 py-2 rounded-DEFAULT bg-light-surface-container-high text-light-on-surface text-label-lg hover:border-light-primary border border-light-outline-variant" data-tab-title="公告通知">查看本地资讯</a>
+        <button type="button" class="px-4 py-2 rounded-DEFAULT bg-light-primary text-light-on-primary font-semibold text-label-lg" data-action="close">知道了</button>
+      </div>
+    </div>
+  </div>
+<div id="contact-modal" class="hidden fixed inset-0 z-50 bg-light-surface-container-lowest/80 items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="联系方式">
+    <div class="w-full max-w-md rounded-xl bg-light-surface-container-low border border-light-outline-variant p-5 shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-rounded text-light-secondary">call</span>
+          <h3 class="font-headline text-headline-md text-light-on-surface">联系方式</h3>
+        </div>
+        <button type="button" class="text-light-on-surface-variant hover:text-light-on-surface" data-action="close" aria-label="关闭">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div class="mt-4 space-y-3 text-body-sm">
+        <div class="p-3.5 rounded-DEFAULT bg-light-surface-container border border-light-outline-variant flex items-center justify-between">
+          <div>
+            <div class="text-light-on-surface font-medium">官方微信客服</div>
+            <div class="text-light-on-surface-variant font-mono mt-0.5" translate="no">peafour1111</div>
+          </div>
+          <button type="button" class="px-3 py-1.5 rounded-sm bg-light-primary text-light-on-primary font-semibold text-label-sm" data-action="copy" data-copy="peafour1111">复制</button>
+        </div>
+        <div class="p-3.5 rounded-DEFAULT bg-light-surface-container border border-light-outline-variant">
+          <div class="text-light-on-surface font-medium">服务时间</div>
+          <div class="text-light-on-surface-variant mt-0.5">周一至周日 09:00 - 22:00（人工充值与技术支持）</div>
+        </div>
+      </div>
+      <div class="mt-5 flex justify-end">
+        <button type="button" class="px-4 py-2 rounded-DEFAULT bg-light-surface-container-high text-light-on-surface text-label-lg" data-action="close">关闭</button>
+      </div>
+    </div>
+  </div>
+<div id="feedback-modal" class="hidden fixed inset-0 z-50 bg-light-surface-container-lowest/80 items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="问题反馈">
+    <div class="w-full max-w-md rounded-xl bg-light-surface-container-low border border-light-outline-variant p-5 shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-rounded text-light-secondary">bug_report</span>
+          <h3 class="font-headline text-headline-md text-light-on-surface">问题反馈</h3>
+        </div>
+        <button type="button" class="text-light-on-surface-variant hover:text-light-on-surface" data-action="close" aria-label="关闭">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div class="mt-4 space-y-3">
+        <div>
+          <label class="block text-label-sm text-light-on-surface-variant mb-1.5">反馈类型</label>
+          <select class="w-full h-9 px-3 rounded-DEFAULT bg-light-surface-container border border-light-outline-variant text-body-sm text-light-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary">
+            <option>功能异常 / 渲染报错</option>
+            <option>接口调用或额度问题</option>
+            <option>界面与交互建议</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-label-sm text-light-on-surface-variant mb-1.5">问题描述</label>
+          <textarea rows="3" placeholder="工单服务暂时无法连接，请检查网络后重试。" class="w-full p-3 rounded-DEFAULT bg-light-surface-container border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary"></textarea>
+        </div>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <button type="button" class="px-4 py-2 rounded-DEFAULT bg-light-surface-container-high text-light-on-surface text-label-lg" data-action="close">取消</button>
+        <button type="button" class="px-4 py-2 rounded-DEFAULT bg-light-primary text-light-on-primary font-semibold text-label-lg" disabled="" title="暂时无法连接工单服务">暂未接通工单</button>
+      </div>
+    </div>
+  </div>
+<div id="style-library-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="探索风格库">
+    <div class="w-full max-w-2xl rounded-lg bg-light-surface-container-low border border-light-outline-variant p-5 shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+        <div>
+          <h3 class="font-headline text-title-md text-light-on-surface">探索风格库</h3>
+          <p class="text-[12px] text-light-on-surface-variant mt-0.5">精选视觉参考风格图，点击即可直接复制风格词用于生成</p>
+        </div>
+        <button type="button" aria-label="关闭" class="w-8 h-8 flex items-center justify-center rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-high" data-action="close">
+          <span class="material-symbols-rounded text-[18px]">close</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-4">
+        <div class="rounded-DEFAULT bg-light-surface-container border border-light-outline-variant overflow-hidden">
+          <div role="img" class="h-36 grid place-items-center text-body-sm text-light-on-surface-variant">原图暂不可用</div>
+          <div class="p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-body-sm font-medium text-light-on-surface truncate">晶透植物微距</div>
+              <div class="text-[11px] text-light-on-surface-variant truncate">通透玻璃材质 · 柔和冷调逆光</div>
+            </div>
+            <button type="button" class="shrink-0 h-7 px-2.5 rounded-sm bg-light-primary text-light-on-primary text-[11px] font-semibold hover:brightness-105 transition-all" data-action="copy" data-copy="Translucent glass botanical macro, soft studio rim light, dark moody background">复制风格</button>
+          </div>
+        </div>
+
+        <div class="rounded-DEFAULT bg-light-surface-container border border-light-outline-variant overflow-hidden">
+          <div role="img" class="h-36 grid place-items-center text-body-sm text-light-on-surface-variant">原图暂不可用</div>
+          <div class="p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-body-sm font-medium text-light-on-surface truncate">棱镜折射雕塑</div>
+              <div class="text-[11px] text-light-on-surface-variant truncate">多面体晶体 · 霓虹色散光效</div>
+            </div>
+            <button type="button" class="shrink-0 h-7 px-2.5 rounded-sm bg-light-primary text-light-on-primary text-[11px] font-semibold hover:brightness-105 transition-all" data-action="copy" data-copy="Iridescent crystal polyhedron sculpture, dispersion light refraction, studio dark backdrop">复制风格</button>
+          </div>
+        </div>
+
+        <div class="rounded-DEFAULT bg-light-surface-container border border-light-outline-variant overflow-hidden">
+          <div role="img" class="h-36 grid place-items-center text-body-sm text-light-on-surface-variant">原图暂不可用</div>
+          <div class="p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-body-sm font-medium text-light-on-surface truncate">湖畔极简建筑</div>
+              <div class="text-[11px] text-light-on-surface-variant truncate">雾蓝黄昏 · 暖光室内倒影</div>
+            </div>
+            <button type="button" class="shrink-0 h-7 px-2.5 rounded-sm bg-light-primary text-light-on-primary text-[11px] font-semibold hover:brightness-105 transition-all" data-action="copy" data-copy="Minimalist concrete villa on misty lake at dusk, warm interior glow, architectural photography">复制风格</button>
+          </div>
+        </div>
+
+        <div class="rounded-DEFAULT bg-light-surface-container border border-light-outline-variant overflow-hidden">
+          <div role="img" class="h-36 grid place-items-center text-body-sm text-light-on-surface-variant">原图暂不可用</div>
+          <div class="p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-body-sm font-medium text-light-on-surface truncate">暗夜流光丝带</div>
+              <div class="text-[11px] text-light-on-surface-variant truncate">3D 流体曲线 · 哑光金属质感</div>
+            </div>
+            <button type="button" class="shrink-0 h-7 px-2.5 rounded-sm bg-light-primary text-light-on-primary text-[11px] font-semibold hover:brightness-105 transition-all" data-action="copy" data-copy="3D abstract fluid ribbon, matte obsidian with lime rim light, sleek minimalist render">复制风格</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+<div id="blog-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="博客与教程">
+    <div class="w-full max-w-xl rounded-lg bg-light-surface-container-low border border-light-outline-variant p-5 shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+        <div>
+          <h3 class="font-headline text-title-md text-light-on-surface">博客与教程</h3>
+          <p class="text-[12px] text-light-on-surface-variant mt-0.5">本机使用指南</p>
+        </div>
+        <button type="button" aria-label="关闭" class="w-8 h-8 flex items-center justify-center rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-high" data-action="close">
+          <span class="material-symbols-rounded text-[18px]">close</span>
+        </button>
+      </div>
+
+      <div class="mt-4 space-y-3">
+        <a href="#guide" class="block p-3.5 rounded-DEFAULT bg-light-surface-container border border-light-outline-variant hover:border-light-primary/60 transition-colors" data-action="guide">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-2 py-0.5 rounded bg-light-primary-container text-light-on-primary-container text-[11px] font-medium shrink-0">教程</span>
+              <span class="text-body-sm font-medium text-light-on-surface truncate">项目与画布入门</span>
+            </div>
+            <span class="material-symbols-rounded text-[16px] text-light-on-surface-variant shrink-0">arrow_outward</span>
+          </div>
+          <p class="mt-1.5 text-[12px] text-light-on-surface-variant">打开本机项目文件夹，新建项目，再从画布添加图片或视频生成节点。</p>
+        </a>
+
+        <a href="#ps" class="block p-3.5 rounded-DEFAULT bg-light-surface-container border border-light-outline-variant hover:border-light-primary/60 transition-colors" data-action="ps">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-2 py-0.5 rounded bg-info/20 text-on-info text-[11px] font-medium shrink-0">博客</span>
+              <span class="text-body-sm font-medium text-light-on-surface truncate">指哪改哪 · 局部重绘</span>
+            </div>
+            <span class="material-symbols-rounded text-[16px] text-light-on-surface-variant shrink-0">arrow_outward</span>
+          </div>
+          <p class="mt-1.5 text-[12px] text-light-on-surface-variant">打开指哪改哪，添加原图后进行局部修改。</p>
+        </a>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-light-outline-variant flex items-center justify-between">
+        <span class="text-[11px] text-light-on-surface-variant">更多教程持续更新中</span>
+        <button type="button" class="h-8 px-4 rounded-DEFAULT bg-light-surface-container-high hover:border-light-outline border border-light-outline-variant text-light-on-surface text-label-sm" data-action="close">关闭</button>
+      </div>
+    </div>
+  </div>
+<div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-DEFAULT bg-light-surface-container-high border border-light-primary/50 text-body-sm text-light-on-surface shadow-xl items-center gap-2" role="status">
+    <span class="w-2 h-2 rounded-full bg-light-primary"></span>
+    <span id="toast-msg"></span>
+  </div>
+<template id="tool-template"><button type="button" class="text-left p-4 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant hover:border-light-primary/60 transition-all">
+              <div class="w-10 h-10 rounded-DEFAULT bg-light-primary-container text-light-on-primary-container flex items-center justify-center mb-3">
+                <span class="material-symbols-rounded fill-icon text-[22px]">dashboard</span>
+              </div>
+              <div class="text-title-md text-light-on-surface">网格海报</div>
+              <p class="mt-1 text-body-sm text-light-on-surface-variant">30 种专业构图模板，自由编辑文字、图片与品牌 Logo。</p>
+            </button></template><div class="api-modal" data-api-modal="" hidden="">
+    <form class="api-dialog" data-api-form="">
+      <div class="api-dialog-header">
+        <div>
+          <p class="eyebrow">全局配置</p>
+          <h2>API 设置</h2>
+          <p>两个渠道独立保存和识别；渠道 1 必填，渠道 2 可按需添加。</p>
+        </div>
+        <button class="icon-button" type="button" aria-label="关闭 API 设置" data-api-close="">×</button>
+      </div>
+
+      <label class="api-field">
+        <span>渠道 1 · 必填</span>
+        <span class="api-secret-control">
+          <input type="password" data-api-key="" placeholder="粘贴渠道 1 API Key" required="" autocomplete="off">
+          <button class="api-secret-toggle" type="button" data-api-key-visibility="channel-1" aria-label="显示渠道 1 密钥" title="显示密钥" aria-pressed="false">
+            <svg class="eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>
+            <svg class="eye-off-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18"></path><path d="M10.6 6.15A10.7 10.7 0 0 1 12 6c6 0 9.5 6 9.5 6a15.8 15.8 0 0 1-2.1 2.75M6.2 6.2C3.8 7.75 2.5 12 2.5 12s3.5 6 9.5 6a9.9 9.9 0 0 0 3.1-.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>
+          </button>
+        </span>
+      </label>
+
+      <label class="api-field">
+        <span>渠道 2 · 选填</span>
+        <span class="api-secret-control">
+          <input type="password" data-api-key-2="" placeholder="选填：粘贴渠道 2 API Key" autocomplete="off">
+          <button class="api-secret-toggle" type="button" data-api-key-visibility="channel-2" aria-label="显示渠道 2 密钥" title="显示密钥" aria-pressed="false">
+            <svg class="eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>
+            <svg class="eye-off-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18"></path><path d="M10.6 6.15A10.7 10.7 0 0 1 12 6c6 0 9.5 6 9.5 6a15.8 15.8 0 0 1-2.1 2.75M6.2 6.2C3.8 7.75 2.5 12 2.5 12s3.5 6 9.5 6a9.9 9.9 0 0 0 3.1-.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>
+          </button>
+        </span>
+      </label>
+
+      <p class="api-note">两个密钥独立保存。渠道 2 的模型会在名称后显示“渠道 2”，避免同名模型混淆。</p>
+
+      <div class="api-dialog-actions">
+        <button class="secondary" type="button" data-api-clear="">清除</button>
+        <button class="primary" type="submit">保存设置</button>
+      </div>
+      <div class="project-storage-entry"><div><strong>项目存储</strong><p>查看保存位置，或将项目和原图迁移到其他磁盘。</p></div><button class="secondary" type="button" data-storage-settings-open="">存储设置</button></div>
+    </form>
+  </div><script src="./local-cache.js"></script><script src="./workflow.js"></script><script src="./storage-settings.js"></script><script src="./workspace/project-versions.js"></script><script src="./v3-settings.js"></script><script src="./skill-catalog.js"></script><script src="./folder-projects.js"></script>
+<script src="./asset-state-reader.js"></script>
+<script src="./canvas-media-urls.js"></script>
+<script src="./image-export.js"></script>
+<script src="./workspace/asset-store.js"></script>
+<script src="./workspace/member.js"></script>
+<script src="./workspace/host.js"></script>
+<script src="./v3-home.js"></script></body></html>

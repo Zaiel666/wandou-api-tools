@@ -1,0 +1,14 @@
+#skill-detail-modal.hidden,main [hidden],#skill-source[hidden]{display:none!important}
+#skill-detail-modal>div{max-height:calc(100vh - 2rem);overflow:auto;overflow-wrap:anywhere}
+#skill-source{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:35vh;user-select:text}
+#left-col-sections:only-child, #left-col-sections[hidden]+#section-installed, #left-col-sections:has(+#section-installed[hidden]){grid-column:1/-1}
+[data-field=description]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+[data-field=source]{white-space:nowrap;margin-inline-start:8px}
+#section-installed button:disabled{cursor:default;opacity:.65}
+[data-online=download]:disabled{opacity:.6;cursor:default}
+[data-remote],[data-online=slug],#online-note-rank,#online-note-cloud{min-width:0;overflow-wrap:anywhere}
+[data-remote]>div:last-child{gap:6px;flex-wrap:wrap}
+#online-note-rank,#online-note-cloud{text-align:right}
+html[data-theme=dark] body[data-page=d16] aside img[alt="豌豆 AI"]{filter:brightness(1.16) drop-shadow(0 0 1px #c9eb7699)}
+html[data-theme=dark] body[data-page=d16] ::-webkit-scrollbar-track{background:rgb(var(--wd-surface-container-lowest))}
+html[data-theme=dark] body[data-page=d16] ::-webkit-scrollbar-thumb{background:rgb(var(--wd-outline))}

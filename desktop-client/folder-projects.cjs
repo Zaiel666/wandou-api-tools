@@ -20,7 +20,8 @@ async function atomic(file, data) {
 async function ordinary(dir) {
   if ((await fs.realpath(dir)).toLowerCase() !== path.resolve(dir).toLowerCase()) throw Error('项目目录指向了其他位置');
 }
-module.exports = function folderProjects(root, readOldHub, importBackup) {
+const shortcutFolder = '原图快捷方式';
+module.exports = function folderProjects(root, readOldHub, importBackup, {writeShortcut,guardWrite=fn=>fn()}={}) {
   const base = () => path.join(root(), 'export-artifacts', '项目');
   let pending = Promise.resolve(), rows = [], loadedRoot = '', readyRoot = '', highWater = 0;
   const retired = new Set();
@@ -56,13 +57,15 @@ module.exports = function folderProjects(root, readOldHub, importBackup) {
     let published = false;
     try {
       await atomic(path.join(temp,marker), row);
-      if (canvas) await importBackup(temp,row,canvas);
+      const imported = canvas && await importBackup(temp,row,canvas);
       await atomic(path.join(base(),'.sequence.json'),{number}); highWater=number;
       for (let i=1;;i++) {
         const name = i===1 ? stem : stem+' ('+i+')', destination = path.join(base(),name);
         try { await fs.lstat(destination); continue; } catch (e) { if(e.code!=='ENOENT') throw e; }
         await fs.rename(temp,destination);
-        published = true; row.name=name; rows.push(row); return row;
+        published = true; row.name=name; rows.push(row);
+        if (Array.isArray(imported)) indexImages(row.folderId,row.projectId,imported);
+        return row;
       }
     } finally { if (!published) await fs.rm(temp,{recursive:true,force:true}); }
   }
@@ -166,5 +169,73 @@ module.exports = function folderProjects(root, readOldHub, importBackup) {
     }
     return {success:true,state:{folderCatalog:true,projects:rows,savedAt:Date.now()}};
   }
-  return {run,resolve,existing:()=>run(existing),action:a=>run(()=>action(a))};
+  // A project owns shortcuts, not copies of globally deduplicated media. Index
+  // only committed references. Never accept a renderer-supplied filesystem path.
+  const queued=new Map();
+  let imageJobs=Promise.resolve(), recent;
+  function indexImages(folderId,projectId,nodes){
+    if(!writeShortcut||!Array.isArray(nodes))return imageJobs;
+    const job=key(folderId,projectId),ids=queued.get(job)||new Set(),dataRoot=root();
+    // Keep only a bounded hint for the most recent project. A new session
+    // rechecks the on-disk directory and can restore removed shortcuts.
+    if(recent?.root!==dataRoot||recent.job!==job)recent={job,root:dataRoot,linked:new Set()};
+    const {linked}=recent;
+    function collect(ref){
+      const match=typeof ref==='string'&&/^indexed-media:([\w-]{1,100})$/.exec(ref);
+      if(match&&!linked.has(match[1]))ids.add(match[1]);
+    }
+    for(const node of nodes){
+      if(!node||typeof node!=='object')continue;
+      collect(node.fullUrl||node.mediaUrl||node.sourceUrl);
+      if(Array.isArray(node.references))for(const ref of node.references)collect(ref?.fullUrl||ref?.url);
+    }
+    if(!ids.size||queued.has(job))return imageJobs;
+    queued.set(job,ids);
+    const task=async()=>{
+      queued.delete(job);
+      const media=require('./canvas-media-files.cjs'),library=path.join(dataRoot,'canvas-media');
+      const list=Array.from(ids).filter(id=>!linked.has(id));
+      // Yield to saves and folder changes. Re-resolve the project identity
+      // for every batch so deletion or a rename cannot redirect a stale job.
+      for(let i=0;i<list.length;i+=8){
+        const ok=await run(()=>guardWrite(async()=>{
+          if(root()!==dataRoot)return false;
+          const saved=await resolve(folderId,projectId);
+          if(!saved)return false;
+          const parent=path.resolve(saved,'../../..');
+          await media.realDirectory(parent);
+          const dir=path.join(parent,shortcutFolder);
+          await fs.mkdir(dir).catch(e=>{if(e.code!=='EEXIST')throw e});
+          await media.realDirectory(dir);
+          for(const id of list.slice(i,i+8)){
+            const file=path.join(dir,'原图-'+createHash('sha256').update(id).digest('hex').slice(0,20)+'.lnk');
+            try{
+              // An existing shortcut or user file is never replaced.
+              try{await fs.lstat(file);if(linked.size<20000)linked.add(id);continue}catch(e){if(e.code!=='ENOENT')throw e}
+              const {file:target}=await media.readRecord(library,id);
+              const handle=await fs.open(file,'wx');await handle.close();
+              let written=false;
+              try{written=writeShortcut(file,{target,description:'豌豆工作站 · 已保存的项目原图'})}
+              finally{if(!written)await fs.unlink(file).catch(()=>{})}
+              if(written&&linked.size<20000)linked.add(id);
+            }catch{/* Missing or unsupported files do not invalidate the canvas. */}
+          }
+          return true;
+        }));
+        if(ok!==true)break;
+      }
+    };
+    imageJobs=imageJobs.then(task).catch(()=>{/* The original is independent of Explorer shortcuts. */});
+    return imageJobs;
+  }
+  return {run,resolve,indexImages,imagesIdle:()=>imageJobs,existing:()=>run(existing),action:a=>run(()=>action(a))};
+};
+
+module.exports.firstUse=async function firstUse({profile,install,root,show}){
+  const note=path.join(profile,'.locations-shown-v3');
+  try{await fs.access(note);return}catch(e){if(e.code!=='ENOENT')return}
+  const projects=path.join(root,'export-artifacts','项目');
+  await show({type:'info',title:'豌豆工作站',message:'记住软件和项目保存在哪里',buttons:['知道了'],defaultId:0,noLink:true,
+    detail:'首次使用时默认优先保存到 D 盘。已选过位置会沿用原设置，实际路径如下。\n\n软件位置\n'+install+'\n\n项目位置\n'+projects+'\n\n保存画布后，打开“项目 → 项目名 → 原图快捷方式”，双击查看已归档的图片。快捷方式不能代替备份。\n\n原图位置\n'+path.join(root,'canvas-media','originals')+'\n\n备份时请保留完整数据目录\n'+root});
+  await fs.writeFile(note,'1',{flag:'wx'}).catch(()=>{});
 };

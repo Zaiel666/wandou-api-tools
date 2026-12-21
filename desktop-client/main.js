@@ -6,20 +6,21 @@ const crypto = require("crypto");
 const { spawn } = require("child_process");
 const { pathToFileURL, fileURLToPath } = require("url");
 const canvasMediaProtocol = require('./canvas-media-protocol.cjs')({ directory: canvasMediaRootDirectory });
-protocol.registerSchemesAsPrivileged([{ scheme: 'wandou-media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+protocol.registerSchemesAsPrivileged(['wandou-media','wandou-speech'].map(scheme=>({scheme,privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}})));
 app.on('will-quit', () => { canvasMediaProtocol.dispose(); canvasStandardMedia.dispose(); });
 require('./director-ipc.cjs')({app, ipcMain, getAppRoot});
 
-const APP_NAME = "豌豆AI工具";
+const APP_NAME = "豌豆工作站 3.0";
+// Applied to this Electron process only, before Chromium creates any sessions.
+// Result images, video and webview fetches can bypass the desktop API bridge.
+app.commandLine.appendSwitch('no-proxy-server');
 const PORTABLE_RUNTIME_DIRECTORY = "程序文件";
 const TRUSTED_WEB_APPS = new Set(["wandou-video-workbench.netlify.app"]);
-const ACCOUNT_REGISTRATION_URL = "https://wandou-ai-accounts.netlify.app/register";
-const ACCOUNT_ORIGIN = new URL(ACCOUNT_REGISTRATION_URL).origin;
+const {portalOrigin,online:onlinePortal}=require('./update-v3.cjs');
+const registrationLink = 'https://wandouwork.cn/v3/u01.html#register';
+const ACCOUNT_REGISTRATION_URL = portalOrigin + '/v3/u01.html#register';
 const CANVAS_API_HOSTS = new Set([
-  "zayapi.top",
   "www.zayapi.top",
-  "zexitongxue.com",
-  "www.zexitongxue.com",
   "api.openai.com"
 ]);
 const MAX_DESKTOP_API_RESPONSE_BYTES = 99 * 1024 * 1024;
@@ -62,7 +63,21 @@ const onDesktop = (channel, handler) => ipcPolicy.on(ipcMain, channel, handler);
 
 // Keep small main-process preferences in the existing profile. Browser-stored
 // API settings and workbench data use the verified project browser-session.
-app.setPath("userData", process.env.WANDOU_TEST_USER_DATA_DIR || path.join(app.getPath("appData"), "豌豆AI"));
+// The preview never opens a 2.x profile or inherits its API keys or update channel.
+function defaultPreviewBase(){
+  try{return require('./preview-root.cjs')({appData:app.getPath('appData')})}
+  catch(error){
+    dialog.showErrorBox('无法打开项目保存位置',error.code?'请检查保存磁盘的连接和写入权限，原项目未移动。':error.message);
+    app.exit(1);
+    throw error;
+  }
+}
+const previewBase = process.env.WANDOU_TEST_USER_DATA_DIR || defaultPreviewBase();
+const previewRoot = process.env.WANDOU_TEST_USER_DATA_DIR ||
+  (process.env.WANDOU_SIDE_REVIEW==='1'?path.join(previewBase,'独立试用'):previewBase);
+const previewProfile = path.join(previewRoot, '偏好设置');
+fs.mkdirSync(previewProfile, {recursive:true});
+app.setPath('userData',previewProfile);
 const primaryInstance = app.requestSingleInstanceLock();
 if (!primaryInstance) app.exit(0);
 app.on('second-instance', () => { if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.focus(); } });
@@ -79,10 +94,7 @@ function reportProjectStorageProgress(state) {
     storageProgressWindow.webContents.executeJavaScript(`document.querySelector('p').textContent=${JSON.stringify(text)}`).catch(()=>{});
   }
 }
-const projectInstallRoot = process.env.WANDOU_TEST_USER_DATA_DIR
-  ? `${app.getPath('userData')}-portable-program`
-  : (app.isPackaged ? portableInstallContext().installDirectory : path.dirname(__dirname));
-if (process.env.WANDOU_TEST_USER_DATA_DIR) fs.mkdirSync(projectInstallRoot, { recursive: true });
+const projectInstallRoot = previewRoot;
 const projectStorage = require('./project-storage.cjs')({
   legacyRoot: app.getPath('userData'), installRoot: projectInstallRoot,
   onProgress: reportProjectStorageProgress,
@@ -171,11 +183,13 @@ function setDesktopTheme(theme) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     const dark = theme === "dark";
     mainWindow.setBackgroundColor(dark ? "#101211" : "#ffffff");
-    mainWindow.setTitleBarOverlay({ color: dark ? "#0c0e0d" : "#ffffff", symbolColor: dark ? "#eef6f0" : "#203128", height: 48 });
+    mainWindow.setTitleBarOverlay({ color: dark ? "#0B0E18" : "#ffffff", symbolColor: dark ? "#E6E8F0" : "#191B26", height: 40 });
   }
   for (const contents of webContents.getAllWebContents()) {
     if (!contents.isDestroyed() && isTrustedThemePage(contents.getURL())) {
       try { contents.send("desktop:theme-changed", readDesktopTheme()); } catch (_error) { /* A guest may close while broadcasting. */ }
+    } else if (portalSession && !contents.isDestroyed() && contents.session === portalSession) {
+      applyPortalTheme(contents);
     }
   }
 }
@@ -480,25 +494,37 @@ function canvasMediaPath(id) {
 
 function skillRoots() {
   const codexRoot = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
-  return [path.join(codexRoot, "skills"), path.join(codexRoot, "plugins", "cache")];
+  return [personalSkillRoot(), path.join(codexRoot, "skills"), path.join(codexRoot, "plugins", "cache")];
 }
 
 function personalSkillRoot() {
-  const codexRoot = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
-  return path.join(codexRoot, "skills");
+  return path.join(previewRoot, "skills");
+}
+
+function ensurePersonalSkillRoot() {
+  const root = personalSkillRoot();
+  fs.mkdirSync(root, { recursive: true });
+  if (fs.lstatSync(root).isSymbolicLink()) throw new Error("应用 Skill 目录不能使用链接");
+  return root;
 }
 
 function isPersonalSkillDirectory(instructionPath) {
   const root = path.resolve(personalSkillRoot());
   const directory = path.dirname(path.resolve(instructionPath));
-  return path.dirname(directory) === root && path.basename(directory) !== ".system";
+  if (path.dirname(directory) !== root || path.basename(directory).startsWith(".")) return false;
+  try {
+    return !fs.lstatSync(root).isSymbolicLink() && !fs.lstatSync(directory).isSymbolicLink()
+      && fs.lstatSync(path.join(directory, ".wandou-skill.json")).isFile();
+  } catch { return false; }
 }
 
 function isDrawingSkill(skill) {
   const name = String(skill?.name || "").trim().toLowerCase();
   const exact = new Set(["imagegen", "banner-design", "design", "brand", "prompt-optimizer"]);
   if (exact.has(name)) return true;
-  if (!isPersonalSkillDirectory(skill?.instructionPath || "")) return false;
+  // Existing drawing skills remain available read-only. Only imports made by this preview are removable.
+  if (isPersonalSkillDirectory(skill?.instructionPath || "")) return true;
+  if (path.dirname(path.dirname(skill?.instructionPath || "")) !== path.resolve(skillRoots()[1])) return false;
   const searchable = `${name} ${skill?.description || ""}`;
   if (/(clone|website|browser|chrome|skyvern|context7|theme|brutalist|apple|fluid glass|codedrobe|security|vetter|ui-styling|ui-ux|design-system)/i.test(searchable)) return false;
   return /(image|photo|visual|design|banner|brand|poster|prompt|illustrat|drawing|绘图|生图|图像|图片|海报|设计|视觉|摄影|修图|提示词|关键词)/i.test(searchable);
@@ -536,6 +562,8 @@ function collectInstalledSkills() {
       if (!seen.has(resolved)) {
         seen.add(resolved);
         try {
+          const stat = fs.lstatSync(resolved);
+          if (!stat.isFile() || stat.size > MAX_SKILL_INSTRUCTIONS_BYTES) return;
           const markdown = fs.readFileSync(resolved, "utf8");
           const meta = skillFrontmatter(markdown, path.basename(directory));
           found.push({
@@ -581,7 +609,8 @@ function readInstalledSkill(payload = {}) {
   const skill = visibleIds.has(id) ? collectInstalledSkills().find((item) => item.id === id) : null;
   if (!skill) return { success: false, error: "Skill 不存在或已卸载" };
   try {
-    const stat = fs.statSync(skill.instructionPath);
+    const stat = fs.lstatSync(skill.instructionPath);
+    if (!stat.isFile()) return { success: false, error: "Skill 文件已更改，请刷新" };
     if (stat.size > MAX_SKILL_INSTRUCTIONS_BYTES) return { success: false, error: "Skill 规则文件过大" };
     return {
       success: true,
@@ -596,7 +625,7 @@ function readInstalledSkill(payload = {}) {
 function validateSkillDirectory(directory) {
   const source = path.resolve(directory || "");
   const instructions = path.join(source, "SKILL.md");
-  if (!source || !fs.existsSync(instructions) || !fs.statSync(instructions).isFile()) {
+  if (!source || fs.lstatSync(source).isSymbolicLink() || !fs.existsSync(instructions) || !fs.lstatSync(instructions).isFile()) {
     throw new Error("所选文件夹不是有效 Skill：缺少 SKILL.md");
   }
   let files = 0;
@@ -631,25 +660,57 @@ async function importPersonalSkill() {
   try {
     const { source, meta } = validateSkillDirectory(choice.filePaths[0]);
     const folderName = path.basename(source).replace(/[^A-Za-z0-9._\-\u4e00-\u9fff]/g, "-").replace(/-+/g, "-").slice(0, 64);
-    if (!folderName) throw new Error("Skill 文件夹名称无效");
-    const destination = path.join(personalSkillRoot(), folderName);
-    if (path.resolve(source) === path.resolve(destination)) throw new Error("该 Skill 已经位于个人 Skill 目录中");
-    if (fs.existsSync(destination)) throw new Error(`已存在同名 Skill：${folderName}`);
-    fs.mkdirSync(personalSkillRoot(), { recursive: true });
-    fs.cpSync(source, destination, {
-      recursive: true,
-      errorOnExist: true,
-      filter: (entry) => ![".git", "node_modules"].includes(path.basename(entry))
-    });
-    fs.writeFileSync(path.join(destination, ".wandou-skill.json"), JSON.stringify({ importedAt: Date.now(), name: meta.name }, null, 2), "utf8");
-    installedSkillsCache = { savedAt: 0, items: [] };
-    const imported = publicInstalledSkills().find((item) => item.directoryName === folderName);
-    if (!imported) {
-      await shell.trashItem(destination);
-      installedSkillsCache = { savedAt: 0, items: [] };
-      throw new Error("该 Skill 与绘图无关，因此没有导入");
+    if (!folderName || folderName.startsWith(".") || folderName.endsWith(".")) throw new Error("Skill 文件夹名称无效");
+    const destination = path.join(ensurePersonalSkillRoot(), folderName);
+    const relative = path.relative(source, destination);
+    if (!relative.startsWith(".." + path.sep) && !path.isAbsolute(relative)) {
+      throw new Error("不能将目录导入其自身");
     }
-    return { success: true, skill: imported };
+    const existing = publicInstalledSkills().find(s => s.name.trim().toLowerCase() === meta.name.trim().toLowerCase());
+    const updating = existing?.canDelete === true && existing.directoryName === folderName;
+    const owned = () => isPersonalSkillDirectory(path.join(destination, "SKILL.md"));
+    if (updating && owned()) {
+      const { response } = await dialog.showMessageBox(mainWindow, {
+        type:"question", title:"更新本地 Skill", buttons:["取消","更新副本"], defaultId:0, cancelId:0,
+        message:"确定更新当前正式版的「" + meta.name + "」？",
+        detail:"将使用所选文件夹替换正式版中的旧副本。更新成功后旧副本移至回收站，原始文件夹不受影响。"
+      });
+      if (response !== 1) return {success:false,canceled:true};
+      if (!owned()) throw new Error("原副本已更改，请重新打开列表");
+    } else if (existing || fs.existsSync(destination)) {
+      throw new Error("已有同名 Skill，不能覆盖其他目录的文件");
+    }
+    // Keep staging outside the scanned folders. A failed swap restores the previous directory.
+    const staging = fs.mkdtempSync(path.join(previewRoot,".skill-import-"));
+    const next = path.join(staging,"new"), previous = path.join(staging,"old");
+    let changed = false, imported;
+    try {
+      fs.cpSync(source, next, {
+        recursive:true, force:false, errorOnExist:true,
+        filter: entry => ![".git","node_modules",".wandou-skill.json"].includes(path.basename(entry))
+      });
+      validateSkillDirectory(next);
+      fs.writeFileSync(path.join(next, ".wandou-skill.json"), JSON.stringify({ importedAt: Date.now(), name: meta.name }), "utf8");
+      if (updating) fs.renameSync(destination, previous);
+      fs.renameSync(next, destination);
+      changed = true;
+      installedSkillsCache = { savedAt: 0, items: [] };
+      imported = publicInstalledSkills().find(item => item.canDelete && item.directoryName===folderName);
+      if (!imported) throw new Error("导入后未识别到该 Skill，已撤回本次副本");
+    } catch (error) {
+      installedSkillsCache = { savedAt:0, items:[] };
+      if (changed) fs.renameSync(destination,next);
+      if (fs.existsSync(previous)) fs.renameSync(previous,destination);
+      fs.rmSync(staging,{recursive:true,force:true});
+      throw error;
+    }
+    try {
+      if (updating) await shell.trashItem(previous);
+      fs.rmdirSync(staging);
+    } catch {
+      return {success:true,skill:imported,updated:updating,warning:"更新已完成，原副本仍保留在应用数据目录"};
+    }
+    return { success: true, skill: imported, updated:updating };
   } catch (error) {
     return { success: false, error: error.message };
   }
@@ -671,8 +732,7 @@ async function deletePersonalSkill(payload = {}) {
 
 async function openPersonalSkillDirectory() {
   try {
-    const directory = personalSkillRoot();
-    fs.mkdirSync(directory, { recursive: true });
+    const directory = ensurePersonalSkillRoot();
     const error = await shell.openPath(directory);
     return error ? { success: false, error } : { success: true, directory };
   } catch (error) {
@@ -733,6 +793,10 @@ const folderProjects = require('./folder-projects.cjs')(
     await fs.promises.mkdir(destination,{recursive:true});
     await fs.promises.writeFile(path.join(destination, savedAt+'-'+crypto.randomBytes(4).toString('hex')+'.json'),
       JSON.stringify({format:'wandou-canvas-backup',version:1,folderId,projectId,savedAt,state}),{flag:'wx'});
+    return state.nodes;
+  }, {
+    writeShortcut: process.platform==='win32' ? (file,details)=>shell.writeShortcutLink(file,'create',details) : null,
+    guardWrite: fn=>projectStorage.write(fn)
   }
 );
 
@@ -805,13 +869,17 @@ async function writeCanvasBackup(payload = {}) {
     return { success: false, error: error.message, code: error.code };
   }
   try {
-    state = await compactEmbeddedCanvasMedia(state);
+    // IPC already supplies a private snapshot. Most saves contain references
+    // only, so avoid cloning the entire graph through a Promise per field.
+    if (containsEmbeddedCanvasMedia(state)) {
+      state = await compactEmbeddedCanvasMedia(state);
+      if (containsEmbeddedCanvasMedia(state)) {
+        const field = embeddedCanvasMediaPath(state);
+        return { success: false, error: `图片仍未完成独立存储${field ? `：${field}` : ""}` };
+      }
+    }
   } catch (error) {
     return { success: false, error: error.message || "图片独立存储失败" };
-  }
-  if (containsEmbeddedCanvasMedia(state)) {
-    const field = embeddedCanvasMediaPath(state);
-    return { success: false, error: `图片仍未完成独立存储${field ? `：${field}` : ""}` };
   }
   try {
     const directory = await folderProjects.resolve(folderId,projectId) || canvasBackupDirectory(folderId, projectId);
@@ -821,6 +889,7 @@ async function writeCanvasBackup(payload = {}) {
     const fingerprintPath = path.join(directory, ".latest-backup.json");
     const latest = await latestCanvasBackupForGuard({ folderId, projectId });
     if (latest?.fingerprint === fingerprint) {
+      folderProjects.indexImages(folderId,projectId,state.nodes);
       return { success: true, path: latest.path, savedAt: latest.savedAt, fingerprint, deduplicated: true };
     }
     // Renderer clocks can move backwards or repeat a millisecond. The committed
@@ -837,6 +906,7 @@ async function writeCanvasBackup(payload = {}) {
     try { await snapshotFile.writeFile(serialized, 'utf8'); await snapshotFile.sync(); }
     finally { await snapshotFile.close(); }
     await fs.promises.rename(temporary, destination);
+    folderProjects.indexImages(folderId,projectId,state.nodes);
     const fingerprintTemporary = `${fingerprintPath}.${suffix}.tmp`;
     // The snapshot is already durable. Failure to update this optional hint or
     // prune old files must not report a failed commit and leave the guard stale.
@@ -958,6 +1028,8 @@ function normalizeUpdateInfo(release, currentVersion, assetName, checksumAssetNa
 }
 
 async function checkForUpdates() {
+  const currentVersion=app.getVersion();
+  if (!currentVersion.startsWith("2.")) return require('./update-v3.cjs').check({currentVersion,config:readClientConfig()});
   const channel = require('./safe-update-channel.cjs');
   return channel.check({config:readClientConfig(),currentVersion:app.getVersion(),fetchJson:async(url,options={})=>{
     const response=await fetchWithTimeout(url,{cache:'no-store',headers:{'User-Agent':'WandouAI-Desktop-Updater','X-GitHub-Api-Version':'2022-11-28',Accept:options.asset?'application/octet-stream':'application/vnd.github+json'}});
@@ -1008,6 +1080,7 @@ function sendUpdateStatus(message, state = "working") {
 }
 
 async function startPortableUpdate(updateInfo) {
+  if (!app.getVersion().startsWith("2.")) return {started:false,error:"3.0 更新可在官方下载页获取。"};
   if (updateInProgress) return { started: false, error: "更新正在进行中" };
   if (!app.isPackaged) return { started: false, error: "开发模式不执行覆盖更新" };
   updateInProgress = true;
@@ -1179,15 +1252,6 @@ function sendTab(url, title) {
   mainWindow.webContents.send("shell:open-tab", { url, title: title || titleForUrl(url) });
 }
 
-function isAccountUrl(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && url.origin === ACCOUNT_ORIGIN && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-}
-
 function openAccountInBrowser() {
   void shell.openExternal(ACCOUNT_REGISTRATION_URL).catch(() => {
     dialog.showErrorBox('豌豆 AI', '无法打开系统默认浏览器。可使用「复制注册网址」。');
@@ -1210,9 +1274,7 @@ function showAccountContextMenu(owner, editable = false) {
 
 function openAccountWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const accountSession = session.fromPartition('persist:wandou-account-center');
-  accountSession.setPermissionCheckHandler(() => false);
-  accountSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  const accountSession = getPortalSession();
   const window = new BrowserWindow({
     parent: mainWindow, title: '豌豆 AI · 账户中心', width: 1050, height: 780, minWidth: 500, minHeight: 480,
     autoHideMenuBar: true,
@@ -1222,9 +1284,7 @@ function openAccountWindow() {
   window.once('closed', () => accountWindows.delete(window));
   const contents = window.webContents;
   contents.on('context-menu', (_event, params) => showAccountContextMenu(window, params.isEditable));
-  contents.on('will-navigate', (event, url) => {if (!isAccountUrl(url)) event.preventDefault();});
-  contents.on('will-redirect', (event, url) => {if (!isAccountUrl(url)) event.preventDefault();});
-  contents.setWindowOpenHandler(() => ({action:'deny'}));
+  configurePortalContents(contents);
   void window.loadURL(ACCOUNT_REGISTRATION_URL).catch(async () => {
     if(window.isDestroyed()) return;
     const {response} = await dialog.showMessageBox(window, {
@@ -1236,9 +1296,121 @@ function openAccountWindow() {
   }).catch(() => {});
 }
 
+// The preview serves only member pages in a separate, memory-only session.
+// Do not expand the general file / external URL policies to include loopback.
+const portalTimeout=onlinePortal?9000:2500;
+const portalPage = /^(?:u(?:0[1236789]|10)|d(?:06|07|18))$/;
+function isPortalPage(raw) {
+  try {
+    const url = new URL(raw);
+    const match = /^\/v3\/([a-z]\d\d)\.html$/.exec(url.pathname);
+    return url.origin === portalOrigin && !url.username && !url.password && !!match && portalPage.test(match[1]);
+  } catch { return false; }
+}
+let portalSession;
+function getPortalSession() {
+  if (portalSession) return portalSession;
+  portalSession = session.fromPartition('wandou-v3-portal');
+  if (onlinePortal) portalSession.setProxy({mode:'direct'}).catch(()=>{});
+  portalSession.setPermissionCheckHandler((_wc, name) => name === 'clipboard-sanitized-write');
+  portalSession.setPermissionRequestHandler((_wc, name, respond) => respond(name === 'clipboard-sanitized-write'));
+  portalSession.webRequest.onBeforeRequest((details, done) => {
+    const permitted = details.resourceType === 'mainFrame' ? isPortalPage(details.url)
+      : details.resourceType !== 'subFrame' && details.url.startsWith(portalOrigin + '/');
+    done({cancel: !permitted});
+  });
+  return portalSession;
+}
+
+// The isolated webview's media query can disagree with the desktop. Set
+// only a color attribute in an isolated world. No preload, accounts or IPC.
+function applyPortalTheme(contents) {
+  if (contents.isDestroyed() || contents.session !== portalSession || !isPortalPage(contents.getURL())) return;
+  const value = readDesktopTheme().theme === 'dark' ? 'dark' : 'light';
+  contents.executeJavaScriptInIsolatedWorld(101, [
+    {code:'document.documentElement.dataset.desktopTheme="'+value+'"; void 0'}
+  ]).catch(()=>{}); // A navigation replaces this document. dom-ready re-applies.
+}
+
+function configurePortalContents(contents) {
+  const restrict = (event, url) => { if (!isPortalPage(url)) event.preventDefault(); };
+  contents.on('will-navigate', restrict);
+  contents.on('will-redirect', restrict);
+  contents.setWindowOpenHandler(() => ({action:'deny'}));
+  contents.on('dom-ready', () => {
+    applyPortalTheme(contents);
+    // These two browser prototypes already draw a simulated desktop title bar.
+    contents.insertCSS('body:is([data-page="d06"],[data-page="d18"]) > header { display:none !important; }').catch(() => {});
+  });
+}
+
+function shareableWebUrl(raw) {
+  const current = new URL(raw);
+  const link = new URL(current.pathname, current.origin);
+  if (link.origin !== current.origin || current.username || current.password) return '';
+  if (isPortalPage(raw)) {
+    const next = current.searchParams.get('next'), tab = current.searchParams.get('tab');
+    if (current.pathname === '/v3/u01.html' && portalPage.test(next)) link.searchParams.set('next',next);
+    if (current.pathname === '/v3/d06.html' && ['software','guide','blog'].includes(tab)) link.searchParams.set('tab',tab);
+    if (['#register','#invoice'].includes(current.hash)) link.hash = current.hash;
+  } else if (current.protocol !== 'https:' || current.port || !TRUSTED_WEB_APPS.has(current.hostname)) return '';
+  return link.href;
+}
+
+const canvasPreviewFiles = new Set();
+app.once('will-quit', () => {
+  for (const file of canvasPreviewFiles) {
+    try { fs.unlinkSync(file); fs.rmdirSync(path.dirname(file)); } catch {}
+  }
+});
+// Accept only our own canvas view. Never accept a path or URL from a renderer.
+handleDesktop('desktop:open-canvas-preview', async (event,id) => {
+  const denied = {success:false};
+  if (!Number.isSafeInteger(id) || event.sender !== mainWindow?.webContents) return denied;
+  let dir, file;
+  const cleanup = async () => {
+    if (file) await fs.promises.unlink(file).then(()=>canvasPreviewFiles.delete(file),()=>{});
+    if (dir) await fs.promises.rmdir(dir).catch(()=>{});
+  };
+  try {
+    const guest = webContents.fromId(id);
+    const canvas = new URL('./ai-node-canvas-test.html', getAppEntryUrl()).href;
+    const valid = () => guest && !guest.isDestroyed() && guest.getType() === 'webview' &&
+      guest.hostWebContents === event.sender && guest.getURL().split(/[?#]/,1)[0] === canvas;
+    if (!valid()) return denied;
+    const capture = await guest.capturePage();
+    if (capture.isEmpty() || !valid()) return denied;
+    dir = await fs.promises.mkdtemp(path.join(os.tmpdir(),'wandou-canvas-preview-'));
+    file = path.join(dir, '画布预览.png');
+    await fs.promises.writeFile(file,capture.toPNG(),{flag:'wx'});
+    canvasPreviewFiles.add(file);
+    if (await shell.openPath(file)) throw Error();
+    const timer = setTimeout(cleanup, 10*60*1000);
+    timer.unref();
+    return {success:true};
+  } catch { await cleanup(); return denied; }
+});
+
+handleDesktop('desktop:web-tab-action', async (_event, id, action) => {
+  const denied = {success:false};
+  if (!Number.isSafeInteger(id) || !['browser','copy'].includes(action)) return denied;
+  try {
+    const guest = webContents.fromId(id);
+    if (!guest || guest.isDestroyed() || guest.getType() !== 'webview' ||
+        !mainWindow || guest.hostWebContents !== mainWindow.webContents) return denied;
+    const raw = guest.getURL();
+    if (isPortalPage(raw) && guest.session !== portalSession) return denied;
+    const url = shareableWebUrl(raw);
+    if (!url) return denied;
+    if (action === 'browser') await shell.openExternal(url);
+    return {success:true, url};
+  } catch { return denied; }
+});
+
 function configureWebContents(contents) {
+  if (portalSession && contents.session === portalSession) return configurePortalContents(contents);
   contents.on('context-menu', (_event, params) => {
-    if (params.linkURL === ACCOUNT_REGISTRATION_URL && isLocalAppPage(contents.getURL())) {
+    if (params.linkURL === registrationLink && isLocalAppPage(contents.getURL())) {
       showAccountContextMenu(mainWindow);
     }
   });
@@ -1314,7 +1486,7 @@ function createWindow() {
     icon: getIconPath(),
     autoHideMenuBar: true,
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: initialDarkTheme ? "#0c0e0d" : "#ffffff", symbolColor: initialDarkTheme ? "#eef6f0" : "#203128", height: 48 },
+    titleBarOverlay: { color: initialDarkTheme ? "#0B0E18" : "#ffffff", symbolColor: initialDarkTheme ? "#E6E8F0" : "#191B26", height: 40 },
     webPreferences: {
       session: getApplicationSession(),
       preload: path.join(__dirname, "preload.js"),
@@ -1329,12 +1501,13 @@ function createWindow() {
   configureWebContents(mainWindow.webContents);
   configureDownloads();
   mainWindow.webContents.on('will-attach-webview', (event, preferences, params) => {
-    if (!isInternalUrl(params.src)) { event.preventDefault(); return; }
+    const portal = isPortalPage(params.src);
+    if (!portal && !isInternalUrl(params.src)) { event.preventDefault(); return; }
     // A remote page never receives a bridge, even if shell markup is modified.
     if (isLocalAppPage(params.src)) preferences.preload = path.join(__dirname, 'preload.js');
     else delete preferences.preload;
     preferences.nodeIntegration = false;
-    preferences.session = getApplicationSession();
+    preferences.session = portal ? getPortalSession() : getApplicationSession();
     preferences.sandbox = true;
     preferences.contextIsolation = true;
     preferences.webviewTag = false;
@@ -1384,7 +1557,15 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, "shell.html"), {
     query: { home: getAppEntryUrl(), version: app.getVersion(), theme: initialDarkTheme ? "dark" : "light" }
   });
-  mainWindow.once("ready-to-show", () => mainWindow.show());
+  mainWindow.once("ready-to-show", () => {
+    mainWindow.show();
+    if (!process.env.WANDOU_TEST_USER_DATA_DIR) {
+      void require('./folder-projects.cjs').firstUse({
+        profile:previewProfile, install:path.dirname(app.getPath('exe')), root:projectStorage.root(),
+        show:options=>dialog.showMessageBox(mainWindow,options)
+      }).catch(()=>{ /* A failed reminder must not block local work. */ });
+    }
+  });
 }
 
 function finishConfirmedClose() {
@@ -1413,6 +1594,78 @@ onDesktop("desktop:open-tab", (_event, payload = {}) => {
 });
 const activeCanvasApiRequests = new Map();
 let activeCanvasApiCount = 0;
+// API traffic has no browser cookies, persistent cache or system proxy. A
+// connection reset never closes a parallel image stream or an unrelated tab.
+let canvasRouteReady = null, canvasRouteDirty = false, canvasTraceId = 0;
+let canvasLogWrite = Promise.resolve();
+function canvasNetworkCode(error) {
+  const text = String(error?.code || '') + ' ' + String(error?.message || '').slice(0, 300);
+  return text.match(/\b(?:ERR_(?:CONNECTION_(?:RESET|CLOSED|ABORTED|REFUSED|TIMED_OUT)|TIMED_OUT|NETWORK_CHANGED|PROXY_CONNECTION_FAILED|TUNNEL_CONNECTION_FAILED|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|CERT_DATE_INVALID|CERT_AUTHORITY_INVALID|SSL_PROTOCOL_ERROR|FAILED)|ECONNRESET|ETIMEDOUT|EPIPE|EAI_AGAIN|ENOTFOUND)\b/)?.[0];
+}
+function recordCanvasNetwork(trace, code) {
+  // Only fixed labels, local counters, timing and status. Never persist request
+  // identifiers supplied by the page, URLs, response bodies or exception texts.
+  const line = JSON.stringify({...trace, code, elapsedMs: Date.now() - trace.at}) + '\n';
+  canvasLogWrite = canvasLogWrite.then(async () => {
+    const file = path.join(app.getPath('userData'), 'canvas-network.jsonl');
+    const size = await fs.promises.stat(file).then(info => info.size, () => 0);
+    if (size + Buffer.byteLength(line) > 64 * 1024) await fs.promises.writeFile(file, line);
+    else await fs.promises.appendFile(file, line);
+  }).catch(() => {}); // Diagnostics must not prevent a request or a cancellation.
+}
+async function directCanvasSession(origin, signal, trace) {
+  const api = session.fromPartition('wandou-v3-canvas-api', {cache:false});
+  for (let attempt = 0; attempt < 2; attempt++) {
+    signal.throwIfAborted();
+    let checkedSetup;
+    try {
+      if (!canvasRouteReady || (canvasRouteDirty && activeCanvasApiCount === 1)) {
+        const reset = canvasRouteDirty && activeCanvasApiCount === 1;
+        if (reset) canvasRouteDirty = false;
+        const jobs = [api.setProxy({mode:'direct'})];
+        if (reset) jobs.push(api.closeAllConnections(), api.clearHostResolverCache());
+        const ready = withCloseTimeout(Promise.all(jobs), 1500, '设置直连超时');
+        canvasRouteReady = ready;
+        ready.catch(() => { if (canvasRouteReady === ready) canvasRouteReady = null; });
+      }
+      checkedSetup = canvasRouteReady;
+      await checkedSetup;
+      signal.throwIfAborted();
+      const route = await withCloseTimeout(api.resolveProxy(origin), 1500, '检查直连超时');
+      signal.throwIfAborted();
+      if (route === 'DIRECT') return api;
+    } catch { signal.throwIfAborted(); }
+    // Reapply direct mode even while another stream is active. Only invalidate
+    // the setup we checked, and defer closing sockets until no peers remain.
+    if (canvasRouteReady === checkedSetup) canvasRouteReady = null;
+    canvasRouteDirty = true;
+    recordCanvasNetwork(trace,'DIRECT_CHECK_FAILED');
+  }
+  throw new Error('未能确认接口直连，未发送请求，请检查本地网络。');
+}
+async function fetchCanvasApi(url, options, trace) {
+  const target = new URL(url);
+  const canRepeat = options.method === 'GET' && !options.body && !target.search && !target.hash
+    && /^\/v1\/(?:models|images\/tasks\/[a-zA-Z0-9_-]+)$/.test(target.pathname);
+  for (let attempt = 0; ; attempt++) {
+    trace.stage = 'route';
+    const api = await directCanvasSession(target.origin, options.signal, trace);
+    options.signal.throwIfAborted();
+    trace.stage = 'waiting';
+    trace.dispatched = true;
+    try {
+      return await api.fetch(url, options);
+    } catch (error) {
+      options.signal.throwIfAborted();
+      const code = canvasNetworkCode(error);
+      const transient = /^(?:ERR_(?:CONNECTION_(?:CLOSED|RESET|ABORTED|TIMED_OUT)|NETWORK_CHANGED|PROXY_CONNECTION_FAILED|TIMED_OUT)|ETIMEDOUT|ECONNRESET|EPIPE|EAI_AGAIN)$/.test(code);
+      if (transient || code === 'ERR_NAME_NOT_RESOLVED' || code === 'ENOTFOUND') canvasRouteDirty = true;
+      // Never retry a submitted generation, signed URL, HTTP response or body.
+      if (!canRepeat || !transient || attempt) throw new Error(code || 'ERR_FAILED');
+      recordCanvasNetwork(trace,code);
+    }
+  }
+}
 handleDesktop("desktop:api-fetch", async (event, payload = {}) => {
   if (!isLocalAppPage(event.senderFrame?.url || "")) throw new Error("仅本地工具页面可以调用 API 请求");
   if (updateInProgress) throw new Error('正在更新软件，请完成或取消更新后再生成');
@@ -1429,16 +1682,23 @@ handleDesktop("desktop:api-fetch", async (event, payload = {}) => {
   const controller = new AbortController();
   if (requestKey) activeCanvasApiRequests.set(requestKey, controller);
   activeCanvasApiCount += 1;
+  const host = new URL(url).hostname;
+  const trace = {id:++canvasTraceId, at:Date.now(), method, stage:'prepare', dispatched:false,
+    channel: host === 'api.openai.com' ? 'official' : 'primary'};
   try {
-    const response = await getApplicationSession().fetch(url, {
+    const response = await fetchCanvasApi(url, {
       method,
       headers: apiRequestHeaders(request.headers),
       body: apiRequestBody(request),
+      credentials: 'omit',
       redirect: 'manual',
       signal: controller.signal
-    });
+    }, trace);
+    trace.status = response.status;
+    trace.stage = 'response';
     // Never forward a credential-bearing request to a redirected destination.
     if (response.status >= 300 && response.status < 400) throw new Error('API 地址发生重定向，请检查所选服务；请求未自动转发');
+    trace.stage = 'body';
     // Count actual response bytes while reading (Content-Length may be absent or
     // describe compressed bytes). Never read an unbounded body before checking.
     const chunks = [];
@@ -1468,6 +1728,7 @@ handleDesktop("desktop:api-fetch", async (event, payload = {}) => {
     }
     controller.signal.throwIfAborted();
     const bytes = Buffer.concat(chunks, totalBytes);
+    if (!response.ok) recordCanvasNetwork(trace, 'HTTP');
     return {
       ok: response.ok,
       status: response.status,
@@ -1475,6 +1736,12 @@ handleDesktop("desktop:api-fetch", async (event, payload = {}) => {
       headers: [...response.headers.entries()],
       bodyBase64: bytes.toString("base64")
     };
+  } catch (error) {
+    const code = canvasNetworkCode(error);
+    if (trace.stage === 'body' && code) canvasRouteDirty = true;
+    recordCanvasNetwork(trace, code || (error?.name === 'AbortError' ? 'CANCELLED' : 'FAILED'));
+    if (code) throw new Error(code);
+    throw error;
   } finally {
     activeCanvasApiCount -= 1;
     if (requestKey && activeCanvasApiRequests.get(requestKey) === controller) activeCanvasApiRequests.delete(requestKey);
@@ -1509,12 +1776,136 @@ handleDesktop("desktop:cancel-update-download", () => {
   return true;
 });
 handleDesktop("desktop:open-update-downloads", async () => {
+  if (app.getVersion().startsWith("3.")) { await shell.openExternal("https://github.com/Zaiel666/wandou-api-tools/releases");return {success:true}; }
   const url=require('./safe-update-channel.cjs').urls(readClientConfig()).manual;
   await shell.openExternal(url);return {success:true};
 });
 handleDesktop("desktop:open-external", (_event, url) => {
   if (!isSafeHttpsUrl(url)) return false;
   shell.openExternal(url);
+  return true;
+});
+// Only the local home tab can launch these preview pages. Never accept a
+// URL from the renderer or give an HTTP page the desktop preload/session.
+async function openLocalPortal(event, kind) {
+  const pages = {member:'u01',account:'u02',balance:'u06', feedback:'d18', blog:'d06', notice:'d07'};
+  const page = typeof kind === 'string' && Object.hasOwn(pages, kind) && pages[kind];
+  if (!page || event.senderFrame.url.split(/[?#]/, 1)[0] !== getAppEntryUrl()) {
+    return {success:false, error:'请从豌豆工作站首页打开会员服务。'};
+  }
+  const url = portalOrigin + '/v3/' + page + '.html';
+  const offline = {success:false, error:onlinePortal?'暂时连不上豌豆会员网站，请检查网络后重试。':'本机内测服务未启动或未响应。请先启动会员服务，再重试。'};
+  // This server accepts GET, not HEAD. A direct Node request never uses app
+  // cookies, proxy credentials or browser history, and does not follow redirects.
+  let response;
+  try {
+    response = await new Promise((resolve, reject) => {
+      require(onlinePortal?'node:https':'node:http').get(url, {agent:false, signal:AbortSignal.timeout(portalTimeout)}, resolve).once('error', reject);
+    });
+    if (response.statusCode !== 200 || !/^text\/html(?:;|$)/i.test(response.headers['content-type'] || '')) return offline;
+    let prefix = '';
+    response.setEncoding('utf8');
+    for await (const chunk of response) {
+      prefix += chunk.slice(0, 1024 - prefix.length);
+      if (prefix.includes('</title>') || prefix.length >= 1024) break;
+    }
+    if (!prefix.includes('<title>' + page.toUpperCase() + ' ') || !prefix.includes('</title>')) return offline;
+  } catch { return offline; }
+  finally { response?.destroy(); }
+  try {
+    const titles = {member:'会员中心',account:'会员首页',balance:'充值与咨询', feedback:'问题反馈与工单', blog:'博客与教程', notice:'公告通知'};
+    sendTab(url, titles[kind]);
+    return {success:true};
+  } catch { return {success:false, error:'网页标签未能打开，请重试。'}; }
+}
+handleDesktop('desktop:open-local-portal', openLocalPortal);
+function workspaceSource(event,canvas=false){
+  if(!event.senderFrame||event.senderFrame!==event.sender.mainFrame)return false;
+  const url=new URL(event.senderFrame.url);
+  const match=canvas?new URL('./ai-node-canvas-test.html',getAppEntryUrl()).href:getAppEntryUrl();
+  return url.href.split(/[?#]/,1)[0]===match&&(!canvas||url.searchParams.get('studio')!=='ps');
+}
+function trustedCanvas(event){
+  if(!workspaceSource(event,true)){
+    if(!event.senderFrame||event.senderFrame!==event.sender.mainFrame)return false;
+    const url=new URL(event.senderFrame.url);
+    if(url.href.split(/[?#]/,1)[0]!==new URL('./ai-node-canvas.html',getAppEntryUrl()).href||url.searchParams.get('studio')==='ps')return false;
+  }
+  return true;
+}
+const runMemberImage=require('./canvas-orders.cjs')({
+  root:()=>projectStorage.root(),
+  send:(route,init)=>getPortalSession().fetch(portalOrigin+route,{
+    ...init,headers:{...init.headers,Origin:portalOrigin}
+  })
+});
+handleDesktop('desktop:canvas-order',async (event,input)=>{
+  if(!trustedCanvas(event))return null;
+  return runMemberImage(input);
+});
+handleDesktop('desktop:canvas-pricing',async event=>{
+  if(!trustedCanvas(event))return null;
+  try{
+    const res=await getPortalSession().fetch(portalOrigin+'/v3/canvas-pricing.json',{
+      headers:{'X-Wandou-Client':'account-lab'},credentials:'include',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(portalTimeout)
+    });
+    if(!res.ok||!res.headers.get('content-type')?.startsWith('application/json'))return null;
+    const {member,version,models,account}=await res.json();
+    if(!Array.isArray(models)||models.length>512)return null;
+    return {member:member===true,...(member===true&&typeof account==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(account)?{account}:{}),version:String(version).slice(0,100),models:models.map(({id,type,specs})=>({
+      id:String(id).slice(0,150),type:String(type).slice(0,20),specs:specs.slice(0,128).map(({id,beans,enabled})=>({
+        id:String(id).slice(0,100),beans:Number.isSafeInteger(beans)&&beans>=0?beans:null,enabled:enabled===true
+      }))
+    }))};
+  }catch{return null}
+});
+handleDesktop('desktop:preview-account',async event=>{
+  if(!workspaceSource(event))return null;
+  async function get(route){
+    const res=await getPortalSession().fetch(portalOrigin+route,{credentials:'include',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(portalTimeout)});
+    if(res.ok)return res.json();
+  }
+  try{
+    const {user}=await get('/api/me')||{};
+    if(user?.role!=='user'||!user.email)return null;
+    const wallet=await get('/api/v3/wallet');
+    if(wallet?.email!==user.email||!Number.isSafeInteger(wallet.available))return null;
+    return {name:String(user.displayName||user.email.split('@')[0]).slice(0,36),available:wallet.available};
+  }catch{return null}
+});
+// Single-use, in-memory handoff. Only a local canvas can read the data.
+const workspaceTransfers=new Map();
+handleDesktop('desktop:workspace-send',async(event,value)=>{
+  if(!workspaceSource(event)||workspaceTransfers.size>=2)return false;
+  const {type,payload,project=''}=value||{};
+  if(typeof payload!=='string'||typeof project!=='string'||!/^[-\w]{0,100}$/.test(project))return false;
+  if(type==='prompt'){if(!payload.trim()||payload.length>32768)return false}
+  else if(type!=='image'||payload.length>64*1024*1024||!/^data:image\/(png|jpeg|webp);base64,/i.test(payload))return false;
+  const token=require('node:crypto').randomUUID();
+  const target=new URL('./ai-node-canvas-test.html?workspace=production',getAppEntryUrl());
+  if(project)target.searchParams.set('project',project);
+  target.hash='workspace-'+token;
+  return new Promise(resolve=>{
+    const timer=setTimeout(()=>finish(false),45000);
+    function finish(ok){clearTimeout(timer);workspaceTransfers.delete(token);resolve(ok===true)}
+    workspaceTransfers.set(token,{type,payload,project,finish});
+    sendTab(target.href,'节点画布');
+  });
+});
+handleDesktop('desktop:workspace-take',(event,token)=>{
+  const entry=workspaceTransfers.get(token);
+  if(!entry||entry.owner||!workspaceSource(event,true))return null;
+  const project=new URL(event.senderFrame.url).searchParams.get('project');
+  if(entry.project&&entry.project!==project){entry.finish(false);return null}
+  entry.owner=event.sender.id;
+  const value={type:entry.type,payload:entry.payload};
+  delete entry.payload;
+  return value;
+});
+handleDesktop('desktop:workspace-finish',(event,token,ok)=>{
+  const entry=workspaceTransfers.get(token);
+  if(entry?.owner!==event.sender.id||!workspaceSource(event,true))return false;
+  entry.finish(ok);
   return true;
 });
 handleDesktop("desktop:get-save-directory", () => {
@@ -1698,9 +2089,81 @@ handleDesktop("desktop:read-project-hub-state", (event) => {
 });
 handleDesktop('desktop:folder-project', (_event, action) =>
   withProjectStorage('write', () => folderProjects.action(action)));
+const projectVersions = require('./project-versions.cjs')({
+  folders:folderProjects, legacy:canvasBackupDirectory, readMedia:readCanvasMedia, writeMedia:writeCanvasMedia
+});
+let savingVersion = false;
+handleDesktop('desktop:project-versions', async (event, action) => {
+  if (!workspaceSource(event) || typeof action?.id!=='string' || !/^[\w-]{1,100}$/.test(action.id))
+    return {success:false,error:'请从工作台设置中选择项目。'};
+  if (savingVersion) return {success:false,error:'备份或恢复仍在进行，请稍后刷新。'};
+  if (action.op==='list') return withProjectStorage('read',()=>projectVersions(action));
+  return trackDesktopExport(async()=>{
+    savingVersion=true;
+    try {
+      // Flush only matching editors before taking the folder lock. A pending
+      // editor save itself needs that lock. Restoring never mutates the source.
+      if(action.op==='create') {
+        const selected=JSON.stringify(action.id);
+        const ok=await withCloseTimeout(mainWindow.webContents.executeJavaScript(
+          '(async()=>{for(const tab of tabs.values()){'+
+          'if(!isNodeCanvasTab(tab))continue;'+
+          'const url=new URL(safeWebviewCall(tab.view,"getURL","")||tab.url);'+
+          'if(url.searchParams.get("studio")==="ps")continue;'+
+          'const id=url.searchParams.get("project");if(id&&id!=='+selected+')continue;'+
+          'const r=await saveTabBeforeClose(tab);if(!r.success||!r.supported)return false;'+
+          '}return true})()',true),120000,'画布保存超时');
+        if(!ok) return {success:false,error:'画布尚未安全保存，请等待编辑或生成完成后再备份。'};
+      }
+      return await withProjectStorage('write',()=>projectVersions(action));
+    } catch {
+      return {success:false,error:'尚未确认画布保存完成，未创建备份。'};
+    } finally { savingVersion=false; }
+  });
+});
 handleDesktop("desktop:write-project-hub-state", (event, payload = {}) => {
   if (!isLocalAppPage(event.senderFrame?.url || "")) return { success: false, error: "仅本地工具页面可以保存项目文件夹" };
   return withProjectStorage('write', () => writeProjectHubState(payload));
+});
+const meigen = require('./meigen-sync.cjs')({previewRoot,offline:Boolean(process.env.WANDOU_TEST_USER_DATA_DIR)});
+app.once('before-quit',()=>meigen.stop());
+handleDesktop('desktop:meigen-catalog',async(event,since)=>{
+  if (!workspaceSource(event)) return null;
+  const snapshot=await meigen.read();
+  return snapshot.syncedAt===since ? null : snapshot;
+});
+let onlineSkillLibrary;
+function getOnlineSkillLibrary(){
+  onlineSkillLibrary ??= require('./skill-online.cjs')({
+    previewRoot,offline:Boolean(process.env.WANDOU_TEST_USER_DATA_DIR),
+    installed:()=>{ installedSkillsCache={savedAt:0,items:[]};return publicInstalledSkills(); },
+    confirm:async name=>{
+      const result=await dialog.showMessageBox(mainWindow,{
+        type:'question',buttons:['取消','下载规则'],defaultId:0,cancelId:0,title:'下载官方 Skill',
+        message:'从 Anthropic 官方仓库导入「'+name+'」的文字规则？',
+        detail:'只下载指定版本的 SKILL.md 和许可证，在校验后保存到 3.0技能目录。不安装脚本、工具、字体或模型。请先看原文，确认适用于你的创作。'
+      });
+      return result.response===1;
+    }
+  });
+  return onlineSkillLibrary;
+}
+handleDesktop('desktop:online-skill-catalog',async(event,refresh)=>{
+  if(!workspaceSource(event))return null;
+  return getOnlineSkillLibrary().catalog(refresh===true);
+});
+handleDesktop('desktop:online-skill-action',async(event,action,name)=>{
+  if(!workspaceSource(event))return {success:false,error:'请从工作台打开 Skill 管理'};
+  const library=getOnlineSkillLibrary(),url=library.source(name);
+  if(!url)return {success:false,error:'未找到此 Skill'};
+  if(action==='source'){
+    try {await shell.openExternal(url);return {success:true};}
+    catch{return {success:false,error:'打开官方原文失败，请检查默认浏览器'}}
+  }
+  if(action!=='install')return {success:false,error:'此操作不可用'};
+  const result=await library.install(name);
+  if(result.success)installedSkillsCache={savedAt:0,items:[]};
+  return result;
 });
 handleDesktop("desktop:list-skills", (event, payload = {}) => {
   if (!isLocalAppPage(event.senderFrame?.url || "")) return [];
@@ -1812,6 +2275,7 @@ handleDesktop('desktop:request-project-storage-migration',(event,payload={})=>{
 
 app.whenReady().then(async () => {
   if(!primaryInstance)return;
+  meigen.start();
   while(true){
     try{await projectStorage.prepareStartup();await projectStorage.available();break;}
     catch(error){const choice=await dialog.showMessageBox({type:'error',title:'项目存储目录不可用',message:error.message,buttons:['重试','退出'],defaultId:0,cancelId:1,noLink:true});if(choice.response!==0){app.quit();return;}}
@@ -1847,7 +2311,22 @@ app.whenReady().then(async () => {
       if(applicationSession || choice.response!==0){app.quit();return;}
     }
   }
+  // Explicitly reset the project profile's route on each launch, including
+  // reused profiles. A failed override must not lock users out of offline work.
+  try {
+    await withCloseTimeout(applicationSession.setProxy({mode:'direct'}), 1500, '设置工作台直连超时');
+  } catch {
+    console.warn('工作台网络配置未能重置，保留本次启动的直连设置。');
+  }
   applicationSession.protocol.handle('wandou-media', request => canvasMediaProtocol.handle(request));
+  const speech = require('./speech-model.cjs');
+  const model = speech.createSpeechModel(process.env.WANDOU_TEST_USER_DATA_DIR
+    ? {root:path.join(previewRoot,'speech-test')}
+    : {fallbackRoot:path.join(process.env.LOCALAPPDATA || os.homedir(),'豌豆工作站','语音',speech.version)});
+  applicationSession.protocol.handle('wandou-speech',require('./speech-bridge.cjs')({
+    handleDesktop, trusted:workspaceSource, model, files:speech.files
+  }));
+  app.once('will-quit',()=>model.cancel());
   applicationStorageReady=true;
   applicationStorageStarting=false;
   createWindow();

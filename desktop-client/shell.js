@@ -10,6 +10,8 @@ const tabList = $("tabList");
 const views = $("views");
 const brandButton = $("brandButton");
 const brandText = $("brandText");
+const newTabButton = $("newTabButton");
+const projectHubUrl = homeUrl ? new URL("./project-hub.html", homeUrl).href : "";
 const backButton = $("backButton");
 const forwardButton = $("forwardButton");
 const noticeButton = $("noticeButton");
@@ -61,7 +63,7 @@ function clearTabSuspendTimer(tab) {
 }
 
 function notifyTabActivity(tab, active) {
-  if (!tab?.view || !tab.domReady || tab.suspended || safeWebviewCall(tab.view, "isLoading", true)) return;
+  if (!tab?.view || tab.web || !tab.domReady || tab.suspended || safeWebviewCall(tab.view, "isLoading", true)) return;
   try { tab.view.executeJavaScript(
     `typeof window.wandouSetDesktopTabActive === "function" ? window.wandouSetDesktopTabActive(${active ? "true" : "false"}) : null`,
     true
@@ -107,7 +109,10 @@ function normalizedUrl(url) {
     if (parsed.protocol === 'file:' && (/\/image-annotation-studio\.html$/i.test(parsed.pathname)
       || /\/point-edit-preview\/ai-node-canvas-test\.html$/i.test(parsed.pathname))) {
       parsed.pathname = parsed.pathname.replace(/(?:point-edit-preview\/)?(?:image-annotation-studio|ai-node-canvas-test)\.html$/i, 'ai-node-canvas-test.html');
-      parsed.search = '?workspace=production&studio=annotation';
+      parsed.search = '?studio=ps';
+    }
+    if (parsed.protocol === 'file:' && /\/ai-node-canvas-test\.html$/i.test(parsed.pathname) && ['ps','annotation'].includes(parsed.searchParams.get('studio'))) {
+      parsed.search = '?studio=ps';
     }
     if (parsed.protocol === 'file:' && /\/ai-node-canvas(?:-v2)?\.html$/i.test(parsed.pathname)) {
       parsed.pathname = parsed.pathname.replace(/ai-node-canvas(?:-v2)?\.html$/i, 'ai-node-canvas-test.html');
@@ -125,9 +130,6 @@ function tabIdentity(url) {
       // selection. Redirects and display-only query options must not fork it.
       const directory = parsed.pathname.slice(0, parsed.pathname.lastIndexOf('/') + 1).toLowerCase();
       if (parsed.searchParams.get('studio') === 'ps') return JSON.stringify(['ps-studio', parsed.host.toLowerCase(), directory]);
-      if (parsed.searchParams.get('studio') === 'annotation') {
-        return JSON.stringify(['annotation-studio', parsed.host.toLowerCase(), directory]);
-      }
       const isolatedTest = /\/ai-node-canvas-test\.html$/i.test(parsed.pathname)
         && !/(?:^|[?&])workspace=production(?:&|$)/.test(parsed.search);
       return JSON.stringify(['canvas', parsed.host.toLowerCase(), directory, isolatedTest ? 'test' : 'production', parsed.searchParams.get('project') || '']);
@@ -187,31 +189,198 @@ function recoverTabView(tab, reason = "页面异常") {
   }, 700);
 }
 
+const webTabMenu = $("webTabMenu");
+const websiteItems = Array.from(webTabMenu.children);
+const canvasItems = [["preview","用默认程序打开预览"],["refresh","刷新"],["remove","删除标签"]].map(([action,title]) => {
+  const item = document.createElement("button");
+  item.type = "button";
+  item.tabIndex = -1;
+  item.setAttribute("role","menuitem");
+  item.dataset.webAction = action;
+  item.textContent = title;
+  return item;
+});
+let menuTab = null;
+
+function hideWebMenu(restore = false) {
+  if (!menuTab) return;
+  const trigger = menuTab.more;
+  menuTab = null;
+  webTabMenu.hidden = true;
+  trigger.setAttribute("aria-expanded", "false");
+  if (restore) trigger.focus({preventScroll:true});
+}
+
+function toggleWebMenu(tab,event) {
+  if (menuTab === tab) return hideWebMenu(true);
+  hideWebMenu();
+  if (activeId !== tab.id) activateTab(tab.id);
+  menuTab = tab;
+  webTabMenu.replaceChildren(...(tab.web ? websiteItems : canvasItems));
+  webTabMenu.setAttribute("aria-label",tab.more.title);
+  tab.more.setAttribute("aria-expanded", "true");
+  const box = tab.more.getBoundingClientRect();
+  webTabMenu.hidden = false;
+  const anchor = event?.detail && event.clientX>=box.left && event.clientX<=box.right ? event.clientX : box.left+box.width/2;
+  const item = webTabMenu.firstElementChild;
+  const indent = item.getBoundingClientRect().left-webTabMenu.getBoundingClientRect().left+parseFloat(getComputedStyle(item).paddingLeft);
+  const left = Math.max(8,Math.min(tab.web ? box.right-webTabMenu.offsetWidth : anchor-indent,innerWidth-webTabMenu.offsetWidth-8));
+  webTabMenu.style.left = left + "px";
+  webTabMenu.style.top = Math.ceil(tabList.getBoundingClientRect().bottom + 2) + "px";
+  webTabMenu.firstElementChild.focus({preventScroll:true});
+}
+
+function makeWebTrigger(tab) {
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "tab-more";
+  more.title = tab.web ? "网页操作" : "画布操作";
+  more.setAttribute("aria-label", more.title);
+  more.setAttribute("aria-haspopup", "menu");
+  more.setAttribute("aria-controls", "webTabMenu");
+  more.setAttribute("aria-expanded", "false");
+  more.innerHTML = '<svg width="17" height="17" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="10" cy="10" r="8.4" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="6" cy="10" r="1.15"/><circle cx="10" cy="10" r="1.15"/><circle cx="14" cy="10" r="1.15"/></svg>';
+  more.addEventListener("click", event => {
+    event.stopPropagation();
+    toggleWebMenu(tab,event);
+  });
+  return more;
+}
+
+async function hasPortalDraft(tab) {
+  if (!tab.domReady) return false;
+  const check = tab.view.executeJavaScript(`Array.from(document.querySelectorAll('textarea,input:not([type=hidden]):not([readonly])'))
+    .some(el => !el.disabled && el.value && el.value !== el.defaultValue && el.getClientRects().length)`);
+  return withShellCloseTimeout(check, 2500, "未能核对表单内容");
+}
+
+async function runCanvasAction(tab, action) {
+  if (!isNodeCanvasTab(tab) || tab.closing || updateStarted || closeInProgress || activeId !== tab.id) return;
+  if (action === "remove") {
+    if (window.confirm("删除当前画布标签？会先保存项目，保留画布和本地文件。")) await closeTab(tab.id);
+    return;
+  }
+  if (!tab.domReady || tab.suspended || tab.suspending || safeWebviewCall(tab.view,"isLoading",true)) {
+    showToast("请等画布加载完成后再操作",true);
+    return;
+  }
+  if (action === "preview") {
+    if (tab.previewing) return;
+    tab.previewing = true;
+    try {
+      const result = await window.wandouShell.openCanvasPreview(tab.view.getWebContentsId());
+      if (!result?.success) throw Error();
+    } catch { showToast("无法打开画布预览，请检查默认看图程序",true); }
+    finally { tab.previewing = false; }
+    return;
+  }
+  if (action !== "refresh") return;
+  tab.closing = true;
+  clearTabSuspendTimer(tab);
+  tab.view.inert = true;
+  try {
+    const saved = await saveTabBeforeClose(tab);
+    if (!saved.supported || !saved.success || saved.busy || saved.skipped) {
+      showToast(saved.error || "尚未确认保存，已取消刷新",true);
+      return;
+    }
+    if (!tabs.has(tab.id) || activeId !== tab.id || closeInProgress || updateStarted) return;
+    clearTimeout(tab.recoveryTimer);
+    tab.recoveryAttempts = 0;
+    tab.view.reload();
+  } catch { showToast("画布没有刷新，请检查保存状态",true); }
+  finally { tab.view.inert = false; tab.closing = false; }
+}
+
+async function runWebAction(tab, action) {
+  if (!tab || !tabs.has(tab.id)) return;
+  if (!tab.web) return runCanvasAction(tab,action);
+  // Opening the OS browser can take seconds. Keep Copy available meanwhile.
+  const lock = action === "refresh" || action === "close" ? "leave" : action;
+  const pending = tab.pendingWebActions ||= new Set();
+  if (pending.has(lock)) return;
+  pending.add(lock);
+  try {
+    if (action === "close" || action === "refresh") {
+      const warning = !tab.portal ? "请先确认外部网页里的工作已保存" :
+        await hasPortalDraft(tab).catch(() => true) ? "网页里可能有尚未提交的内容" : "";
+      if (warning && !window.confirm(warning + "，确定要" + (action === "close" ? "关闭" : "刷新") + "吗？")) return;
+      if (!tabs.has(tab.id)) return;
+      if (action === "close") return await closeTab(tab.id, true);
+      clearTimeout(tab.recoveryTimer);
+      tab.recoveryAttempts = 0;
+      tab.recovering = false;
+      tab.view.reload();
+      return;
+    }
+    const result = await window.wandouShell.webTabAction(tab.view.getWebContentsId(), action);
+    if (!result?.success || !result.url) throw Error();
+    if (action === "copy") {
+      await navigator.clipboard.writeText(result.url);
+      showToast("已复制当前网址");
+    }
+  } catch {
+    showToast(({browser:"无法打开默认浏览器，请检查浏览器设置",copy:"复制网址失败，请重试",
+      refresh:"刷新失败，请重试",close:"关闭网页失败，请重试"})[action], true);
+  } finally { pending.delete(lock); }
+}
+
+webTabMenu.addEventListener("click", event => {
+  const item = event.target.closest("[data-web-action]");
+  if (!item) return;
+  const tab = menuTab;
+  hideWebMenu(true);
+  void runWebAction(tab, item.dataset.webAction);
+});
+webTabMenu.addEventListener("keydown", event => {
+  if (event.key === "Tab") return hideWebMenu(true);
+  const items = [...webTabMenu.children], i = items.indexOf(document.activeElement), n = items.length;
+  const pos = {ArrowDown:(i+1)%n, ArrowUp:(i+n-1)%n, Home:0, End:n-1}[event.key];
+  if (Number.isInteger(pos)) { event.preventDefault(); items[pos].focus(); }
+});
+document.addEventListener("keydown", event => {
+  if (menuTab && event.key === "Escape") { event.preventDefault(); hideWebMenu(true); }
+});
+document.addEventListener("pointerdown", event => {
+  if (menuTab && !webTabMenu.contains(event.target) && !menuTab.more.contains(event.target)) hideWebMenu();
+}, true);
+for (const type of ["resize","blur"]) window.addEventListener(type, () => hideWebMenu());
+tabList.addEventListener("scroll", () => hideWebMenu(), {passive:true});
+
 function createTabButton(tab, closable) {
-  const button = document.createElement("button");
+  const withMenu = tab.web || isNodeCanvasTab(tab);
+  const button = document.createElement(withMenu ? "div" : "button");
   button.className = "tab";
   button.classList.toggle("home-tab", tab.pinned);
-  button.type = "button";
   button.dataset.tabId = tab.id;
-  button.setAttribute("role", "tab");
 
   const label = document.createElement("span");
   label.className = "tab-label";
   label.textContent = tab.title;
   button.append(label);
-
-  if (closable) {
+  tab.selector = withMenu ? label : button;
+  tab.selector.setAttribute("role", "tab");
+  if (withMenu) {
+    label.tabIndex = 0;
+    label.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activateTab(tab.id); }
+    });
+    tab.more = makeWebTrigger(tab);
+    button.append(tab.more);
+  } else button.type = "button";
+  if (closable && !tab.web) {
     const close = document.createElement("span");
     close.className = "tab-close";
     close.setAttribute("role", "button");
     close.setAttribute("aria-label", "关闭标签");
     close.title = "关闭标签";
-    close.textContent = "×";
+    close.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7m0-7-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
     button.append(close);
   }
 
   button.addEventListener("click", (event) => {
     if (event.target.closest(".tab-close")) closeTab(tab.id);
+    else if(tab.pinned)showWorkspace('d03a');
     else activateTab(tab.id);
   });
   return button;
@@ -219,14 +388,25 @@ function createTabButton(tab, closable) {
 
 function forwardImageTransfer(tab,url) {
   const target = new URL(url);
-  if(target.searchParams.get('studio') !== 'annotation' || !/^#take-[0-9a-f-]{36}$/i.test(target.hash)) return;
+  if(/^#workspace-[0-9a-f-]{36}$/i.test(target.hash)){
+    tab.workspaceTransfers ||= [];
+    tab.workspaceTransfers.push(target.hash.slice(11));
+    deliverImageTransfers(tab);
+    return;
+  }
+  if(target.searchParams.get('studio') !== 'ps' || !/^#take-[0-9a-f-]{36}$/i.test(target.hash)) return;
   tab.imageTransfers ||= [];
   tab.imageTransfers.push(target.hash);
   deliverImageTransfers(tab);
 }
 function deliverImageTransfers(tab) {
+  if(tab.domReady&&!tab.suspended&&tab.workspaceTransfers?.length&&isNodeCanvasTab(tab)){
+    for(const token of tab.workspaceTransfers.splice(0)){
+      tab.view.executeJavaScript('window.dispatchEvent(new CustomEvent("wandou-workspace-transfer",{detail:'+JSON.stringify(token)+'}))').catch(()=>showToast('画布未收到内容，请重试。',true));
+    }
+  }
   if(!tab.domReady || tab.suspended || !tab.imageTransfers?.length) return;
-  if(!safeWebviewCall(tab.view, 'getURL', '').includes('studio=annotation')) return;
+  if(!safeWebviewCall(tab.view, 'getURL', '').includes('studio=ps')) return;
   for(const token of tab.imageTransfers.splice(0)){
     tab.view.executeJavaScript('window.dispatchEvent(new CustomEvent("wandou-point-transfer",{detail:'+JSON.stringify(token)+'}))').catch(()=>showToast('图片发送中断，请回到节点重试',true));
   }
@@ -234,6 +414,12 @@ function deliverImageTransfers(tab) {
 function openTab({ url, title = "新标签页", pinned = false }) {
   if (!url) return null;
   const targetUrl = normalizedUrl(url);
+  if(!pinned&&targetUrl===projectHubUrl)return showWorkspace('d04c');
+  if(!pinned) for (const asset of ['./asset-library.html','./asset-library-test.html']) {
+    const library = new URL(asset,homeUrl).href;
+    if (targetUrl === library+'#skills') return showWorkspace('d16');
+    if (targetUrl === library) return showWorkspace('d09');
+  }
   const identity = tabIdentity(targetUrl);
   const existing = [...tabs.values()].find((tab) => tab.identity === identity || tabIdentity(tab.url) === identity);
   if (existing) {
@@ -242,12 +428,26 @@ function openTab({ url, title = "新标签页", pinned = false }) {
       existing.button.querySelector(".tab-label").textContent = title;
     }
     activateTab(existing.id);
+    const compose = new URL(targetUrl).searchParams.get('compose');
+    if (['generator','video','psd'].includes(compose)) {
+      const actual = safeWebviewCall(existing.view, 'getURL', '');
+      if (existing.domReady && !existing.suspended && actual.startsWith('file:') && /\/ai-node-canvas-test\.html\?/.test(actual)) {
+        existing.view.executeJavaScript('window.wandouCompose?.(' + JSON.stringify(compose) + ')')
+          .then(ok => { if(!ok) showToast('请等待画布就绪后再添加节点。'); })
+          .catch(()=>showToast('画布暂时无法添加节点，请先保存当前项目。',true));
+      } else showToast('画布正在恢复，请就绪后再添加节点。');
+    }
     forwardImageTransfer(existing,targetUrl);
     return existing;
   }
 
   const id = `tab-${++tabSequence}`;
   const view = document.createElement("webview");
+  const target = new URL(targetUrl);
+  const portal = target.origin === "https://wandouwork.cn" || target.origin === "https://wandouwork.companion-hub.workers.dev" || target.origin === "http://127.0.0.1:39731" || target.origin === "http://127.0.0.1:39732";
+  const web = portal || target.protocol === "https:";
+  if (portal) view.setAttribute("partition","wandou-v3-portal");
+  view.addEventListener("focus", () => hideWebMenu());
   view.className = "view active";
   view.dataset.tabId = id;
   if (new URL(url, location.href).protocol === 'file:') view.setAttribute("preload", preloadUrl);
@@ -256,6 +456,7 @@ function openTab({ url, title = "新标签页", pinned = false }) {
 
   const tab = {
     id,
+    web, portal,
     url: targetUrl,
     identity,
     resumeUrl: targetUrl,
@@ -277,6 +478,8 @@ function openTab({ url, title = "新标签页", pinned = false }) {
   views.append(view);
 
   view.addEventListener("did-navigate", (event) => {
+    if (tab.web && event.isMainFrame === false) return;
+    if (tab === menuTab) hideWebMenu();
     if (isNodeCanvasTab(tab) && (event.url === "about:blank" || event.url.startsWith("chrome-error:"))) return;
     tab.url = event.url;
     tab.identity = tabIdentity(event.url);
@@ -284,12 +487,20 @@ function openTab({ url, title = "新标签页", pinned = false }) {
     updateNavigation();
   });
   view.addEventListener("did-navigate-in-page", (event) => {
+    if (tab.web && event.isMainFrame === false) return;
     if (event.url === "about:blank" && isNodeCanvasTab(tab)) return;
     tab.url = event.url;
     tab.identity = tabIdentity(event.url);
     updateNavigation();
   });
   view.addEventListener("page-title-updated", (event) => {
+    if (tab.portal && event.title) {
+      const name = event.title.match(/^[DU]\d\d\s+(.+?)(?:\s+[·—]|$)/)?.[1];
+      if (name) {
+        tab.title = tab.selector.textContent = tab.button.title = name;
+      }
+      return;
+    }
     const isCanvasTab = isNodeCanvasTab(tab);
     if (tab.title === "新标签页" || tab.title === "豌豆AI" || (isCanvasTab && event.title && event.title !== "豌豆AI节点画布")) {
       tab.title = event.title || tab.title;
@@ -342,13 +553,17 @@ function openTab({ url, title = "新标签页", pinned = false }) {
 
 function activateTab(id) {
   if (!tabs.has(id)) return;
+  hideWebMenu();
   const alreadyActive = activeId === id;
   activeId = id;
   for (const tab of tabs.values()) {
     const active = tab.id === id;
     clearTabSuspendTimer(tab);
     tab.button.classList.toggle("active", active);
-    tab.button.setAttribute("aria-selected", String(active));
+    tab.selector.setAttribute("aria-selected", String(active));
+    if (tab.url === projectHubUrl) {
+      tab.button.querySelector(".tab-label").textContent = active ? "画布和项目" : "项目文件夹";
+    }
     tab.button.title = active && isNodeCanvasTab(tab) ? "再点一次重新显示画布，保留当前编辑" : tab.title;
     tab.view.classList.toggle("active", active);
   }
@@ -375,6 +590,8 @@ function activateTab(id) {
   brandButton.title = "返回首页";
   brandButton.classList.toggle("active", tab.pinned);
   brandButton.setAttribute("aria-current", tab.pinned ? "page" : "false");
+  newTabButton.title = tab.url === projectHubUrl ? "新建项目标签" : "新建标签页";
+  newTabButton.setAttribute("aria-label", newTabButton.title);
   updateNavigation();
 }
 
@@ -390,18 +607,50 @@ function isNodeCanvasTab(tab) {
 
 async function saveTabBeforeClose(tab) {
   const base = { tabId: tab?.id || "", tabTitle: tab?.title || "未命名标签" };
+  if (tab?.portal) {
+    if (await hasPortalDraft(tab).catch(() => true)) {
+      return {...base, supported:true, success:false, error:"请先检查网页中尚未提交的内容"};
+    }
+    return {...base, success:true, supported:false};
+  }
   if (tab?.suspended && tab.lastSaveResult?.success) {
     return { ...base, ...tab.lastSaveResult };
   }
   if (!tab?.view) return { ...base, success: true, supported: false };
-  if (!tab.domReady || safeWebviewCall(tab.view, "isLoading", true)) {
+  // A quick close can race the host and the embedded PS editor. Wait for the
+  // actual save hook; background resources in its iframe need not finish.
+  const psTab = isNodeCanvasTab(tab) && /[?&]studio=ps(?:&|$)/.test(tab.url);
+  const localPage = /^file:/i.test(tab.url || '');
+  if (psTab || (localPage && !tab.domReady && tab.view.addEventListener)) {
+    const deadline = Date.now() + (psTab ? 8000 : 2000);
+    while (!tab.domReady && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 60));
+  }
+  // DOM readiness is reset on main-frame navigation. Remote preview images,
+  // fonts or a nested gallery must not prevent the local editor's save hook.
+  if (!tab.domReady || (!localPage && safeWebviewCall(tab.view, "isLoading", true))) {
     return { ...base, success: false, supported: true, error: "页面仍在加载，尚未确认保存状态" };
   }
   try {
+    // A cancelled close unblocks editing. Its in-flight snapshot can finish,
+    // but is never a valid receipt for a new close after more edits.
+    if (tab.closeSaveInvalidated && tab.pendingCloseSave) {
+      await withShellCloseTimeout(tab.pendingCloseSave, 120000, '上一次保存仍未完成，请稍后重试');
+    }
+    tab.closeSaveInvalidated = false;
     const saveTask = tab.pendingCloseSave || (tab.pendingCloseSave = tab.view.executeJavaScript(`(async () => {
+      if (${psTab}) {
+        const deadline = Date.now() + 8000;
+        while (!window.PsEngine?.flush && !window.PsEngine?.startFailed && Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 60));
+        }
+        if (!window.PsEngine || typeof window.wandouSaveBeforeClose !== 'function') {
+          return {supported:true,success:false,error:'图片库尚未就绪，无法确认保存状态'};
+        }
+      }
       if (typeof window.wandouSaveBeforeClose === "function") {
-        const result = await window.wandouSaveBeforeClose();
-        if (result && typeof result === "object") return { supported: true, ...result };
+        let result = await window.wandouSaveBeforeClose();
+        for (let i = 0; i < 2 && result?.retrySave === true; i++) result = await window.wandouSaveBeforeClose();
+        if (result && typeof result === "object") return { supported: true, ...result, success: result.success === true && !result.busy };
         return { supported: true, success: result === true };
       }
       return { supported: false, success: true };
@@ -427,6 +676,9 @@ async function saveTabBeforeClose(tab) {
     }, 750);
     try {
       const result = await withShellCloseTimeout(saveTask, 120000, '保存暂未完成，可继续等待、重试或选择仍然退出');
+      if (result?.busy || (result?.skipped && !result?.readOnly)) {
+        return { ...base, supported: true, success: false, error: result.error || "仍有编辑或生成任务未完成，请稍后重试" };
+      }
       if (/^https?:/i.test(tab.url || '') && !result?.supported) {
         return { ...base, supported: true, success: false, error: '外部页面不能由软件确认保存，请完成页面保存后选择仍然退出' };
       }
@@ -462,12 +714,12 @@ async function saveAllOpenWorkflows() {
   };
 }
 
-async function closeTab(id) {
+async function closeTab(id, webConfirmed = false) {
   const tab = tabs.get(id);
   if (!tab || tab.pinned || tab.closing) return;
   tab.closing = true;
   clearTabSuspendTimer(tab);
-  const saveResult = await saveTabBeforeClose(tab);
+  const saveResult = tab.web && webConfirmed ? {supported:false} : await saveTabBeforeClose(tab);
   tab.closing = false;
   if (saveResult.supported && !saveResult.success) {
     const reason = saveResult.error ? `：${saveResult.error}` : "";
@@ -476,6 +728,8 @@ async function closeTab(id) {
   }
   const order = [...tabs.keys()];
   const index = order.indexOf(id);
+  if (menuTab === tab) hideWebMenu();
+  clearTimeout(tab.recoveryTimer);
   tab.view.remove();
   tab.button.remove();
   tabs.delete(id);
@@ -502,7 +756,7 @@ async function openAnnouncement() {
   try {
     const opened = await homeTab.view.executeJavaScript(`(() => {
       const items = [...document.querySelectorAll("button, a")];
-      const target = items.find((item) => (item.textContent || "").trim().includes("公告"));
+      const target = document.querySelector('[data-home-nav="notice"]') || items.find((item) => (item.textContent || "").trim().includes("公告"));
       if (target) { target.click(); return true; }
       return false;
     })()`, true);
@@ -517,6 +771,10 @@ async function openAnnouncement() {
 }
 
 function showUpdateDialog() {
+  if (updateInfo?.installable === false) {
+    if (updateInfo.available) showToast("检测到新版 v" + updateInfo.latestVersion + "，请在设置中查看。");
+    return;
+  }
   if ((!updateInfo?.available && !updateInfo?.manualRequired) || updateStarted) return;
   const manual=Boolean(updateInfo.manualRequired);
   $('dialogTitle').textContent=manual?'安装更新说明':'发现新版本';
@@ -532,7 +790,8 @@ function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-async function refreshUpdateInfo({ retries = 0 } = {}) {
+let announcedPreview = "";
+async function refreshUpdateInfo({ retries = 0, background = false } = {}) {
   let result = null;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
@@ -547,31 +806,25 @@ async function refreshUpdateInfo({ retries = 0 } = {}) {
   updateBadge.hidden = !(updateInfo?.available || updateInfo?.manualRequired);
   const badgeLabel=updateBadge.querySelector('span:last-child');
   if(badgeLabel)badgeLabel.textContent=updateInfo?.available?'发现新版本':'更新说明';
+  // The original 3.0 title bar keeps bar-actions hidden. Notify via its
+  // existing toast once per version, without presenting a 2.x install dialog.
+  if (background && result?.available && result.installable === false && announcedPreview !== result.latestVersion) {
+    announcedPreview = result.latestVersion;
+    showUpdateDialog();
+  }
   return updateInfo;
 }
 
 async function checkForUpdatesManually() {
-  if (updateStarted) return;
+  if (updateStarted || versionText.disabled) return;
   versionText.disabled = true;
   showToast("正在检查更新…");
   try {
     await refreshUpdateInfo({ retries: 2 });
     if (updateInfo?.available || updateInfo?.manualRequired) showUpdateDialog();
     else if (updateInfo?.error) showToast(`暂时无法检查更新：${updateInfo.error}`, true);
-    else showToast(`当前 v${version || updateInfo?.currentVersion || ""} 已是最新版本`);
-  } finally {
-    versionText.disabled = false;
-  }
-}
-
-async function openFreshUpdateDialog() {
-  if (updateStarted) return;
-  versionText.disabled = true;
-  showToast("正在检查更新…");
-  try {
-    await refreshUpdateInfo({ retries: 2 });
-    if (updateInfo?.available || updateInfo?.manualRequired) showUpdateDialog();
-    else if (updateInfo?.error) showToast(`暂时无法检查更新：${updateInfo.error}`, true);
+    else if (updateInfo?.state === "unconfigured") showToast("尚未配置更新通道。");
+    else if (updateInfo?.source === "local") showToast("本机内测清单未发现新版本。");
     else showToast(`当前 v${version || updateInfo?.currentVersion || ""} 已是最新版本`);
   } finally {
     versionText.disabled = false;
@@ -589,7 +842,7 @@ async function refreshClientState() {
     noticeButton.classList.remove("has-unread");
     noticeDot.hidden = true;
   }
-  await refreshUpdateInfo();
+  await refreshUpdateInfo({ background: true });
 }
 
 async function initializeClientState() {
@@ -600,8 +853,8 @@ async function initializeClientState() {
     canvasBackupDirectory = "";
   }
   await refreshClientState();
-  if (updateInfo?.error) await refreshUpdateInfo({ retries: 2 });
-  if (updateInfo?.available) showUpdateDialog();
+  if (updateInfo?.error && updateInfo.retryable !== false) await refreshUpdateInfo({ retries: 2 });
+  if (updateInfo?.available && updateInfo.installable !== false) showUpdateDialog();
 }
 
 function withShellCloseTimeout(task, timeoutMs, message) {
@@ -682,10 +935,28 @@ async function saveAllAndClose() {
   }
 }
 
-brandButton.addEventListener("click", () => {
-  const homeTab = [...tabs.values()].find((tab) => tab.pinned);
-  if (homeTab) activateTab(homeTab.id);
+function showWorkspace(id){
+  const home=[...tabs.values()].find(t=>t.pinned);
+  if (!home) return null;
+  activateTab(home.id);
+  if(home.domReady)home.view.executeJavaScript(id==='new'?'window.wandouWorkspace?.projects()':'window.wandouWorkspace?.go('+JSON.stringify(id)+')').catch(()=>showToast('工作台仍在加载，请稍后重试。',true));
+  return home;
+}
+brandButton.addEventListener("click",()=>showWorkspace('d03a'));
+newTabButton.addEventListener("click",()=>showWorkspace('new'));
+window.addEventListener("keydown", event => {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return;
+  if (!dialogOverlay.hidden || !closeDialogOverlay.hidden) return;
+  const button = event.key === "ArrowLeft" ? backButton : event.key === "ArrowRight" ? forwardButton : null;
+  if (!button || button.disabled) return;
+  event.preventDefault();
+  button.click();
 });
+tabList.addEventListener("wheel", event => {
+  if (event.ctrlKey || event.shiftKey || event.deltaX || tabList.scrollWidth <= tabList.clientWidth) return;
+  event.preventDefault();
+  tabList.scrollLeft += event.deltaY;
+}, { passive:false });
 backButton.addEventListener("click", () => {
   const view = activeView();
   if (safeWebviewCall(view, "canGoBack")) view.goBack();
@@ -695,7 +966,7 @@ forwardButton.addEventListener("click", () => {
   if (safeWebviewCall(view, "canGoForward")) view.goForward();
 });
 noticeButton.addEventListener("click", openAnnouncement);
-updateBadge.addEventListener("click", openFreshUpdateDialog);
+updateBadge.addEventListener("click", checkForUpdatesManually);
 versionText.addEventListener("click", checkForUpdatesManually);
 dialogCancel.addEventListener("click", async () => {
   if (!updateStarted) { dialogOverlay.hidden = true; return; }
@@ -758,6 +1029,7 @@ dialogOverlay.addEventListener("click", (event) => {
   if (!updateStarted && event.target === dialogOverlay) dialogOverlay.hidden = true;
 });
 closeDialogCancel.addEventListener("click", () => {
+  for (const tab of tabs.values()) if (tab.pendingCloseSave) tab.closeSaveInvalidated = true;
   closeAttempt += 1;
   closeInProgress = false;
   closeDialogConfirm.disabled = false;
@@ -822,5 +1094,5 @@ window.wandouShell?.onGuestRendererGone((payload) => {
 
 openTab({ url: homeUrl, title: "首页", pinned: true });
 initializeClientState();
-setInterval(refreshUpdateInfo, 30 * 60 * 1000);
-window.addEventListener("online", () => refreshUpdateInfo({ retries: 1 }));
+setInterval(() => refreshUpdateInfo({ background: true }), 30 * 60 * 1000);
+window.addEventListener("online", () => refreshUpdateInfo({ retries: 1, background: true }));

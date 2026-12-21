@@ -1,0 +1,260 @@
+/* D05. Keep the shared workflow and project-storage dialog independent. */
+.api-modal.wd-settings {
+  --ink: #191b26;
+  --muted-ink: #454839;
+  --accent-ink: #236e12;
+  --accent: #8ce248;
+  --badge: #ecf9e2;
+  --badge-ink: #164600;
+  --border: rgb(197 200 180 / 50%);
+  --edge: #c5c8b4;
+  --surface: rgb(240 242 247 / 95%);
+  --card: rgb(232 235 242 / 75%);
+  --cell: rgb(240 242 247 / 70%);
+  --control: #dfe3ec;
+  --field: #fff;
+  --mono: "Space Mono", Consolas, monospace;
+  padding: 16px;
+  z-index: 1000;
+  background: rgb(255 255 255 / 55%);
+  backdrop-filter: none;
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-theme="dark"] .api-modal.wd-settings {
+  --ink: #e6e8f0;
+  --muted-ink: #a9aab9;
+  --accent-ink: #becd97;
+  --accent: #c9eb76;
+  --badge: #273500;
+  --badge-ink: #cdef7a;
+  --border: #353743;
+  --edge: #535565;
+  --surface: rgb(25 27 38 / 98%);
+  --card: #1d1f2a;
+  --cell: #272935;
+  --control: #323440;
+  --field: #0b0e18;
+  background: rgb(11 14 24 / 65%);
+}
+body.home-test-page .wd-settings .api-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(576px, 100%);
+  max-height: min(430px, 100dvh - 32px);
+  overflow: hidden;
+  padding: 24px;
+  gap: 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 10px 15px -3px #0001, 0 4px 6px -4px #0002;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  font: 400 13px/20px Geist, "Microsoft YaHei UI", sans-serif;
+}
+.wd-settings [hidden] { display: none !important; }
+.wd-settings :is(h2,h3,p) { margin: 0; }
+.wd-settings :is(h2,h3) { font-family: "Space Grotesk", "Microsoft YaHei UI", sans-serif; }
+.wd-settings .wd-glyph {
+  display: inline-block;
+  font: 400 18px/1 "Material Symbols Rounded";
+  white-space: nowrap;
+  font-feature-settings: "liga";
+  letter-spacing: normal;
+  color: var(--accent-ink);
+}
+.wd-settings .api-dialog-header {
+  align-items: center;
+  flex: none;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+body.home-test-page .wd-settings .api-dialog-header h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+  color: var(--ink);
+}
+.wd-settings h2 .wd-glyph { font-size: 20px; }
+.wd-settings .wd-settings-content {
+  min-height: 0;
+  padding-right: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+.wd-settings .wd-settings-content > * {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+}
+.wd-settings .wd-settings-content > * + * { margin: 16px 0 0; }
+.wd-settings .wd-settings-content .wd-version { padding: 24px; border-radius: 20px; }
+.wd-settings .wd-about { display: flex; align-items: center; gap: 16px; }
+.wd-settings .wd-about img {
+  flex: none;
+  padding: 8px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: white;
+}
+.wd-settings .wd-about h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 700;
+  letter-spacing: -.25px;
+  color: var(--ink);
+}
+.wd-settings .wd-about p { margin-top: 6px; color: var(--muted-ink); font-size: 14px; line-height: 22px; }
+.wd-settings .wd-build {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: var(--badge);
+  color: var(--badge-ink);
+  font: 600 13px/20px var(--mono);
+  overflow-wrap: anywhere;
+}
+.wd-settings .wd-release-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.wd-settings .wd-release-meta > * {
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--muted-ink);
+  text-decoration: none;
+  font-size: 12px;
+  line-height: 18px;
+  background: var(--cell);
+}
+.wd-settings .wd-release-meta strong {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--ink);
+  font: 400 12px/18px var(--mono);
+}
+.wd-settings .wd-release-link strong { color: var(--accent-ink); }
+.wd-settings .wd-release-link .wd-glyph { font-size: 14px; }
+.wd-settings .wd-release-link:hover { background: var(--control); }
+.wd-settings .wd-release-link:hover strong { text-decoration: underline; }
+.wd-settings .wd-update, .wd-settings .wd-output > div, .wd-settings .api-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wd-settings .wd-update { justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.wd-settings .wd-autosave label { font-weight: 500; }
+.wd-settings .wd-autosave select {
+  color: var(--ink);
+  background: var(--field);
+  font: inherit;
+  height: 34px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 0 10px;
+}
+.wd-settings .wd-autosave select:focus-visible { outline: 2px solid var(--accent-ink); }
+[data-theme="dark"] .wd-settings .wd-autosave select { color-scheme: dark; }
+.wd-settings .wd-update strong, .wd-settings .wd-output label { font-weight: 500; }
+.wd-settings .wd-update p, .wd-settings .wd-output p {
+  font-size: 12px;
+  color: var(--muted-ink);
+  line-height: 18px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.wd-settings .wd-update-state { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; font-size: 12px; }
+.wd-settings .wd-update-state .wd-glyph, .wd-settings .primary .wd-glyph { font-size: 16px; }
+.wd-settings .wd-output > div { margin: 8px 0 6px; }
+body.home-test-page .wd-settings .api-dialog input {
+  min-width: 0;
+  min-height: 32px;
+  flex: 1;
+  padding: 0 10px;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  color: var(--ink);
+  font: 400 12px/18px var(--mono);
+}
+body.home-test-page .wd-settings .api-dialog :is(.secondary,.icon-button,.primary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  width: auto;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--control);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+}
+body.home-test-page .wd-settings .api-dialog .icon-button { width: 32px; padding: 0; background: var(--card); border-radius: 8px !important; }
+.wd-settings .icon-button .wd-glyph { color: var(--muted-ink); }
+.wd-settings .wd-settings-content .wd-keys { padding: 0; overflow: hidden; }
+.wd-settings #api-accordion-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  text-align: left;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  background: transparent;
+  border: 0;
+}
+.wd-settings #api-accordion-btn:hover { background: var(--control); }
+.wd-settings #api-accordion-btn .wd-glyph:last-child { margin-left: auto; color: var(--muted-ink); }
+.wd-settings #api-accordion-btn[aria-expanded=true] .wd-glyph:last-child { transform: rotate(180deg); }
+.wd-settings #api-accordion-panel {
+  display: grid;
+  gap: 12px;
+  padding: 10px 16px 16px;
+  border-top: 1px solid var(--border);
+}
+.wd-settings .api-field { gap: 6px; }
+.wd-settings .api-field span { font-size: 12px; line-height: 18px; font-weight: 400; color: var(--muted-ink); }
+body.home-test-page .wd-settings .api-dialog .api-field input { min-height: 36px; padding: 0 40px 0 12px; }
+.wd-settings .api-field .api-secret-toggle { width: 38px; min-height: 0; border: 0; color: var(--muted-ink); }
+.wd-settings .api-dialog input::placeholder { color: var(--muted-ink); opacity: .9; }
+.wd-settings .api-secret-toggle svg { width: 17px; height: 17px; }
+.wd-settings .api-dialog-actions { justify-content: flex-end; }
+body.home-test-page .wd-settings .api-dialog .api-note { font-size: 11px; color: var(--muted-ink); }
+body.home-test-page .wd-settings .api-dialog .primary { background: var(--accent); color: #122900; padding: 0 16px; }
+.wd-settings .primary .wd-glyph { color: currentColor; }
+.wd-settings .api-dialog button:not(:disabled):hover { border-color: var(--accent); }
+.wd-settings .api-dialog :is(button,a,input):focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+@media (max-width: 560px) {
+  body.home-test-page .wd-settings .api-dialog, .wd-settings .wd-settings-content .wd-version { padding: 14px; }
+  .wd-settings .wd-release-meta { gap: 4px; }
+  .wd-settings .wd-release-meta > * { padding: 6px; }
+  .wd-settings .wd-about { gap: 10px; }
+  .wd-settings .wd-about h3 { font-size: 19px; line-height: 24px; }
+}

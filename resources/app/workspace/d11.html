@@ -1,0 +1,721 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="stylesheet" href="./workspace.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>D11 文字动态海报 · 豌豆 AI 创作空间</title>
+  
+  
+  
+  
+  
+  
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Geist', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif; background-color: #F6F7F9; color: #E6E8F0; margin: 0; }
+    .material-symbols-rounded { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; line-height: 1; vertical-align: middle; }
+    .material-symbols-rounded.fill-icon { font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 20; }
+    .kinetic-outline {
+      color: transparent;
+      -webkit-text-stroke: 1.4px rgba(230, 232, 240, 0.92);
+    }
+    .kinetic-solid {
+      color: #E6E8F0;
+    }
+    .kinetic-accent {
+      color: #C9EB76;
+    }
+    .tpl-07 { background-color: #161529; }
+    .tpl-08 { background-color: #D8B4C8; color: #1E1926; }
+    .tpl-09 { background-color: #E8C52E; color: #11131E; }
+    .tpl-10 { background-color: #692B2B; }
+    .tpl-10-ring { border-color: rgba(242, 214, 201, 0.8); }
+    .tpl-10-dot { background-color: #F2D6C9; }
+    .tpl-11 { background-color: #D9DCE3; color: #B91C1C; }
+    .tpl-12 { background-color: #16192C; }
+    .tpl-13 { background-color: #D6CEBA; }
+    .tpl-13-dark { background-color: #18181A; color: #E6E8F0; }
+    .tpl-13-red { background-color: #D95338; color: #11131E; }
+    .tpl-14 { background-color: #16171A; }
+    .tpl-14-accent { color: #F97316; }
+    .tpl-15 { background-color: #EAEBE6; color: #18191D; }
+    .tpl-15-dot { background-color: #E85234; }
+    .tpl-16 { background-color: #2D38E8; color: #FFFFFF; }
+    .poster-canvas-bg { background-color: #1A1B1E; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #F0F2F7; }
+    ::-webkit-scrollbar-thumb { background: #272935; border-radius: 9999px; }
+  </style>
+<link rel="stylesheet" href="./common.css"><script defer="" src="./common.js"></script><script defer="" src="./creative.js"></script><script defer="" src="./d11-engine.js"></script><link rel="stylesheet" href="./d11.css"><script defer="" src="./d11.js"></script></head>
+<body class="bg-light-background text-light-on-background flex flex-col selection:bg-light-primary selection:text-light-on-primary" data-page="d11">
+
+  <!-- 1. 桌面端窗口标题栏 -->
+  
+
+  <!-- 2. 顶部技能导航栏 -->
+  <nav class="h-10 bg-light-surface-container-lowest border-b border-light-outline-variant/80 px-5 flex items-center justify-between gap-4 shrink-0">
+    <div class="flex items-center gap-6 overflow-x-auto">
+      <a href="#d03a" class="flex items-center gap-2 text-light-on-surface font-semibold text-label-sm whitespace-nowrap" data-href="../D03A/D03A-工作台聚焦版.html" data-route="d03a">
+        <img alt="豌豆 AI" class="w-4 h-4 rounded-sm shrink-0" src="../stitch/logo.png">
+        <span>豌豆 AI</span>
+      </a>
+      <span class="h-3.5 w-px bg-light-outline-variant"></span>
+      <a href="#d02" class="text-label-sm text-light-on-surface-variant hover:text-light-on-surface whitespace-nowrap transition-colors" data-href="../D02/D02-PS版中央提示.html" data-route="d02">指哪改哪 (PS)</a>
+      <a href="#d12" class="text-label-sm text-light-on-surface-variant hover:text-light-on-surface whitespace-nowrap transition-colors" data-href="../D12/D12-抠图放大去水印.html" data-route="d12">抠图/放大/去水印</a>
+      <a href="#d10" class="text-label-sm text-light-on-surface-variant hover:text-light-on-surface whitespace-nowrap transition-colors" data-href="../D10/D10-创作技能.html" data-route="d10">创作技能</a>
+      <span class="text-label-sm text-light-secondary font-semibold whitespace-nowrap">文字动态海报</span>
+    </div>
+  </nav>
+
+  <!-- 3. 页面标题条 -->
+  <div class="px-5 py-3.5 bg-light-surface-container-lowest/60 border-b border-light-outline-variant flex items-center justify-between gap-4 shrink-0">
+    <div>
+      <h1 class="font-headline text-headline-md text-light-on-surface tracking-tight">文字动态海报</h1>
+      <p class="text-[12px] text-light-on-surface-variant mt-0.5">选择排版，放入产品，完成一张会呼吸的海报。</p>
+    </div>
+    <button type="button" aria-label="切换明暗主题" class="w-9 h-9 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface transition-colors" data-proto="showToast('当前为浅色工作台模式')">
+      <span class="material-symbols-rounded text-[18px]">light_mode</span>
+    </button>
+  </div>
+
+  <!-- 4. 三栏文字动态海报工作台 -->
+  <main class="flex-1 p-3 lg:p-4 pb-24 bg-light-background">
+    <div class="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+
+      <!-- 左栏：选择海报设计 (完整展示全部模板) -->
+      <aside class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-light-outline-variant p-3.5 flex flex-col gap-3 bg-light-surface-container-lowest">
+        <div class="flex items-center justify-between">
+          <h2 class="text-label-lg text-light-on-surface">选择海报设计</h2>
+          <span class="px-2 py-0.5 rounded-full bg-light-surface-container border border-light-outline-variant font-mono text-[11px] text-light-on-surface-variant">41 款</span>
+        </div>
+        <p class="text-[11px] text-light-on-surface-variant">点击应用 · 完整展示全部版式</p>
+
+        <!-- 分类筛选胶囊 -->
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" class="tpl-cat px-2.5 py-1 rounded-full bg-light-on-surface text-light-surface-container-lowest text-[11px] font-semibold transition-colors" data-proto="filterTemplates('all', this)">全部</button>
+          <button type="button" class="tpl-cat px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant hover:text-light-on-surface text-[11px] transition-colors" data-proto="filterTemplates('poster', this)">海报</button>
+          <button type="button" class="tpl-cat px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant hover:text-light-on-surface text-[11px] transition-colors" data-proto="filterTemplates('matrix', this)">字阵</button>
+          <button type="button" class="tpl-cat px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant hover:text-light-on-surface text-[11px] transition-colors" data-proto="filterTemplates('space', this)">空间</button>
+          <button type="button" class="tpl-cat px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant hover:text-light-on-surface text-[11px] transition-colors" data-proto="filterTemplates('geo', this)">几何</button>
+          <button type="button" class="tpl-cat px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant hover:text-light-on-surface text-[11px] transition-colors" data-proto="filterTemplates('collage', this)">拼贴</button>
+          <button type="button" class="tpl-cat px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant hover:text-light-on-surface text-[11px] transition-colors" data-proto="filterTemplates('editorial', this)">编排</button>
+          <button type="button" class="tpl-cat px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant hover:text-light-on-surface text-[11px] transition-colors" data-proto="filterTemplates('exp', this)">实验</button>
+        </div>
+
+        <!-- 4列模板缩略图网格（完整展示） -->
+        <div id="tpl-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+          <!-- 01 呼吸矩阵 -->
+          <button type="button" data-cat="matrix" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('01', '呼吸矩阵', '#11131E', '#C9EB76', this)">
+            <div class="aspect-[4/5] bg-light-background p-2 flex flex-col justify-center items-center overflow-hidden">
+              <div class="text-[9px] font-black leading-tight text-center text-light-on-surface">让灵感<br><span class="text-light-secondary">动起来</span><br>让灵感</div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">呼吸矩阵</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">01</span>
+            </div>
+          </button>
+
+          <!-- 02 透视走廊 -->
+          <button type="button" data-cat="space" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('02', '透视走廊', '#161529', '#7DD3FC', this)">
+            <div class="aspect-[4/5] tpl-07 p-2 flex flex-col justify-center items-center overflow-hidden">
+              <div class="text-[10px] font-black text-sky-300 tracking-widest scale-y-125 text-center">动起来<br><span class="text-[8px] opacity-85">动起来</span><br><span class="text-[6px] opacity-75">动起来</span></div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">透视走廊</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">02</span>
+            </div>
+          </button>
+
+          <!-- 03 对角切片 -->
+          <button type="button" data-cat="geo" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('03', '对角切片', '#18181A', '#F97316', this)">
+            <div class="aspect-[4/5] tpl-14 p-2 flex flex-col justify-center items-center overflow-hidden">
+              <div class="w-full border-y border-orange-500/60 py-1 text-center text-[9px] font-black text-orange-400 -rotate-12">文字 动起来</div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">对角切片</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">03</span>
+            </div>
+          </button>
+
+          <!-- 04 霓虹声浪 -->
+          <button type="button" data-cat="exp" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('04', '霓虹声浪', '#F0F2F7', '#A855F7', this)">
+            <div class="aspect-[4/5] bg-light-surface-container-lowest p-2 flex flex-col justify-center items-center overflow-hidden">
+              <div class="text-[9px] font-black text-purple-700 text-center leading-snug">WAVE<br>动起来<br>WAVE</div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">霓虹声浪</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">04</span>
+            </div>
+          </button>
+
+          <!-- 05 立体魔方 -->
+          <button type="button" data-cat="space" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('05', '立体魔方', '#1E293B', '#38BDF8', this)">
+            <div class="aspect-[4/5] bg-slate-800 p-2 flex items-center justify-center overflow-hidden">
+              <div class="w-10 h-10 border-2 border-sky-400 rotate-12 flex items-center justify-center text-[8px] font-bold text-sky-300">动起来</div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">立体魔方</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">05</span>
+            </div>
+          </button>
+
+          <!-- 06 极光光带 -->
+          <button type="button" data-cat="poster" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('06', '极光光带', '#121814', '#C9EB76', this)">
+            <div class="aspect-[4/5] bg-emerald-950 p-2 flex flex-col justify-center items-center overflow-hidden">
+              <div class="text-[9px] font-black text-pea-lime text-center">AURORA<br>让灵感动起来</div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">极光光带</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">06</span>
+            </div>
+          </button>
+          <!-- 07 重复阵列·节奏墙 -->
+          <button type="button" data-cat="matrix" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('07', '重复阵列·节奏墙', 'matrix', this)">
+            <div class="aspect-[4/5] tpl-07 p-2 flex flex-col justify-center items-center overflow-hidden">
+              <div class="text-[9px] font-bold leading-tight text-pea-lime -rotate-6 text-center">文字 动起来<br><span class="text-white">文字 动起来</span><br>文字 动起来<br><span class="text-white">文字 动起来</span></div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">重复阵列 · 节奏墙</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">07</span>
+            </div>
+          </button>
+
+          <!-- 08 波纹字场 (默认选中) -->
+          <button type="button" data-cat="matrix" class="tpl-card active group text-left rounded-md border-2 border-light-primary bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('08', '波纹字场', 'ripple', this)">
+            <div class="aspect-[4/5] tpl-08 p-2 flex flex-col justify-center items-center overflow-hidden">
+              <div class="text-[9px] font-black leading-tight text-center space-y-0.5 text-slate-900">
+                <div class="opacity-75">文字 动起来</div>
+                <div class="text-slate-950">文字 动起来</div>
+                <div class="opacity-75">文字 动起来</div>
+                <div class="text-slate-950">文字 动起来</div>
+              </div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-secondary font-semibold truncate">波纹字场</span>
+              <span class="font-mono text-[10px] text-light-secondary">08</span>
+            </div>
+          </button>
+
+          <!-- 09 阶梯宣言 -->
+          <button type="button" data-cat="geo" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('09', '阶梯宣言', 'stair', this)">
+            <div class="aspect-[4/5] tpl-09 p-2 flex flex-col justify-center items-center overflow-hidden">
+              <div class="w-full space-y-0.5 text-center font-black text-slate-950">
+                <div class="text-[11px] bg-slate-900/10">文字</div>
+                <div class="text-[9px] bg-slate-900/15 mx-1">文字</div>
+                <div class="text-[8px] bg-slate-900/20 mx-2">文字</div>
+                <div class="text-[7px] bg-slate-900/25 mx-3">文字</div>
+              </div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">阶梯宣言</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">09</span>
+            </div>
+          </button>
+
+          <!-- 10 环形唱片 -->
+          <button type="button" data-cat="space" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('10', '环形唱片', 'vinyl', this)">
+            <div class="aspect-[4/5] tpl-10 p-2 flex items-center justify-center overflow-hidden">
+              <div class="w-12 h-12 rounded-full border-2 border-dashed tpl-10-ring flex items-center justify-center">
+                <div class="w-4 h-4 rounded-full tpl-10-dot"></div>
+              </div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">环形唱片</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">10</span>
+            </div>
+          </button>
+
+          <!-- 11 雕塑叠层 -->
+          <button type="button" data-cat="collage" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('11', '雕塑叠层', 'collage', this)">
+            <div class="aspect-[4/5] tpl-11 p-2 flex flex-col justify-center items-center overflow-hidden">
+              <div class="text-[11px] font-black leading-tight text-center">文字<br>动起来</div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">雕塑叠层</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">11</span>
+            </div>
+          </button>
+
+          <!-- 12 放射声场 -->
+          <button type="button" data-cat="exp" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('12', '放射声场', 'radial', this)">
+            <div class="aspect-[4/5] tpl-12 p-2 flex items-center justify-center overflow-hidden relative">
+              <div class="w-14 h-14 rounded-full border border-white/40 flex items-center justify-center text-[9px] font-bold text-white text-center">文字<br>动起来</div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">放射声场</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">12</span>
+            </div>
+          </button>
+
+          <!-- 13 斜向胶带 -->
+          <button type="button" data-cat="poster" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('13', '斜向胶带', 'tape', this)">
+            <div class="aspect-[4/5] tpl-13 p-1.5 flex flex-col justify-center gap-1 overflow-hidden">
+              <div class="tpl-13-dark text-[8px] font-bold px-1 py-0.5 -rotate-6 text-center">文字 动起来</div>
+              <div class="tpl-13-red text-[8px] font-bold px-1 py-0.5 rotate-3 text-center">文字 动起来</div>
+              <div class="tpl-13-dark text-[8px] font-bold px-1 py-0.5 -rotate-3 text-center">文字 动起来</div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">斜向胶带</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">13</span>
+            </div>
+          </button>
+
+          <!-- 14 编辑部头版 -->
+          <button type="button" data-cat="editorial" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('14', '编辑部头版', 'editorial', this)">
+            <div class="aspect-[4/5] tpl-14 p-2 flex flex-col justify-center items-center overflow-hidden border-t-2 border-white">
+              <div class="text-[10px] font-bold text-white">文字</div>
+              <div class="text-[9px] font-bold tpl-14-accent">动起来</div>
+              <div class="text-[12px] font-black text-white">文字</div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">编辑部头版</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">14</span>
+            </div>
+          </button>
+
+          <!-- 15 极简展讯 -->
+          <button type="button" data-cat="editorial" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('15', '极简展讯', 'minimal', this)">
+            <div class="aspect-[4/5] tpl-15 p-2 flex flex-col justify-between overflow-hidden relative">
+              <div class="w-6 h-6 rounded-full tpl-15-dot self-end"></div>
+              <div class="text-[10px] font-bold">文字<br>动起来</div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">极简展讯</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">15</span>
+            </div>
+          </button>
+
+          <!-- 16 双色对开 -->
+          <button type="button" data-cat="poster" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('16', '双色对开', 'duotone', this)">
+            <div class="aspect-[4/5] tpl-16 p-2 flex flex-col justify-center items-center overflow-hidden">
+              <div class="text-[8px] font-black leading-snug text-center">文字 动起来<br>文字 动起来<br>文字 动起来</div>
+            </div>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">双色对开</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">16</span>
+            </div>
+          </button>
+        <button type="button" data-cat="editorial" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('17', '竖排书脊', 'slideright', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">竖排书脊</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">17</span>
+            </div>
+          </button><button type="button" data-cat="collage" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('18', '拼贴便笺', 'drop', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">拼贴便笺</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">18</span>
+            </div>
+          </button><button type="button" data-cat="geo" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('19', '包豪斯节拍', 'bounce', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">包豪斯节拍</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">19</span>
+            </div>
+          </button><button type="button" data-cat="geo" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('20', '花形字章', 'pop', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">花形字章</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">20</span>
+            </div>
+          </button><button type="button" data-cat="space" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('21', '折页展览', 'flip', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">折页展览</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">21</span>
+            </div>
+          </button><button type="button" data-cat="geo" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('22', '旋转十字', 'rotate', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">旋转十字</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">22</span>
+            </div>
+          </button><button type="button" data-cat="matrix" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('23', '拉伸建筑', 'stretch', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">拉伸建筑</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">23</span>
+            </div>
+          </button><button type="button" data-cat="matrix" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('24', '沙漏字场', 'squeeze', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">沙漏字场</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">24</span>
+            </div>
+          </button><button type="button" data-cat="geo" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('25', '棋盘字块', 'tracking', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">棋盘字块</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">25</span>
+            </div>
+          </button><button type="button" data-cat="collage" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('26', '斜切宣言', 'skew', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">斜切宣言</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">26</span>
+            </div>
+          </button><button type="button" data-cat="exp" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('27', '柔光印刷', 'blur', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">柔光印刷</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">27</span>
+            </div>
+          </button><button type="button" data-cat="exp" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('28', '双色套印', 'glitch', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">双色套印</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">28</span>
+            </div>
+          </button><button type="button" data-cat="editorial" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('29', '编码档案', 'scramble', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">编码档案</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">29</span>
+            </div>
+          </button><button type="button" data-cat="exp" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('30', '轮廓地形', 'outline', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">轮廓地形</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">30</span>
+            </div>
+          </button><button type="button" data-cat="editorial" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('31', '圆窗杂志', 'spotlight', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">圆窗杂志</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">31</span>
+            </div>
+          </button><button type="button" data-cat="collage" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('32', '双幕剧场', 'wipe', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">双幕剧场</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">32</span>
+            </div>
+          </button><button type="button" data-cat="space" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('33', '百叶字雕', 'shutter', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">百叶字雕</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">33</span>
+            </div>
+          </button><button type="button" data-cat="exp" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('34', '错位断层', 'split', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">错位断层</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">34</span>
+            </div>
+          </button><button type="button" data-cat="space" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('35', '螺旋字带', 'spiral', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">螺旋字带</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">35</span>
+            </div>
+          </button><button type="button" data-cat="collage" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('36', '悬挂标签', 'swing', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">悬挂标签</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">36</span>
+            </div>
+          </button><button type="button" data-cat="exp" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('37', '印刷工坊', 'stamp', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">印刷工坊</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">37</span>
+            </div>
+          </button><button type="button" data-cat="geo" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('38', '双轨圆环 · 回旋字带', 'orbitalring', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">双轨圆环 · 回旋字带</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">38</span>
+            </div>
+          </button><button type="button" data-cat="geo" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('39', '圆形印章 · 律动圆盘', 'discseal', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">圆形印章 · 律动圆盘</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">39</span>
+            </div>
+          </button><button type="button" data-cat="geo" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('40', '球形字阵 · 旋转经纬', 'spheretype', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">球形字阵 · 旋转经纬</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">40</span>
+            </div>
+          </button><button type="button" data-cat="geo" class="tpl-card group text-left rounded-md border border-light-outline-variant hover:border-light-primary/60 bg-light-surface-container-low overflow-hidden transition-all" data-proto="selectTemplate('41', '正方形 · 层叠方框', 'squareframe', this)">
+            <canvas aria-hidden="true" class="w-full aspect-[4/5]" width="160" height="200"></canvas>
+            <div class="px-2 py-1.5 flex items-center justify-between gap-1 bg-light-surface-container-lowest">
+              <span class="text-[11px] text-light-on-surface truncate">正方形 · 层叠方框</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant">41</span>
+            </div>
+          </button></div>
+      </aside>
+
+      <!-- 中栏：实时预览画布 + 紧凑悬浮播放胶囊 -->
+      <section class="lg:col-span-4 flex flex-col justify-between bg-light-surface-container-low/40 border-b lg:border-b-0 lg:border-r border-light-outline-variant">
+        <!-- 顶部画布信息条 -->
+        <div class="px-5 py-3 flex items-center justify-between text-[12px] text-light-on-surface-variant">
+          <div><span id="pv-tpl-name" class="text-light-on-surface font-medium">波纹字场</span> / 实时预览</div>
+          <div id="pv-dim-label" class="font-mono text-[11px]">900 × 1200</div>
+        </div>
+
+        <!-- 居中竖版海报画布（适度缩小） -->
+        <div class="flex-1 px-5 py-4 flex flex-col items-center justify-center gap-4">
+          <div id="poster-canvas" class="w-full max-w-[330px] aspect-[3/4] rounded-sm poster-canvas-bg border border-light-outline-variant/80 shadow-2xl p-5 flex flex-col justify-between relative overflow-hidden transition-all"><canvas id="poster-preview" class="absolute inset-0 w-full h-full" aria-label="动态海报预览"></canvas></div>
+
+          <!-- 紧凑悬浮播放胶囊 -->
+          <div class="w-full max-w-[330px] px-3.5 py-2 rounded-full bg-light-surface-container-low border border-light-outline-variant flex items-center gap-3">
+            <button type="button" id="play-btn" aria-label="播放或暂停动效" class="w-7 h-7 rounded-full bg-light-on-surface text-light-surface-container-lowest flex items-center justify-center hover:scale-105 transition-transform shrink-0" data-proto="togglePlay()">
+              <span id="play-icon" class="material-symbols-rounded fill-icon text-[17px]">pause</span>
+            </button>
+            <input id="time-slider" type="range" min="0" max="50" value="33" class="flex-1 accent-[#C9EB76] h-1 bg-light-surface-container-high rounded-full cursor-pointer" data-proto-input="scrubTime(this.value)">
+            <span id="time-display" class="font-mono text-[11px] text-light-on-surface-variant shrink-0">3.3 / 5.0 秒</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右栏：属性检查器 (两栏分排，展示更多内容) -->
+      <aside class="lg:col-span-4 p-4 flex flex-col justify-between gap-4 bg-light-surface-container-lowest">
+        <div class="space-y-4">
+          <!-- 4 个顶部切页 -->
+          <div class="grid grid-cols-4 gap-1 p-1 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant">
+            <button type="button" class="insp-tab py-1.5 rounded-sm bg-light-surface-container-high text-light-on-surface text-[12px] font-semibold" data-proto="switchInspectorTab('content', this)">内容</button>
+            <button type="button" class="insp-tab py-1.5 rounded-sm text-light-on-surface-variant hover:text-light-on-surface text-[12px]" data-proto="switchInspectorTab('rhythm', this)">节奏</button>
+            <button type="button" class="insp-tab py-1.5 rounded-sm text-light-on-surface-variant hover:text-light-on-surface text-[12px]" data-proto="switchInspectorTab('frame', this)">画面</button>
+            <button type="button" class="insp-tab py-1.5 rounded-sm text-light-on-surface-variant hover:text-light-on-surface text-[12px]" data-proto="switchInspectorTab('project', this)">项目</button>
+          </div>
+
+          <!-- 01 / 内容（双栏分排） -->
+          <div id="tab-content" class="space-y-3.5">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-[11px] text-light-on-surface-variant tracking-wider">01 / 内容</span>
+              <label class="flex items-center gap-1.5 text-[11px] text-light-on-surface cursor-pointer">
+                <input id="toggle-notes" type="checkbox" checked="" class="rounded border-light-outline-variant accent-light-primary" data-proto-change="toggleNotes(this.checked)">
+                <span>显示辅助小字</span>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <!-- 左列：文案与标注 -->
+              <div class="space-y-3">
+                <div>
+                  <label for="main-title-input" class="block text-[11px] text-light-on-surface-variant mb-1">主标题</label>
+                  <textarea id="main-title-input" rows="2" class="w-full rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant px-2.5 py-2 text-body-sm text-light-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary resize-none" maxlength="120" data-proto-input="updateKineticText(this.value)">让灵感
+动起来</textarea>
+                </div>
+
+                <div>
+                  <label for="sub-title-input" class="block text-[11px] text-light-on-surface-variant mb-1">副标题</label>
+                  <input id="sub-title-input" type="text" value="MAKE IDEAS MOVE · 豌豆 AI" class="w-full h-8 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant px-2.5 text-[12px] text-light-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary" maxlength="100" data-proto-input="document.getElementById('pv-sub-title').textContent = this.value">
+                </div>
+
+                <div>
+                  <label for="left-note-input" class="block text-[11px] text-light-on-surface-variant mb-1">左侧标注</label>
+                  <input id="left-note-input" type="text" value="豌豆 / 动态海报" class="w-full h-8 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant px-2.5 text-[12px] text-light-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary" maxlength="100" data-proto-input="document.getElementById('pv-left-note').textContent = this.value">
+                </div>
+
+                <div>
+                  <label for="right-note-input" class="block text-[11px] text-light-on-surface-variant mb-1">右侧标注</label>
+                  <input id="right-note-input" type="text" value="TYPE — MOTION" class="w-full h-8 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant px-2.5 text-[12px] text-light-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary" maxlength="100" data-proto-input="document.getElementById('pv-right-note').textContent = this.value">
+                </div>
+
+                <div>
+                  <label for="edition-note-input" class="block text-[11px] text-light-on-surface-variant mb-1">版式说明</label>
+                  <input id="edition-note-input" type="text" value="独立设计 / ORIGINAL EDITION" class="w-full h-8 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant px-2.5 text-[12px] text-light-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus:border-light-primary" maxlength="100" data-proto-input="document.getElementById('pv-edition-note').textContent = this.value">
+                </div>
+              </div>
+
+              <!-- 右列：产品主体与大小 -->
+              <div class="space-y-3">
+                <div class="space-y-1.5">
+                  <div class="text-[11px] font-medium text-light-on-surface">产品主体（透明 PNG）</div>
+                  <div class="cursor-pointer rounded-DEFAULT border border-dashed border-light-outline-variant hover:border-light-primary/70 bg-light-surface-container-low/60 py-5 px-2.5 text-center space-y-1.5 transition-colors" data-drop="" role="button" tabindex="0" data-proto="showToast('请选择 PNG / JPG / WebP 产品主体图')">
+                    <span class="material-symbols-rounded text-[22px] text-light-secondary">add_photo_alternate</span>
+                    <div class="text-[12px] text-light-on-surface font-medium">+ 上传产品图片</div>
+                    <div class="text-[10px] text-light-on-surface-variant">最大 8 MB · 支持穿插</div>
+                  </div>
+                </div>
+
+                <div class="space-y-2 pt-1">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-light-on-surface-variant">主体大小</span>
+                    <span id="subject-scale-badge" class="px-1.5 py-0.5 rounded bg-light-on-surface text-light-surface-container-lowest font-mono text-[10px] font-bold">38%</span>
+                  </div>
+                  <input type="range" min="10" max="100" value="38" class="w-full accent-light-primary h-1.5 bg-light-surface-container-high rounded-full cursor-pointer" data-proto-input="document.getElementById('subject-scale-badge').textContent = this.value + '%'">
+                </div>
+
+                <div class="space-y-1.5 pt-1">
+                  <button type="button" class="w-full h-8 rounded-DEFAULT bg-light-surface-container border border-light-outline-variant text-[11px] text-light-on-surface-variant inline-flex items-center justify-center gap-1.5" data-proto="showToast('尚未添加产品图片')">
+                    <span class="material-symbols-rounded text-[14px]">image</span><span>未添加产品</span>
+                  </button>
+                  <button type="button" class="w-full h-8 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-[11px] text-light-on-surface inline-flex items-center justify-center gap-1.5" data-proto="showToast('已启用智能移除背景')">
+                    <span class="material-symbols-rounded text-[14px]">auto_fix_high</span><span>一键移除背景</span>
+                  </button>
+                </div>
+
+                <p class="text-[10px] text-light-on-surface-variant leading-relaxed">留空即可移除标注；空间模板字带会从主体前后绕过。</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 02 / 节奏（双栏分排） -->
+          <div id="tab-rhythm" class="hidden space-y-4">
+            <div class="font-mono text-[11px] text-light-on-surface-variant tracking-wider">02 / 节奏</div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="space-y-2">
+                <label class="block text-[12px] text-light-on-surface-variant">动效模式</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button type="button" class="motion-opt py-2 px-2 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary text-[11px] font-semibold" data-proto="setMotionType('wave', this)">波浪起伏</button>
+                  <button type="button" class="motion-opt py-2 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[11px]" data-proto="setMotionType('pulse', this)">呼吸缩放</button>
+                  <button type="button" class="motion-opt py-2 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[11px]" data-proto="setMotionType('skew', this)">错位切变</button>
+                  <button type="button" class="motion-opt py-2 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface text-[11px]" data-proto="setMotionType('marquee', this)">匀速巡航</button>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <label class="block text-[12px] text-light-on-surface-variant">播放倍速</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button type="button" class="speed-opt py-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-[11px]" data-proto="setSpeed(0.5, this)">0.5×</button>
+                  <button type="button" class="speed-opt py-2 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary font-mono text-[11px] font-semibold" data-proto="setSpeed(1.0, this)">1.0×</button>
+                  <button type="button" class="speed-opt py-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-[11px]" data-proto="setSpeed(1.5, this)">1.5×</button>
+                  <button type="button" class="speed-opt py-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-[11px]" data-proto="setSpeed(2.0, this)">2.0×</button>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <div class="flex items-center justify-between text-[12px]">
+                  <span class="text-light-on-surface-variant">波动幅度</span>
+                  <span id="amp-badge" class="font-mono text-light-secondary text-[11px]">7 px</span>
+                </div>
+                <input type="range" min="2" max="24" value="7" class="w-full accent-light-primary h-1.5 bg-light-surface-container-high rounded-full cursor-pointer" data-proto-input="waveAmp = Number(this.value); document.getElementById('amp-badge').textContent = this.value + ' px'">
+              </div>
+
+              <div class="space-y-2">
+                <div class="flex items-center justify-between text-[12px]">
+                  <span class="text-light-on-surface-variant">行间相位差</span>
+                  <span id="stagger-badge" class="font-mono text-light-secondary text-[11px]">0.65 rad</span>
+                </div>
+                <input type="range" min="15" max="140" value="65" class="w-full accent-light-primary h-1.5 bg-light-surface-container-high rounded-full cursor-pointer" data-proto-input="waveStagger = this.value / 100; document.getElementById('stagger-badge').textContent = waveStagger.toFixed(2) + ' rad'">
+              </div>
+            </div>
+
+            <div class="space-y-2 pt-2 border-t border-light-outline-variant/60">
+              <label class="block text-[12px] text-light-on-surface-variant">循环时长</label>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" class="dur-opt py-1.5 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-[11px]" data-proto="setDuration(3.0, this)">3.0 秒</button>
+                <button type="button" class="dur-opt py-1.5 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary font-mono text-[11px] font-semibold" data-proto="setDuration(5.0, this)">5.0 秒</button>
+                <button type="button" class="dur-opt py-1.5 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-[11px]" data-proto="setDuration(8.0, this)">8.0 秒</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 03 / 画面（双栏分排） -->
+          <div id="tab-frame" class="hidden space-y-4">
+            <div class="font-mono text-[11px] text-light-on-surface-variant tracking-wider">03 / 画面</div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="space-y-2">
+                <label class="block text-[12px] text-light-on-surface-variant">画布比例</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button type="button" class="aspect-opt py-2 px-1.5 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary text-[11px] font-mono font-semibold" data-proto="setAspect('3/4', '900 × 1200', this)">3:4</button>
+                  <button type="button" class="aspect-opt py-2 px-1.5 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[11px] font-mono" data-proto="setAspect('9/16', '1080 × 1920', this)">9:16</button>
+                  <button type="button" class="aspect-opt py-2 px-1.5 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[11px] font-mono" data-proto="setAspect('1/1', '1080 × 1080', this)">1:1</button>
+                  <button type="button" class="aspect-opt py-2 px-1.5 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[11px] font-mono" data-proto="setAspect('16/9', '1920 × 1080', this)">16:9</button>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <label class="block text-[12px] text-light-on-surface-variant">配色方案</label>
+                <div class="grid grid-cols-1 gap-1.5">
+                  <button type="button" class="pal-opt flex items-center gap-2 p-1.5 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary text-[11px] font-medium" data-proto="setPalette('#1A1B1E', '#C9EB76', '#E6E8F0', this)">
+                    <span class="w-3 h-3 rounded-full bg-light-primary border border-light-outline shrink-0"></span><span>暗夜豌豆</span>
+                  </button>
+                  <button type="button" class="pal-opt flex items-center gap-2 p-1.5 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[11px]" data-proto="setPalette('#EAEBE6', '#E85234', '#18191D', this)">
+                    <span class="w-3 h-3 rounded-full bg-orange-500 border border-light-outline shrink-0"></span><span>极简纸白</span>
+                  </button>
+                  <button type="button" class="pal-opt flex items-center gap-2 p-1.5 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[11px]" data-proto="setPalette('#2D38E8', '#C9EB76', '#FFFFFF', this)">
+                    <span class="w-3 h-3 rounded-full bg-blue-600 border border-light-outline shrink-0"></span><span>克莱因蓝</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <div class="flex items-center justify-between text-[12px]">
+                  <span class="text-light-on-surface-variant">字阵字号</span>
+                  <span id="font-size-badge" class="font-mono text-light-secondary text-[11px]">26 px</span>
+                </div>
+                <input type="range" min="18" max="42" value="26" class="w-full accent-light-primary h-1.5 bg-light-surface-container-high rounded-full cursor-pointer" data-proto-input="setFontSize(this.value)">
+              </div>
+
+              <div class="space-y-2">
+                <div class="flex items-center justify-between text-[12px]">
+                  <span class="text-light-on-surface-variant">行距紧凑度</span>
+                  <span id="leading-badge" class="font-mono text-light-secondary text-[11px]">1.15</span>
+                </div>
+                <input type="range" min="90" max="150" value="115" class="w-full accent-light-primary h-1.5 bg-light-surface-container-high rounded-full cursor-pointer" data-proto-input="setLineHeight(this.value)">
+              </div>
+            </div>
+          </div>
+
+          <!-- 04 / 项目（双栏分排） -->
+          <div id="tab-project" class="hidden space-y-4">
+            <div class="font-mono text-[11px] text-light-on-surface-variant tracking-wider">04 / 项目</div>
+
+            <div>
+              <label for="project-name-input" class="block text-[11px] text-light-on-surface-variant mb-1">作品名称</label>
+              <input id="project-name-input" type="text" value="波纹字场 · 品牌动效海报" class="w-full h-9 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant px-3 text-[12px] text-light-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary" maxlength="100">
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="space-y-2">
+                <label class="block text-[12px] text-light-on-surface-variant">导出格式</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button type="button" class="exp-fmt py-2 px-1.5 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary text-[11px] font-semibold" data-proto="selectExportFmt('MP4 视频', this)">MP4</button>
+                  <button type="button" class="exp-fmt py-2 px-1.5 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[11px]" data-proto="selectExportFmt('GIF 动图', this)">GIF</button>
+                  <button type="button" class="exp-fmt py-2 px-1.5 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[11px]" data-proto="selectExportFmt('WebM 透明', this)">WebM</button>
+                  <button type="button" class="exp-fmt py-2 px-1.5 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[11px]" data-proto="selectExportFmt('PNG 序列', this)">PNG</button>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <label class="block text-[12px] text-light-on-surface-variant">帧率与清晰度</label>
+                <div class="grid grid-cols-1 gap-1.5">
+                  <button type="button" class="py-2 px-2 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary font-mono text-[11px] font-semibold" data-proto="showToast('已选择 60 fps 流畅帧率')">60 fps</button>
+                  <button type="button" class="py-2 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-[11px]" data-proto="showToast('已选择 4K 超清渲染')">4K 渲染</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-light-outline-variant/60">
+              <button type="button" class="h-9 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-[11px] text-light-on-surface flex items-center justify-center gap-1.5 transition-colors" data-proto="showToast('已保存至「资产库 / 动态海报」')">
+                <span class="material-symbols-rounded text-[15px] text-light-secondary">inventory_2</span>
+                <span>保存到资产</span>
+              </button>
+              <button type="button" class="h-9 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-[11px] text-light-on-surface flex items-center justify-center gap-1.5 transition-colors" data-proto="showToast('已发送至节点画布')">
+                <span class="material-symbols-rounded text-[15px] text-light-secondary">hub</span>
+                <span>发到画布</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部 OUTPUT / 输出 -->
+        <div class="pt-3 border-t border-light-outline-variant space-y-2">
+          <div class="flex items-center justify-between font-mono text-[11px] text-light-on-surface-variant tracking-wider">
+            <span>OUTPUT / 输出</span>
+            <span id="export-info">60 FPS · MP4</span>
+          </div>
+          <button type="button" class="w-full h-10 rounded-DEFAULT bg-light-primary text-light-on-primary font-semibold text-label-sm hover:brightness-105 transition-all inline-flex items-center justify-center gap-2" data-proto="exportPoster()">
+            <span class="material-symbols-rounded text-[17px]">download</span>
+            <span>导出动态海报</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="toast" class="hidden fixed bottom-6 right-6 z-50 items-center gap-2 px-4 py-2.5 rounded-DEFAULT bg-light-surface-container-high border border-light-primary/50 text-light-on-surface text-label-sm shadow-xl">
+    <span class="material-symbols-rounded text-[18px] text-light-secondary">check_circle</span>
+    <span id="toast-msg">操作已完成</span>
+  </div>
+
+  
+
+
+</body></html>

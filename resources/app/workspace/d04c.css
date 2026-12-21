@@ -1,0 +1,7 @@
+#folder-grid article{min-width:0}
+#folder-grid article input{min-width:0}
+#folder-grid article>div:first-child div:has(img[hidden]){background:rgb(var(--wd-surface-container))}
+#folder-grid article>div:first-child img[hidden]{display:none}
+#new-folder-modal.hidden{display:none}
+#new-folder-modal>div{max-height:calc(100vh - 2rem);overflow:auto}
+#folder-summary{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}

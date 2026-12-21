@@ -1,0 +1,280 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="stylesheet" href="./workspace.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>D14 录音文字互转 · 豌豆 AI 创作空间</title>
+  
+  
+  
+  
+  
+  
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Geist', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif; background-color: #F6F7F9; color: #E6E8F0; margin: 0; }
+    .material-symbols-rounded { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; line-height: 1; vertical-align: middle; }
+    .material-symbols-rounded.fill-icon { font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 20; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #F0F2F7; }
+    ::-webkit-scrollbar-thumb { background: #272935; border-radius: 9999px; }
+  </style>
+<link rel="stylesheet" href="./common.css"><script defer="" src="./common.js"></script><script defer="" src="./creative.js"></script><link rel="stylesheet" href="./d14.css"><script defer="" src="./d14.js"></script></head>
+<body class="bg-light-background text-light-on-background flex flex-col selection:bg-light-primary selection:text-light-on-primary" data-page="d14">
+
+  <!-- 1. 桌面端窗口标题栏 -->
+  
+
+  <!-- 2. 顶部工具栏（无左侧边栏，全屏专注工作台） -->
+  <div class="h-14 border-b border-light-outline-variant bg-light-surface-container-lowest/70 px-5 flex items-center justify-between gap-4 shrink-0">
+    <div class="flex items-center gap-3 min-w-0">
+      <a href="#d10" class="w-8 h-8 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface transition-colors" aria-label="返回创作技能" data-href="../D10/D10-创作技能.html" data-route="d10">
+        <span class="material-symbols-rounded text-[18px]">arrow_back</span>
+      </a>
+      <div class="flex items-center gap-2 min-w-0">
+        <h1 class="font-headline text-title-md text-light-on-surface tracking-tight truncate">录音文字互转</h1>
+        <span class="px-2 py-0.5 rounded-full bg-light-primary/15 text-light-secondary font-mono text-[10px] font-semibold whitespace-nowrap">ASR · TTS 双向</span>
+      </div>
+    </div>
+
+    <!-- 双向模式切换 -->
+    <div class="flex items-center gap-1 p-1 rounded-full bg-light-surface-container-low border border-light-outline-variant">
+      <button type="button" class="a-mode-tab h-8 px-4 rounded-full bg-light-primary text-light-on-primary font-semibold text-[12px] flex items-center gap-1.5 transition-all whitespace-nowrap" data-proto="switchAudioMode('asr', this)">
+        <span class="material-symbols-rounded fill-icon text-[16px]">mic</span>
+        <span>录音转文字</span>
+      </button>
+      <button type="button" class="a-mode-tab h-8 px-4 rounded-full text-light-on-surface-variant hover:text-light-on-surface font-medium text-[12px] flex items-center gap-1.5 transition-all whitespace-nowrap" data-proto="switchAudioMode('tts', this)">
+        <span class="material-symbols-rounded text-[16px]">record_voice_over</span>
+        <span>文字转语音</span>
+      </button>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button type="button" class="h-9 px-3.5 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-light-on-surface text-[12px] font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap" data-proto="showToast('已提炼为分镜脚本并复制')">
+        <span class="material-symbols-rounded text-[16px]">movie_edit</span>
+        <span>提炼分镜脚本</span>
+      </button>
+      <button type="button" class="h-9 px-4 rounded-DEFAULT bg-light-primary hover:brightness-105 text-light-on-primary text-[12px] font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap" data-proto="exportAudioText()">
+        <span class="material-symbols-rounded fill-icon text-[16px]">download</span>
+        <span id="export-btn-label">导出文稿 / SRT</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 3. 主工作区 -->
+  <div class="flex-1 flex min-h-0">
+    <!-- 主工作区域 -->
+    <div class="flex-1 flex flex-col min-w-0 p-5 gap-4 overflow-y-auto">
+      <!-- 模式 A：录音转文字 (ASR) -->
+      <div id="view-asr" class="flex-1 flex flex-col gap-4">
+        <!-- 顶部音频采集与波形播放器 -->
+        <div class="rounded-xl border border-light-outline-variant bg-light-surface-container-low p-4 space-y-4" data-drop="">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <button type="button" id="mic-record-btn" class="h-10 px-4 rounded-DEFAULT bg-light-primary/15 hover:bg-light-primary/25 border border-light-primary text-light-secondary text-[12px] font-semibold flex items-center gap-2 transition-colors whitespace-nowrap" data-proto="toggleRecording()">
+                <span class="material-symbols-rounded fill-icon text-[18px]">mic</span>
+                <span id="mic-btn-text">开始实时录音</span>
+              </button>
+              <button type="button" class="h-10 px-4 rounded-DEFAULT bg-light-surface-container-high hover:border-light-primary/50 border border-light-outline-variant text-light-on-surface text-[12px] font-medium flex items-center gap-2 transition-colors whitespace-nowrap" data-proto="showToast('请选择本地 MP3 / WAV / M4A 音频文件')">
+                <span class="material-symbols-rounded text-[18px]">upload_file</span>
+                <span>上传音频文件</span>
+              </button>
+            </div>
+            <div class="flex items-center gap-2 text-[12px] text-light-on-surface-variant">
+              <span>当前音频：</span>
+              <span class="font-mono text-light-on-surface" id="audio-name">未载入</span>
+              <span class="px-2 py-0.5 rounded bg-light-surface-container-high font-mono text-[11px] text-light-secondary" id="audio-length">00:00</span>
+            </div>
+          </div>
+
+          <!-- 波形播放条 -->
+          <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant px-4 py-3 flex items-center gap-4">
+            <button type="button" aria-label="播放或暂停音频" class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0 hover:brightness-105" data-proto="toggleAsrPlay()">
+              <span id="asr-play-icon" class="material-symbols-rounded fill-icon text-[20px]">play_arrow</span>
+            </button>
+            <div class="flex-1 flex items-center gap-1 h-8 overflow-hidden" id="seek" aria-label="音频进度" role="slider" tabindex="0">
+              <span class="w-1 bg-light-primary rounded-full h-3"></span>
+              <span class="w-1 bg-light-primary rounded-full h-6"></span>
+              <span class="w-1 bg-light-primary rounded-full h-4"></span>
+              <span class="w-1 bg-light-primary rounded-full h-7"></span>
+              <span class="w-1 bg-light-primary rounded-full h-5"></span>
+              <span class="w-1 bg-light-primary rounded-full h-8"></span>
+              <span class="w-1 bg-light-primary rounded-full h-4"></span>
+              <span class="w-1 bg-light-primary rounded-full h-6"></span>
+              <span class="w-1 bg-light-primary rounded-full h-3"></span>
+              <span class="w-1 bg-light-primary rounded-full h-7"></span>
+              <span class="w-1 bg-light-primary rounded-full h-5"></span>
+              <span class="w-1 bg-light-primary rounded-full h-4"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-6"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-3"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-7"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-5"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-4"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-6"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-8"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-3"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-5"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-6"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-4"></span>
+              <span class="w-1 bg-light-outline-variant rounded-full h-3"></span>
+            </div>
+            <span class="font-mono text-[12px] text-light-on-surface-variant shrink-0" id="audio-position">00:00 / 00:00</span>
+          </div>
+        </div>
+
+        <!-- 转写文稿与时间轴 -->
+        <div class="flex-1 rounded-xl border border-light-outline-variant bg-light-surface-container-low p-4 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-[13px] font-semibold text-light-on-surface">转写文稿</span>
+              <button type="button" class="px-2 py-0.5 rounded-full bg-light-primary/15 text-light-secondary font-mono text-[10px]" id="local-transcribe" aria-describedby="asr-status" disabled>检查本地模型</button>
+              <span class="px-2 py-0.5 rounded-full bg-light-primary/15 text-light-secondary font-mono text-[10px]" id="online-transcribe" role="button" tabindex="0" title="打开原录音视频转文字网页，不会自动上传">在线转写</span>
+            </div>
+            <button type="button" class="px-2.5 py-1 rounded bg-light-surface-container-high border border-light-outline-variant text-[11px] text-light-on-surface" data-proto="showToast('已一键复制到剪贴板')">复制全文</button>
+          </div>
+
+          <div class="space-y-2.5 flex-1 overflow-y-auto pr-1">
+            <div class="p-3 rounded-lg bg-light-surface-container-lowest border border-light-outline-variant space-y-1">
+              <div class="flex items-center gap-2 text-[11px] font-mono">
+                <span class="px-2 py-0.5 rounded bg-light-primary/15 text-light-secondary font-semibold" id="audio-download" role="button" tabindex="0">保存音频</span>
+                <span class="text-light-on-surface-variant" id="timecode">00:00</span>
+              </div>
+              <textarea id="transcript" class="text-body-sm text-light-on-surface leading-relaxed w-full bg-transparent" rows="9" aria-label="文稿或 SRT 字幕" placeholder="可粘贴转写文稿或 SRT 字幕。录音默认仅保留在当前页面，请在离开前保存。"></textarea>
+            </div>
+
+            
+
+            
+          </div>
+        </div>
+      </div>
+
+      <!-- 模式 B：文字转语音 (TTS) -->
+      <div id="view-tts" class="hidden flex-1 flex flex-col gap-4">
+        <div class="rounded-xl border border-light-outline-variant bg-light-surface-container-low p-4 space-y-3 flex-1 flex flex-col">
+          <div class="flex items-center justify-between">
+            <span class="text-[13px] font-semibold text-light-on-surface">输入配音文案（支持停顿标记与多语种混读）</span>
+            <span class="font-mono text-[11px] text-light-on-surface-variant" id="script-length">0 / 2000 字</span>
+          </div>
+          <textarea rows="8" class="flex-1 w-full rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-4 text-body-md text-light-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary resize-none" maxlength="2000" placeholder="输入配音文案"></textarea>
+          <div class="flex items-center justify-between pt-2">
+            <div class="flex items-center gap-2 text-[12px] text-light-on-surface-variant">
+              <span>当前音色：</span>
+              <span id="tts-voice-label" class="text-light-secondary font-semibold">知性女声 · 晓晓</span>
+            </div>
+            <button type="button" class="h-10 px-5 rounded-DEFAULT bg-light-primary hover:brightness-105 text-light-on-primary text-[13px] font-semibold flex items-center gap-2" data-proto="showToast('已合成高清配音音频（00:18 · WAV）')">
+              <span class="material-symbols-rounded fill-icon text-[18px]">graphic_eq</span>
+              <span>一键生成配音</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-light-outline-variant bg-light-surface-container-low p-4 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <button type="button" class="w-10 h-10 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0" data-proto="showToast('正在试听 AI 合成配音')">
+              <span class="material-symbols-rounded fill-icon text-[20px]">play_arrow</span>
+            </button>
+            <div>
+              <div class="text-[13px] font-medium text-light-on-surface" id="speech-state">本机配音试听</div>
+              <div class="text-[11px] font-mono text-light-on-surface-variant" id="speech-info">使用设备已安装的语音</div>
+            </div>
+          </div>
+          <button type="button" class="h-9 px-4 rounded-DEFAULT bg-light-surface-container-high border border-light-outline-variant text-[12px] text-light-on-surface hover:border-light-primary/50" data-proto="showToast('已导出 WAV 高清音频')">下载音频</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右侧参数面板 (320px) -->
+    <aside class="w-[320px] shrink-0 border-l border-light-outline-variant bg-light-surface-container-lowest flex flex-col justify-between p-5 overflow-y-auto">
+      <!-- ASR 参数 -->
+      <div id="panel-asr" class="space-y-5">
+        <div>
+          <h2 class="font-title text-title-md text-light-on-surface">识别与整理设置</h2>
+          <p id="asr-status" role="status" aria-live="polite" class="text-[12px] text-light-on-surface-variant mt-0.5">正在检查本地模型，录音仅保留在本机。</p>
+        </div>
+
+        <div class="space-y-2">
+          <label class="block text-[12px] font-medium text-light-on-surface">识别语言</label>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" class="lang-opt py-2 px-2 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary text-[12px] font-semibold" data-proto="selectAsrOpt(this, 'lang-opt')">中英混输</button>
+            <button type="button" class="lang-opt py-2 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[12px]" data-proto="selectAsrOpt(this, 'lang-opt')">普通话</button>
+            <button type="button" class="lang-opt py-2 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[12px]" data-proto="selectAsrOpt(this, 'lang-opt')">English</button>
+            <button type="button" class="lang-opt py-2 px-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[12px]" data-proto="selectAsrOpt(this, 'lang-opt')">粤语 / 日语</button>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <label class="flex items-center justify-between p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant cursor-pointer">
+            <span class="text-[12px] text-light-on-surface">自动区分说话人</span>
+            <input type="checkbox" checked="" class="w-4 h-4 accent-[#C9EB76]">
+          </label>
+          <label class="flex items-center justify-between p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant cursor-pointer">
+            <span class="text-[12px] text-light-on-surface">智能过滤语气词</span>
+            <input type="checkbox" checked="" class="w-4 h-4 accent-[#C9EB76]">
+          </label>
+          <label class="flex items-center justify-between p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant cursor-pointer">
+            <span class="text-[12px] text-light-on-surface">生成 SRT 时间轴字幕</span>
+            <input type="checkbox" checked="" class="w-4 h-4 accent-[#C9EB76]">
+          </label>
+        </div>
+
+        <button type="button" class="w-full h-10 rounded-DEFAULT bg-light-surface-container-low hover:bg-light-surface-container-high border border-light-outline-variant text-[12px] text-light-on-surface flex items-center justify-center gap-2 transition-colors" data-proto="switchAudioMode('tts', document.querySelectorAll('.a-mode-tab')[1])">
+          <span class="material-symbols-rounded text-[17px] text-light-secondary">swap_horiz</span>
+          <span>一键将文稿转为 AI 配音</span>
+        </button>
+      </div>
+
+      <!-- TTS 参数 -->
+      <div id="panel-tts" class="hidden space-y-5">
+        <div>
+          <h2 class="font-title text-title-md text-light-on-surface">AI 配音音色设置</h2>
+          <p class="text-[12px] text-light-on-surface-variant mt-0.5">当前使用系统已安装的声音试听，暂不支持生成音频文件</p>
+        </div>
+
+        <div class="space-y-2">
+          <label class="block text-[12px] font-medium text-light-on-surface">精选音色</label>
+          <div class="space-y-1.5">
+            <button type="button" class="voice-opt w-full flex items-center justify-between px-3 py-2 rounded-DEFAULT bg-light-primary/15 border border-light-primary text-light-secondary text-[12px] font-semibold" data-proto="selectVoice(this, '知性女声 · 晓晓')">
+              <span>知性女声 · 晓晓</span><span class="font-mono text-[10px]">自然推荐</span>
+            </button>
+            <button type="button" class="voice-opt w-full flex items-center justify-between px-3 py-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[12px]" data-proto="selectVoice(this, '沉稳男声 · 云扬')">
+              <span>沉稳男声 · 云扬</span><span class="font-mono text-[10px]">商业旁白</span>
+            </button>
+            <button type="button" class="voice-opt w-full flex items-center justify-between px-3 py-2 rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant text-[12px]" data-proto="selectVoice(this, '活力少年 · 晨晨')">
+              <span>活力少年 · 晨晨</span><span class="font-mono text-[10px]">种草口播</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-[12px]">
+            <span class="font-medium text-light-on-surface">语速调节</span>
+            <span id="tts-speed-val" class="font-mono text-light-secondary">1.0×</span>
+          </div>
+          <input type="range" min="70" max="150" value="100" class="w-full accent-[#C9EB76] focus-visible:ring-2 focus-visible:ring-light-primary rounded" data-proto-input="document.getElementById('tts-speed-val').textContent = (this.value/100).toFixed(1) + '×'">
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-[12px]">
+            <span class="font-medium text-light-on-surface">音调高低</span>
+            <span id="tts-pitch-val" class="font-mono text-light-secondary">0 st</span>
+          </div>
+          <input type="range" min="-6" max="6" value="0" class="w-full accent-[#C9EB76] focus-visible:ring-2 focus-visible:ring-light-primary rounded" data-proto-input="document.getElementById('tts-pitch-val').textContent = (this.value > 0 ? '+' : '') + this.value + ' st'">
+        </div>
+      </div>
+
+      <div class="pt-4 mt-5 border-t border-light-outline-variant flex items-center justify-between text-[12px] text-light-on-surface-variant">
+        <span>当前算力消耗</span>
+        <span class="font-mono text-light-secondary font-semibold">本机试听不扣豆</span>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-lg bg-light-surface-container-high border border-light-primary/40 text-light-on-surface text-[13px] shadow-xl flex items-center gap-2">
+    <span class="material-symbols-rounded fill-icon text-[18px] text-light-secondary">check_circle</span>
+    <span id="toast-msg">操作成功</span>
+  </div>
+
+  
+
+
+</body></html>

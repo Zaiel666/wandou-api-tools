@@ -52,12 +52,14 @@ module.exports = function createBackupGuard({ latest, write, keyFor }) {
       if (!payload.state || !Array.isArray(payload.state.nodes)) return write(payload);
       const baseline = records.get(key);
       const current = await latest(payload);
-      const incoming = fingerprint(payload.state);
       const head = heads.get(key);
       // Only reject a proven stale reader after another renderer committed.
       // First opens, migrations and new projects without a baseline remain compatible.
       const stale = baseline !== undefined && current && baseline !== current.fingerprint
         && head && head.owner !== owner && head.fingerprint === current.fingerprint;
+      // writeCanvasBackup returns the final fingerprint. Only a stale reader
+      // requires computing an independent fingerprint before the commit.
+      const incoming = stale ? fingerprint(payload.state) : undefined;
       if (stale && incoming !== current.fingerprint) {
         if (incoming === baseline) {
           // Do not advance this reader: its in-memory state is still old.
@@ -67,7 +69,7 @@ module.exports = function createBackupGuard({ latest, write, keyFor }) {
       }
       const result = await write(payload);
       if (result?.success) {
-        const committed = result.fingerprint || incoming;
+        const committed = result.fingerprint || incoming || fingerprint(payload.state);
         records.set(key, committed);
         heads.set(key, { owner, fingerprint:committed });
       }

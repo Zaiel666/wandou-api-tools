@@ -1,0 +1,16 @@
+/* D05 secondary view reuses the same typography, controls and theme tokens. */
+.wd-settings .wd-versions .wd-autosave { gap: 10px; }
+.wd-settings .wd-versions select { min-width: 94px; flex: 1; text-overflow: ellipsis; }
+.wd-settings .wd-versions .wd-versions-intro { flex: 1 1 310px; }
+.wd-settings .wd-version-list .wd-update + .wd-update {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.wd-settings .wd-version-list .wd-update > div { flex: 1 1 160px; }
+.wd-settings .wd-versions .wd-version-notice { flex: 1 1 280px; min-width: 0; }
+.wd-settings .wd-versions .wd-version-notice:has(p:empty + p:empty) { display:none; }
+.wd-settings .wd-versions .wd-version-notice [role=status] { color: var(--accent-ink); }
+.wd-settings .wd-versions .wd-version-notice [role=alert] { color: #ba1a1a; }
+[data-theme=dark] .wd-settings .wd-versions .wd-version-notice [role=alert] { color:#ffb4ab; }
+.wd-settings .wd-versions :is(select,button):disabled { cursor: wait; opacity: .65; }
