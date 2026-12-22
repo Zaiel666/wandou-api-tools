@@ -75,17 +75,30 @@
  if(page==='d20'){
    const stage=document.querySelector('#upd-stage-1'),title=stage.querySelector('.font-title'),desc=stage.querySelector('.font-body');
    const btn=stage.querySelector('button'),symbol=stage.querySelector('span');
+   let next='';
    async function check(){
+     next='';btn.textContent='重新检查';
      btn.disabled=true;symbol.classList.add('animate-spin');symbol.textContent='sync';title.textContent='正在检测新版本…';desc.textContent='';
      try{
        const info=await parent.wandouShell.checkForUpdates();
        title.textContent=info.state==='current'?'当前已是最新版本':info.state==='available'?'发现新版本 v'+info.latestVersion:'未能检测更新';
-       desc.textContent=info.error||(info.source==='local'?'本机内测清单':'3.0 更新通道')+' · 只检查新版本，不会自动替换程序';
+       document.querySelector('#upd-version').textContent=info.currentVersion?'v'+info.currentVersion+(info.installable?' → v'+info.latestVersion:''):'';
+       if(info.installable){next=info.latestVersion;btn.textContent='立即更新'}
+       desc.textContent=info.error||(next?'自动备份项目和设置，更新完成后重新打开。':info.source==='local'?'本机内测清单':'正式版更新通道');
        symbol.textContent=['available','current'].includes(info.state)?'verified':'info';
      }catch{title.textContent='未能检测更新';desc.textContent='请从桌面客户端打开，并确认网络连接。';symbol.textContent='info'}
      finally{symbol.classList.remove('animate-spin');btn.disabled=false}
    }
-   btn.onclick=check;check();
+   btn.onclick=async event=>{
+     if(!next)return check();
+     if(!event.isTrusted)return;
+     btn.disabled=true;
+     try{
+       if(!await parent.wandouShell.requestStudioUpdate(next))throw Error();
+       host?.home();
+     }catch{desc.textContent='无法启动更新，请稍后重试。';next='';btn.textContent='重新检查'}
+     finally{btn.disabled=false}
+   };check();
    const backdrop=stage.closest('.fixed');
    backdrop.addEventListener('click',e=>{if(e.target===backdrop)host?.home()});
  }

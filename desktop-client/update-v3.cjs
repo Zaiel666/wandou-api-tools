@@ -1,6 +1,6 @@
 'use strict';
 
-// Detection only. The preview and 2.x installers must never share a source.
+// Only official stable desktop-v3 releases are eligible for in-place updates.
 const LOCAL = (process.env.WANDOU_PREVIEW_PORT==='39732'?'http://127.0.0.1:39732':'http://127.0.0.1:39731')+'/v3/update-manifest.json';
 const online=true;
 const publicOrigin='https://wandouwork.cn';
@@ -81,10 +81,21 @@ async function check({config,currentVersion}) {
   }
   const index = next.findIndex((part,i) => part !== current[i]);
   const available = index >= 0 && next[index] > current[index];
-  // Only expose inert metadata. Download URLs and installation instructions
-  // from a preview response cannot reach the legacy updater.
-  return {...base,state:available?'available':'current',available,latestVersion:data.version,
+  if(data.sha256 !== undefined && !/^[0-9a-f]{64}$/i.test(data.sha256))
+    return {...base,state:'failed',error:'版本清单校验信息无效。'};
+  const installable = available && !local && current[2] === Infinity && next[2] === Infinity;
+  return {...base,installable,sha256:data.sha256?.toLowerCase(),state:available?'available':'current',available,latestVersion:data.version,
     notes:(data.notes || '').slice(0,2000),error:''};
 }
 
-module.exports = {check,portalOrigin,online};
+// Never accept file names or download addresses from the UI or announcements.
+function release(config, info) {
+  const v=info.latestVersion;
+  if(!info.installable || !info.available || info.source!=='official' || versionParts(v)?.[2]!==Infinity)
+    throw Error('更新通道只允许安装正式版本');
+  const assetName='wandou-studio-windows-'+v+'.zip';
+  const url='https://github.com/Zaiel666/wandou-api-tools/releases/download/v'+v+'/'+assetName;
+  return require('./update-policy.cjs')({...config,assetName,checksumAssetName:assetName+'.sha256'})
+    .metadata({...info,downloadUrl:url,checksumUrl:url+'.sha256'});
+}
+module.exports = {check,portalOrigin,online,release};

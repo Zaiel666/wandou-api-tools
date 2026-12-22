@@ -57,6 +57,9 @@ contextBridge.exposeInMainWorld("wandouShell", {
     return () => ipcRenderer.removeListener("desktop:theme-changed", handler);
   },
   getClientConfig: () => ipcRenderer.invoke("desktop:get-client-config"),
+  homeReady: () => ipcRenderer.send("desktop:home-ready"),
+  requestStudioUpdate: version => ipcRenderer.invoke("desktop:request-studio-update", version),
+  onStudioUpdateClick: callback => ipcRenderer.on("desktop:studio-update-click", (_event,version)=>callback(version)),
   checkForUpdates: () => ipcRenderer.invoke("desktop:check-for-updates"),
   startUpdate: (updateInfo) => ipcRenderer.invoke("desktop:start-update", updateInfo),
   cancelUpdateDownload: () => ipcRenderer.invoke("desktop:cancel-update-download"),

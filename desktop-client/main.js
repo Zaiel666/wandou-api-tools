@@ -1067,7 +1067,7 @@ async function downloadFileWithFallback(url, destination, fallbackUrl = '', expe
             if (now-lastProgressAt<1200 && progress.attempt===lastAttempt && progress.bytes!==progress.total) return;
             lastProgressAt=now;lastAttempt=progress.attempt;
             const received=(progress.bytes/1048576).toFixed(1),total=progress.total?` / ${(progress.total/1048576).toFixed(1)}`:'';
-            try { sendUpdateStatus(`正在下载新版本：${received}${total} MB${progress.attempt>1?'（断线后继续）':''}…`); } catch { /* Status display must not cancel a valid download. */ }
+            try { sendUpdateStatus(`已下载 ${received}${total} MB${progress.attempt>1?'（继续下载）':''}`, 'downloading',progress); } catch { /* Status display must not cancel a valid download. */ }
           },
           fetchResponse:(target,request)=>fetchWithTimeout(target,{cache:'no-store',headers:{Accept:'application/octet-stream','User-Agent':'WandouAI-Desktop-Updater'},signal:request.signal,
             ...(request.start === null ? {} : {rangeStart:request.start,ifRange:request.etag})},120000)});
@@ -1080,13 +1080,15 @@ async function downloadFileWithFallback(url, destination, fallbackUrl = '', expe
   throw lastError;
 }
 
-function sendUpdateStatus(message, state = "working") {
+function sendUpdateStatus(message, state = "working", progress = {}) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.webContents.send("desktop:update-status", { message, state });
+  mainWindow.webContents.send("desktop:update-status", { message, state, bytes:progress.bytes, total:progress.total });
 }
 
 async function startPortableUpdate(updateInfo) {
-  if (!app.getVersion().startsWith("2.")) return {started:false,error:"3.0 更新可在官方下载页获取。"};
+  const studio = app.getVersion().startsWith("3.");
+  if (storageMigrationPreparing || storageOutageHandling || closePromptPending || shutdownFinishing)
+    return {started:false,error:'请完成保存或恢复存储连接后再更新。'};
   if (updateInProgress) return { started: false, error: "更新正在进行中" };
   if (!app.isPackaged) return { started: false, error: "开发模式不执行覆盖更新" };
   updateInProgress = true;
@@ -1096,8 +1098,9 @@ async function startPortableUpdate(updateInfo) {
     // manufacture a save receipt. Both are obtained again inside this process.
     const requestedVersion = updateInfo?.latestVersion;
     updateInfo = await checkForUpdates();
-    if (!updateInfo.available || updateInfo.manualRequired || updateInfo.updaterProtocol !== 2 || (requestedVersion && requestedVersion !== updateInfo.latestVersion)) throw Error('版本信息已变化或没有新版本，请重新检查更新');
-    updateInfo = require('./update-policy.cjs')(readClientConfig()).metadata(updateInfo);
+    if (!updateInfo.available || updateInfo.manualRequired || (studio ? !updateInfo.installable : updateInfo.updaterProtocol !== 2) || (requestedVersion && requestedVersion !== updateInfo.latestVersion)) throw Error('版本信息已变化或没有新版本，请重新检查更新');
+    updateInfo = studio ? require('./update-v3.cjs').release(readClientConfig(),updateInfo)
+      : require('./update-policy.cjs')(readClientConfig()).metadata(updateInfo);
     await verifyWorkflowsForUpdate();
     const workDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "wandou-ai-update-"));
     const packagePath = path.join(workDir, updateInfo.assetName || "wandou-ai-tools-windows-x64.zip");
@@ -1107,6 +1110,7 @@ async function startPortableUpdate(updateInfo) {
 
     const checksumText = await fs.promises.readFile(checksumPath, "utf8");
     const expected = require('./update-download.cjs').checksum(checksumText,updateInfo.assetName);
+    if(studio && updateInfo.sha256 && expected!==updateInfo.sha256) throw Error('下载校验与正式清单不符，更新已停止');
     updateDownloadController = new AbortController();
     const downloadSignal = updateDownloadController.signal;
     sendUpdateStatus("正在下载新版本，可随时取消下载。", "downloading");
@@ -1119,14 +1123,16 @@ async function startPortableUpdate(updateInfo) {
     // Downloads can take minutes; a new job may have started meanwhile.
     await verifyWorkflowsForUpdate();
 
-    const sourceUpdater = path.join(process.resourcesPath, "portable-updater.exe");
+    const sourceUpdater = path.join(process.resourcesPath, studio ? 'wandou-update.exe' : 'portable-updater.exe');
     const updaterPath = path.join(workDir, "portable-updater.exe");
     const readyPath = path.join(workDir, "updater-ready.txt");
     handoffReadyPath = readyPath;
     await fs.promises.copyFile(sourceUpdater, updaterPath);
-    sendUpdateStatus("下载完成，正在启动安装程序…", "ready");
+    sendUpdateStatus("校验通过，正在准备备份。完成后将重新打开工作站。", "ready");
 
-    const portableInstall = portableInstallContext();
+    const portableInstall = studio ? {
+      installDirectory: fs.realpathSync.native(path.dirname(process.execPath)), executable:path.basename(process.execPath)
+    } : portableInstallContext();
     const args = [
       "--install", portableInstall.installDirectory,
       "--package", packagePath,
@@ -1134,7 +1140,8 @@ async function startPortableUpdate(updateInfo) {
       "--exe", portableInstall.executable,
       "--ready", readyPath,
       "--target", String(updateInfo.latestVersion || ""),
-      "--protocol", "2",
+      "--protocol", studio ? "3" : "2",
+      ...(studio ? ["--root",previewRoot,"--library",projectStorage.root()] : []),
       "--sha256", expected
     ];
     const child = spawn(updaterPath, args, {
@@ -1190,7 +1197,7 @@ async function startPortableUpdate(updateInfo) {
     await fs.promises.unlink(commitPending);
     child.unref();
     allowWindowClose = true;
-    setTimeout(() => app.quit(), 0);
+    setImmediate(() => app.quit());
     return { started: true };
   } catch (error) {
     updateDownloadController = null;
@@ -1203,6 +1210,7 @@ async function startPortableUpdate(updateInfo) {
 
 async function verifyWorkflowsForUpdate() {
   if (!mainWindow || mainWindow.isDestroyed() || activeCanvasApiCount || activeDesktopExports.size || storageMigrationPreparing) throw Error('仍有生成、导出或数据迁移任务，请完成后再更新');
+  await projectStorage.checkConnection();
   const report = await withCloseTimeout(mainWindow.webContents.executeJavaScript('saveAllOpenWorkflows()', true), 120000, '更新前保存暂未完成，已停止本次更新。可等待保存完成后重试');
   if (!report?.success || activeCanvasApiCount || activeDesktopExports.size) throw Error('工作流尚未安全保存或仍在生成、导出，已停止更新');
 }
@@ -1790,6 +1798,20 @@ handleDesktop("desktop:confirm-close", (_event, verification = {}) => {
 });
 handleDesktop("desktop:get-client-config", () => ({ ...readClientConfig(), version: app.getVersion(), name: APP_NAME }));
 handleDesktop("desktop:check-for-updates", () => checkForUpdates());
+handleDesktop("desktop:request-studio-update", (event, version) => {
+  if(!shellReady || updateInProgress || !ipcPolicy.isLocal(event) ||
+     event.senderFrame.url.split(/[?#]/)[0]!==getAppEntryUrl() ||
+     event.sender.hostWebContents!==mainWindow.webContents || !/^3\.\d+\.\d+$/.test(version)) return false;
+  mainWindow.webContents.send("desktop:studio-update-click", version);
+  return true;
+});
+onDesktop("desktop:home-ready",event=>{
+  if(!ipcPolicy.isShell(event))return;
+  const ticket=process.env.WANDOU_UPDATE_TICKET;
+  if(!/^[a-f0-9]{32}$/.test(ticket||''))return;
+  delete process.env.WANDOU_UPDATE_TICKET;
+  fs.promises.writeFile(path.join(os.tmpdir(),'wd-ready-'+ticket),app.getVersion(),{flag:'wx'}).catch(()=>{});
+});
 handleDesktop("desktop:start-update", (_event, updateInfo) => startPortableUpdate(updateInfo));
 handleDesktop("desktop:cancel-update-download", () => {
   if (!updateDownloadController) return false;

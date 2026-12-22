@@ -1,0 +1,46 @@
+/* D20 shares the workstation palette, including the update overlay above webviews. */
+#dialogOverlay {
+  --sheet:#f0f2f7;--panel:#e8ebf2;--rail:#d5dae5;--line:#c5c8b480;
+  --ink:#191b26;--detail:#454839;--accent:#8ce248;--on:#122900;--mark:#236e12;
+  --issue:#ba1a1a;background:rgb(246 247 249 / .63);
+}
+html[data-theme="dark"] #dialogOverlay {
+  --sheet:#191b26;--panel:#1d1f2a;--rail:#323440;--line:#2e303c;
+  --ink:#e6e8f0;--detail:#a9aab9;--accent:#c9eb76;--on:#151f00;--mark:#c9eb76;
+  --issue:#ffb4ab;background:rgb(11 14 24 / .76);
+}
+#dialogOverlay .update-dialog {
+  display:flex;flex-direction:column;gap:20px;
+  width:min(540px,100%);max-height:calc(100vh - 48px);overflow:auto;
+  padding:24px;background:var(--sheet);color:var(--ink);
+  border:1px solid var(--line);border-radius:20px;
+  box-shadow:0 16px 42px #080e1f20;
+  font-family:Geist,"Noto Sans SC","Microsoft YaHei UI",sans-serif;
+}
+.wd-update-heading,.wd-update-status,.wd-update-row{display:flex;align-items:center;gap:10px}
+.wd-update-heading{padding-bottom:12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.wd-update-heading svg{color:var(--mark);width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wd-update-heading strong{font-size:18px;line-height:26px;font-weight:600}
+#dialogVersion{margin-left:auto;color:var(--detail);background:var(--rail);font:12px/16px Consolas,monospace;padding:2px 10px;border-radius:999px}
+.wd-update-status{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:16px;gap:14px}
+.wd-update-status>svg{flex:none;color:var(--mark);stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none;width:24px;height:24px}
+.wd-update-status>div{flex:1;min-width:0}
+.wd-update-row{justify-content:space-between}
+#dialogTitle{font-size:16px;font-weight:600;line-height:24px;margin:0}
+#dialogNotes{margin-top:3px;font-size:13px;line-height:20px;overflow-wrap:anywhere;color:var(--detail);max-height:160px;overflow:auto;white-space:pre-line}
+#updatePercent{font:600 15px/22px Consolas,monospace;color:var(--mark)}
+#updateProgress{margin:12px 0 10px;display:block;appearance:none;height:8px;border:none;width:100%;border-radius:8px;overflow:hidden}
+#updateProgress::-webkit-progress-bar{background:var(--rail)}
+#updateProgress::-webkit-progress-value{border-radius:8px;background:var(--accent)}
+#dialogOverlay[data-phase=downloading] .wd-update-status>svg{display:none}
+#dialogOverlay[data-phase=error] .wd-update-status>svg{color:var(--issue)}
+#dialogOverlay .dialog-actions{margin:0;gap:10px}
+#dialogOverlay .dialog-button{font-size:13px;height:36px;padding:0 16px;border-radius:8px;color:var(--ink);border:1px solid var(--line);background:var(--panel)}
+#dialogOverlay .dialog-button.primary{background:var(--accent);color:var(--on);border-color:transparent}
+#dialogOverlay button:not(:disabled):hover{filter:brightness(1.05)}
+#dialogOverlay button:focus-visible{outline:2px solid var(--mark);outline-offset:3px}
+#dialogOverlay button:disabled{cursor:wait;opacity:.74}
+#dialogOverlay[data-phase=saving] .wd-update-status>svg,#dialogOverlay[data-phase=checking] .wd-update-status>svg,#dialogOverlay[data-phase=ready] .wd-update-status>svg{animation:wdUpdateSpin 1.6s linear infinite}
+@keyframes wdUpdateSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#dialogOverlay .wd-update-status>svg{animation:none!important}}
+@media(max-width:450px){#dialogOverlay .update-dialog{padding:16px;gap:16px}.wd-update-heading strong{font-size:16px}.wd-update-status{padding:12px}}

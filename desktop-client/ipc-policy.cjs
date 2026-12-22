@@ -3,6 +3,7 @@ const { fileURLToPath } = require('node:url');
 
 module.exports = function createIpcPolicy({ appRoot, shellFile, shellContents }) {
   const shellOnly = new Set(['desktop:shell-ready', 'desktop:cancel-close', 'desktop:confirm-close', 'desktop:close-state', 'desktop:force-close', 'desktop:start-update', 'desktop:cancel-update-download', 'desktop:open-update-downloads']);
+  shellOnly.add('desktop:home-ready');
   shellOnly.add('desktop:web-tab-action');
   shellOnly.add('desktop:open-canvas-preview');
   function isShell(event) {

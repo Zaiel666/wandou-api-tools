@@ -47,7 +47,7 @@
         </div>
       </section>
       <section class="wd-update">
-        <div><strong>检查更新</strong><p class="wd-update-result" role="status">3.0 独立检查更新。</p></div>
+        <div><strong>检查更新</strong><p class="wd-update-result" role="status">更新前自动备份项目和设置。</p></div>
         <button type="button" class="secondary wd-update-state">${symbol('system_update_alt')} 检查更新</button>
         <p class="wd-link-status" role="status" hidden></p>
       </section>
@@ -121,7 +121,10 @@
         const info = await shell.checkForUpdates();
         const source = info?.source === 'local' ? '本机内测清单' : '3.0 更新通道';
         if (info?.state === 'current') status.textContent = source + '未发现新版本。';
-        else if (info?.state === 'available') status.textContent = source + '有新版 v' + info.latestVersion + '，尚未开放安装。';
+        else if(info?.installable) {
+          status.textContent='发现新版本 v'+info.latestVersion;
+          await shell.requestStudioUpdate(info.latestVersion);
+        } else if(info?.state==='available') status.textContent='检测到新版 v'+info.latestVersion;
         else status.textContent = info?.error || '尚未配置更新通道。';
       } catch {
         status.textContent = '未能检查更新，请稍后重试。';

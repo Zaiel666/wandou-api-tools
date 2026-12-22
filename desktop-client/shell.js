@@ -529,6 +529,7 @@ function openTab({ url, title = "新标签页", pinned = false }) {
     updateNavigation();
   });
   view.addEventListener("did-finish-load", () => {
+    if (tab.pinned && view.getURL().split(/[?#]/)[0]===homeUrl.split(/[?#]/)[0]) window.wandouShell?.homeReady();
     const current = safeWebviewCall(view, "getURL", "");
     if (!current || current === "about:blank" || current.startsWith("chrome-error:")) return;
     clearTimeout(tab.recoveryTimer);
@@ -770,6 +771,20 @@ async function openAnnouncement() {
   }
 }
 
+function updatePhase(phase,title,progress={}) {
+  dialogOverlay.dataset.phase=phase;
+  $("dialogTitle").textContent=title;
+  const meter=$("updateProgress"), percent=$("updatePercent");
+  const known=phase==="downloading" && progress.total>0 && Number.isFinite(progress.bytes);
+  meter.hidden=percent.hidden=!known;
+  if(known) {
+    meter.max=progress.total;meter.value=progress.bytes;
+    percent.textContent=Math.floor(meter.position*100)+"%";
+  }
+  $("updateGlyph").setAttribute("d",phase==="error"?"M12 7v6m0 4h.01M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0":
+    phase==="available"?"M7 12l3 3 7-7M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0":
+    "M20 7v5h-5M4 17v-5h5M4.6 8a8 8 0 0 1 15.3 3M4 13a8 8 0 0 0 15.4 3");
+}
 function showUpdateDialog() {
   if (updateInfo?.installable === false) {
     if (updateInfo.available) showToast("检测到新版 v" + updateInfo.latestVersion + "，请在设置中查看。");
@@ -777,13 +792,14 @@ function showUpdateDialog() {
   }
   if ((!updateInfo?.available && !updateInfo?.manualRequired) || updateStarted) return;
   const manual=Boolean(updateInfo.manualRequired);
-  $('dialogTitle').textContent=manual?'安装更新说明':'发现新版本';
-  dialogVersion.textContent=updateInfo.latestVersion?`当前 ${updateInfo.currentVersion} · 目标 ${updateInfo.latestVersion}`:`当前 ${updateInfo.currentVersion}`;
+  updatePhase('available',manual?'安装更新说明':'发现新版本');
+  dialogVersion.textContent='v'+updateInfo.currentVersion+(updateInfo.latestVersion?' → v'+updateInfo.latestVersion:'');
+  dialogCancel.textContent='稍后再说';
   dialogDownload.textContent=manual?'打开官方下载页':'立即更新';
   dialogDownload.disabled=false;dialogCancel.disabled=false;
-  const location=canvasBackupDirectory?`\n\n工作流备份位置：\n${canvasBackupDirectory}`:'';
-  dialogNotes.textContent=manual?`${updateInfo.manualReason||'请通过官方安装器更新。'}\n\n打开下载页不会退出软件。安装前请保存并退出，并选择原软件目录。`:`${updateInfo.notes||'新版本已经准备好。'}\n\n更新前会保存并校验当前工作流，保存失败时不会更新。${location}`;
+  dialogNotes.textContent=manual?updateInfo.manualReason:[updateInfo.notes,'更新前自动保存并备份项目和设置，完成后重新打开。'].filter(Boolean).join('\n');
   dialogOverlay.hidden=false;
+  dialogCancel.focus();
 }
 
 function wait(milliseconds) {
@@ -806,9 +822,8 @@ async function refreshUpdateInfo({ retries = 0, background = false } = {}) {
   updateBadge.hidden = !(updateInfo?.available || updateInfo?.manualRequired);
   const badgeLabel=updateBadge.querySelector('span:last-child');
   if(badgeLabel)badgeLabel.textContent=updateInfo?.available?'发现新版本':'更新说明';
-  // The original 3.0 title bar keeps bar-actions hidden. Notify via its
-  // existing toast once per version, without presenting a 2.x install dialog.
-  if (background && result?.available && result.installable === false && announcedPreview !== result.latestVersion) {
+  // Announce each stable version once. Only a user click begins the update.
+  if (background && result?.available && announcedPreview !== result.latestVersion) {
     announcedPreview = result.latestVersion;
     showUpdateDialog();
   }
@@ -854,7 +869,7 @@ async function initializeClientState() {
   }
   await refreshClientState();
   if (updateInfo?.error && updateInfo.retryable !== false) await refreshUpdateInfo({ retries: 2 });
-  if (updateInfo?.available && updateInfo.installable !== false) showUpdateDialog();
+  // refreshUpdateInfo announces each release only once.
 }
 
 function withShellCloseTimeout(task, timeoutMs, message) {
@@ -976,6 +991,13 @@ dialogCancel.addEventListener("click", async () => {
     if (updateStarted) dialogNotes.textContent = cancelled ? '正在取消下载，请稍候…' : '已进入校验或安装准备，请稍候。';
   } catch { if (updateStarted) dialogNotes.textContent = '取消请求未完成，请等待当前操作结束。'; }
 });
+window.wandouShell?.onStudioUpdateClick(async version=>{
+  if(updateStarted || closeInProgress) return;
+  const found=await refreshUpdateInfo();
+  if(!found?.installable || found.latestVersion!==version) return showToast(found?.error||'版本已变更，请重新检查更新',true);
+  showUpdateDialog();
+  dialogDownload.click();
+});
 dialogDownload.addEventListener("click", async () => {
   if (updateStarted) return;
   if (updateInfo?.manualRequired) {
@@ -989,12 +1011,13 @@ dialogDownload.addEventListener("click", async () => {
   }
   if (!updateInfo?.available) return;
   updateStarted = true;
+  updatePhase('saving','正在保存项目');
   document.body.classList.add("update-in-progress");
   dialogCancel.disabled = true;
   dialogDownload.disabled = true;
   dialogDownload.textContent = "正在保存…";
-  dialogNotes.textContent = "正在强制保存并校验本地项目和生成记录，请不要关闭软件。";
-  const saveReport = await saveAllOpenWorkflows();
+  dialogNotes.textContent = "正在核对画布和生成记录，请勿关闭工作站。";
+  const saveReport = await saveAllOpenWorkflows().catch(()=>({success:false,failures:[]}));
   if (!saveReport.success) {
     const failedNames = saveReport.failures.map((item) => `${item.tabTitle}${item.error ? `（${item.error}）` : ""}`).join("、") || "当前工作流";
     updateStarted = false;
@@ -1002,6 +1025,7 @@ dialogDownload.addEventListener("click", async () => {
     dialogCancel.disabled = false;
     dialogDownload.disabled = false;
     dialogDownload.textContent = "重新保存并更新";
+    updatePhase('error','保存未完成');
     dialogNotes.textContent = `工作流保存校验失败：${failedNames}。\n更新已经停止，旧版本和原数据均未覆盖。`;
     showToast("保存失败，已停止更新", true);
     return;
@@ -1014,8 +1038,9 @@ dialogDownload.addEventListener("click", async () => {
     saveVerified: true,
     saveVerifiedAt: Date.now(),
     savedWorkflowCount: saveReport.saved.length
-  });
+  }).catch(()=>({started:false,error:'未能启动更新，请重新检查。'}));
   if (!result?.started) {
+    updatePhase('error',result?.error?.includes('已取消')?'下载已取消':'更新已暂停');
     updateStarted = false;
     document.body.classList.remove("update-in-progress");
     dialogCancel.disabled = false;
@@ -1027,6 +1052,13 @@ dialogDownload.addEventListener("click", async () => {
 });
 dialogOverlay.addEventListener("click", (event) => {
   if (!updateStarted && event.target === dialogOverlay) dialogOverlay.hidden = true;
+});
+dialogOverlay.addEventListener("keydown", event=>{
+  if(event.key==="Escape" && !updateStarted){event.preventDefault();dialogOverlay.hidden=true}
+  if(event.key!=="Tab")return;
+  event.preventDefault();
+  const buttons=[dialogCancel,dialogDownload].filter(b=>!b.disabled);
+  (buttons.find(b=>b!==document.activeElement)||buttons[0])?.focus();
 });
 closeDialogCancel.addEventListener("click", () => {
   for (const tab of tabs.values()) if (tab.pendingCloseSave) tab.closeSaveInvalidated = true;
@@ -1072,9 +1104,11 @@ window.wandouShell?.onDownloadResult((payload) => {
   showToast(payload?.success ? `下载完成${name}` : `下载失败${name}`, !payload?.success);
 });
 window.wandouShell?.onUpdateStatus((payload) => {
+  const titles={working:"正在获取更新信息",downloading:"正在下载新版本",checking:"正在校验更新包",ready:"准备自动备份",error:"更新已暂停"};
+  updatePhase(payload?.state,titles[payload?.state]||"正在更新",payload);
   dialogNotes.textContent = payload?.message || "正在更新…";
   if (payload?.state === "downloading") { dialogCancel.disabled = false; dialogCancel.textContent = "取消下载"; }
-  if (payload?.state === "checking") { dialogCancel.disabled = true; dialogCancel.textContent = "稍后再说"; }
+  if (payload?.state === "checking") { dialogCancel.disabled = true; dialogCancel.textContent = "稍后再说";dialogDownload.textContent="正在校验…"; }
   if (payload?.state === "ready") dialogDownload.textContent = "准备安装…";
   if (payload?.state === "error") {
     updateStarted = false;

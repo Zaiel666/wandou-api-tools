@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>豌豆工作站 3.0</title>
   <link rel="stylesheet" href="./shell.css">
+  <link rel="stylesheet" href="./update-theme.css">
 </head>
 <body>
   <header class="desktop-bar" aria-label="客户端标签栏">
@@ -35,13 +36,18 @@
   <main id="views" class="views"></main>
 
   <div id="dialogOverlay" class="dialog-overlay" hidden>
-    <section class="update-dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
-      <div class="dialog-icon"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></div>
-      <div class="dialog-copy">
-        <p class="dialog-kicker">豌豆AI工具 · 自动更新</p>
-        <h2 id="dialogTitle">发现新版本</h2>
-        <p id="dialogVersion" class="dialog-version"></p>
-        <div id="dialogNotes" class="dialog-notes"></div>
+    <section class="update-dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogNotes">
+      <div class="wd-update-heading">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 6v9m-3-3 3 3 3-3m-4 7h2"/></svg>
+        <strong>自动更新中心</strong><span id="dialogVersion"></span>
+      </div>
+      <div class="wd-update-status" aria-live="polite">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="updateGlyph" d="M20 7v5h-5M4 17v-5h5M4.6 8a8 8 0 0 1 15.3 3M4 13a8 8 0 0 0 15.4 3"/></svg>
+        <div>
+          <div class="wd-update-row"><h2 id="dialogTitle">发现新版本</h2><span id="updatePercent" hidden></span></div>
+          <progress id="updateProgress" aria-label="下载进度" hidden></progress>
+          <div id="dialogNotes"></div>
+        </div>
       </div>
       <div class="dialog-actions">
         <button id="dialogCancel" class="dialog-button secondary" type="button">稍后再说</button>
