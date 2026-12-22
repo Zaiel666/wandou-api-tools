@@ -44,8 +44,23 @@ window.mountWorkspace = function ({open, notify, refresh, schedule, view, close,
     member.hidden=!!user;
     for(const n of userNodes)n.hidden=!user;
     history.classList.add('hidden');
-    field('name').textContent=user?.name||'';
-    field('initial').textContent=Array.from(user?.name||'')[0]||'';
+    const displayName=user?.name||'没有名称';
+    field('name').textContent=displayName;
+    const initEl=field('initial');
+    const avatarLink=initEl?.closest('a');
+    if(avatarLink)avatarLink.title=user?(displayName+' ('+(user.email||'')+') · 点击进入会员中心'):'会员中心';
+    if(initEl){
+      if(user?.avatar&&user.avatar.startsWith('data:image/jpeg;base64,')){
+        initEl.textContent='';
+        const img=document.createElement('img');
+        img.src=user.avatar;img.alt=displayName;
+        img.style.cssText='width:100%;height:100%;object-fit:cover;display:block;border-radius:9999px';
+        initEl.replaceChildren(img);
+      }else{
+        initEl.replaceChildren();
+        initEl.textContent=Array.from(user?.name||user?.email||'')[0]||'';
+      }
+    }
     field('balance').textContent=user?.available?.toLocaleString('zh-CN')??'—';
     mirrorAccount();
   }

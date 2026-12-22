@@ -111,6 +111,30 @@
       return {success:false,error:error?.name==='QuotaExceededError'?'本地存储空间不足':'素材损坏或无法写入本地资产库',reason:error?.name || error?.type || 'invalid'};
     }
   }
+  async function removeLocal(id) {
+    const db=await open();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(['items','files','thumbs'],'readwrite');
+      tx.oncomplete=()=>resolve(true);
+      tx.onabort=()=>reject(tx.error);
+      try {
+        tx.objectStore('items').delete(id);
+        tx.objectStore('files').delete(id);
+        tx.objectStore('thumbs').delete(id);
+      } catch(e){tx.abort();reject(e);}
+    });
+  }
+  const HIDDEN_KEY='wandou-hidden-assets-v1';
+  function hiddenIds() {
+    try { return new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY)||'[]')); }
+    catch { return new Set(); }
+  }
+  function hideRecord(id) {
+    if(!id) return;
+    const set=hiddenIds();
+    set.add(String(id));
+    try { localStorage.setItem(HIDDEN_KEY,JSON.stringify([...set])); } catch {}
+  }
   const onDisk = url=>typeof url === 'string' && /^(?:indexed-media:[\w-]+$|wandou-media:\/\/[a-f0-9]{64}\/[\w-]+$|data:(?:image|video|audio)\/)/i.test(url);
   async function source(ref) {
     if(!onDisk(ref)) return '';
@@ -159,14 +183,17 @@
         const created=+node.createdAt || +state.savedAt || 0;
         if(list.has(id) && list.get(id).created>=created) continue;
         const name=node.title || node.prompt?.slice(0,36) || (type?'视频资产':'图片资产');
+        const prompt=String(node.prompt || '').trim();
+        const model=String(node.model || '').trim();
         const format=(original?.slice(0,64).match(/^data:(?:image|video)\/([a-z0-9]+)(?:\+xml)?[;,]/i)?.[1]||'').toLowerCase();
-        list.set(id,{name,category:1,type,format,original,preview,project:owner?.name || state.projectName,projectId:owner?.id,
+        list.set(id,{id,name,prompt,model,category:1,type,format,original,preview,project:owner?.name || state.projectName,projectId:owner?.id,
           created,width:+node.originalWidth||+node.width,height:+node.originalHeight||+node.height});
       }
     }
-    const records=[...list.values()];
+    const hidden=hiddenIds();
+    const records=[...list.values()].filter(x=>!hidden.has(String(x.id)));
     return recent ? records.sort((a,b)=>b.created-a.created).slice(0,3) : records;
   }
-  window.WandouAssetImport=Object.freeze({save,stored,formats,source,canvasAssets});
+  window.WandouAssetImport=Object.freeze({save,stored,removeLocal,hideRecord,hiddenIds,formats,source,canvasAssets});
   window.addEventListener('pagehide',()=>{dbReady?.then(db=>db.close()).catch(()=>{});dbReady=undefined;});
 })();

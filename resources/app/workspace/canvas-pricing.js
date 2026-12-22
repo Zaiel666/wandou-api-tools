@@ -30,8 +30,36 @@
     const active = row.specs.some(s => s.enabled && (!tier || s.id === tier || (id !== "gemini-nano-banana-3" && s.id === "default")));
     if (!active) return ["未上架", "会员目录已同步，此型号或规格未上架。可在设置中配置自带密钥，按原渠道使用。"];
     if (!member) return ["请登录", "会员目录已同步，请先登录会员账户。"];
-    if (type==="image" && memberImages.has(id) && account && Number.isSafeInteger(version)) return ["已上架", "会员文生图，请选 1:1 方图，按成功交付张数扣豆。"];
+    if (type==="image" && memberImages.has(id) && account && Number.isSafeInteger(version)) return ["已上架", "会员生图，支持多画幅与参考图，按成功交付张数扣豆。"];
     return ["未接通", "会员目录已同步，当前规格暂不可用。"];
+  }
+
+  function isMember() { return member === true && !!account; }
+  function normalizeRatio(value) {
+    const s = String(value || "1:1").trim().split(/\s+/)[0];
+    return ["1:1","2:3","3:2","3:4","4:3","4:5","5:4","9:16","16:9","21:9"].includes(s) ? s : "1:1";
+  }
+  async function encodeRef(item) {
+    const src = typeof item === "string" ? item : (item?.dataUrl || item?.url || item?.src || item?.preview || "");
+    if (!src || !/^(?:data:image\/|wandou-media:\/\/|blob:|https?:)/i.test(src)) return null;
+    try {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = src;
+      await img.decode();
+      const maxEdge = 1024;
+      const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const w = Math.max(1, Math.round(img.naturalWidth * scale));
+      const h = Math.max(1, Math.round(img.naturalHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      let out = canvas.toDataURL("image/jpeg", 0.84);
+      if (out.length > 900000) out = canvas.toDataURL("image/jpeg", 0.68);
+      return out;
+    } catch { return null; }
   }
 
   function memberOrder(node) {
@@ -44,14 +72,22 @@
     return Object.freeze({account,version,model,spec,price});
   }
   function square(node) {
-    return ["1:1 方图","1:1"].includes(node.ratio) && !node.autoSplit && !node.transparentBackground &&
-      !node.references?.length && (!node.outputFormat || node.outputFormat.toLowerCase()==="png");
+    return !node.autoSplit && !node.transparentBackground &&
+      (!node.outputFormat || node.outputFormat.toLowerCase()==="png");
   }
   async function generate(quote,node) {
     const current = memberOrder(node);
     if (!current || !square(node) || Object.keys(current).some(k=>current[k]!==quote[k]))
       throw Error("会员报价或绘图参数已变化，未提交。");
-    const result = await window.wandouShell.generateMemberImage({...quote,prompt:node.prompt});
+    const refs = [];
+    if (Array.isArray(node.references) && node.references.length) {
+      for (const item of node.references.slice(0, 6)) {
+        const encoded = await encodeRef(item);
+        if (encoded) refs.push(encoded);
+      }
+    }
+    const aspectRatio = normalizeRatio(node.ratio);
+    const result = await window.wandouShell.generateMemberImage({...quote,prompt:node.prompt,aspectRatio,references:refs});
     if (!result?.url || result.spent!==quote.price) throw Error(result?.error || "未收到图片，请先核对原订单。");
     return result;
   }
@@ -110,7 +146,8 @@
 
   function quote(binding) {
     const { node, hasKey, model } = binding;
-    if (hasKey()) return "自带密钥不扣豆";
+    // Logged-in members ALWAYS use the member bean flow; self-key only applies when logged out.
+    if (!member && hasKey()) return "自带密钥不扣豆";
     if (!node.model) return "请选择模型";
     if (!catalog) return pending ? "正在获取价格" : "价格暂不可用";
     const video = node.type === "video";
@@ -130,6 +167,25 @@
     return single + " · 合计 " + (price * count) + " 豆";
   }
 
+  function ensureBeanSlot(button) {
+    if (!button || !button.parentElement) return null;
+    let wrap = button.parentElement;
+    if (!wrap.classList.contains("wd-gen-row")) {
+      wrap = document.createElement("div");
+      wrap.className = "wd-gen-row";
+      button.before(wrap);
+      wrap.append(button);
+    }
+    let badge = wrap.querySelector(":scope > .wd-gen-beans");
+    if (!badge) {
+      badge = document.createElement("div");
+      badge.className = "wd-gen-beans";
+      badge.setAttribute("aria-live", "polite");
+      wrap.append(badge);
+    }
+    return badge;
+  }
+
   function update(button) {
     const binding = bindings.get(button);
     if (!binding) return;
@@ -139,14 +195,25 @@
     const amount = quote(binding);
     const simple = binding.node.type === "generator" && /^\d+ 豆$/.test(amount);
     const price = simple ? amount : tier + amount;
-    const text = analyzing ? action : (working ? "正在生成" : simple ? "生成图片" : action) + " · " + price;
-    // The modern canvas wraps the text with an animated arrow after the first render.
     const label = button.querySelector(".test-generate-label") || button;
-    if (label.textContent !== text) label.textContent = text;
+    if (binding.node.type === "generator") {
+      const btnText = analyzing ? action : (working ? "正在生成" : "生成图片");
+      if (label.textContent !== btnText) label.textContent = btnText;
+      const badge = ensureBeanSlot(button);
+      if (badge) {
+        const badgeText = amount === "自带密钥不扣豆" ? "自带密钥" : price;
+        if (badge.textContent !== badgeText) badge.textContent = badgeText;
+        badge.dataset.mode = simple ? "beans" : amount === "自带密钥不扣豆" ? "self" : "info";
+        badge.title = simple ? "本次预计消耗 " + price : price;
+      }
+    } else {
+      const text = analyzing ? action : (working ? "正在生成" : action) + " · " + price;
+      if (label.textContent !== text) label.textContent = text;
+    }
     button.classList.toggle("generating", working || analyzing);
     button.disabled = working || analyzing;
     button.setAttribute("aria-busy", String(button.disabled));
-    button.title = simple ? text : text + (price.includes("会员") ? "（仅供报价，以当前可用模型为准）" : "")
+    button.title = simple ? "生成图片（" + price + "）" : (action + " · " + price)
       + (tier ? "。按 8K 向渠道请求，长边不足 8192 像素时本地放大。" : "");
   }
 
@@ -191,5 +258,5 @@
   window.addEventListener("DOMContentLoaded", () => { if (!checked) whenVisible(); }, {once:true});
   window.addEventListener("online", whenVisible);
   document.addEventListener("visibilitychange", whenVisible);
-  window.WandouCanvasPricing = Object.freeze({bind, bindPicker, models, memberOrder, square, generate, availability, update, repaint, refresh, whenVisible});
+  window.WandouCanvasPricing = Object.freeze({bind, bindPicker, models, memberOrder, isMember, square, generate, availability, update, repaint, refresh, whenVisible});
 })();

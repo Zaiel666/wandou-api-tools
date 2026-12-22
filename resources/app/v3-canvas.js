@@ -184,6 +184,85 @@
     defaultAssistant();
     requestAnimationFrame(frameStarter);
     window.addEventListener('resize',()=>{defaultAssistant();positionLabels();});
+
+    // Fixed-height prompt box + expand icon before char count + themed prompt editor modal
+    function openPromptModal(sourceTextarea) {
+      document.querySelector('dialog.wd-prompt-modal')?.close();
+      const dialog = document.createElement('dialog');
+      dialog.className = 'wd-prompt-modal';
+      dialog.innerHTML =
+        '<div class="wd-pm-head">' +
+          '<div class="wd-pm-title"><span>编辑提示词</span><span class="wd-pm-count"></span></div>' +
+          '<button type="button" class="wd-pm-shrink" title="缩小并保存" aria-label="缩小并保存">' +
+            '<svg viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></svg>' +
+          '</button>' +
+        '</div>' +
+        '<div class="wd-pm-body"><textarea class="wd-pm-textarea" placeholder="在此清晰编辑完整提示词..."></textarea></div>' +
+        '<div class="wd-pm-foot">' +
+          '<span class="wd-pm-hint">内容实时自动同步至节点 · Ctrl+Enter 保存并关闭</span>' +
+          '<button type="button" class="wd-pm-save">保存</button>' +
+        '</div>';
+      const editor = dialog.querySelector('.wd-pm-textarea');
+      const countEl = dialog.querySelector('.wd-pm-count');
+      const shrinkBtn = dialog.querySelector('.wd-pm-shrink');
+      const saveBtn = dialog.querySelector('.wd-pm-save');
+      editor.value = sourceTextarea.value || '';
+      const syncBack = () => {
+        countEl.textContent = Array.from(editor.value).length + ' 字';
+        if (sourceTextarea.isConnected && sourceTextarea.value !== editor.value) {
+          sourceTextarea.value = editor.value;
+          sourceTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      };
+      syncBack();
+      editor.addEventListener('input', syncBack);
+      editor.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); syncBack(); dialog.close(); }
+      });
+      shrinkBtn.onclick = () => { syncBack(); dialog.close(); };
+      saveBtn.onclick = () => { syncBack(); dialog.close(); };
+      dialog.addEventListener('click', e => { if (e.target === dialog) { syncBack(); dialog.close(); } });
+      dialog.addEventListener('close', () => { syncBack(); dialog.remove(); sourceTextarea.focus(); });
+      document.body.append(dialog);
+      dialog.showModal();
+      editor.focus();
+      editor.setSelectionRange(editor.value.length, editor.value.length);
+    }
+
+    function enhancePrompts(root) {
+      const wraps = (root || document).querySelectorAll('.node.generator .prompt-field-wrap');
+      for (const wrap of wraps) {
+        const ta = wrap.querySelector('textarea.prompt-textarea');
+        if (!ta) continue;
+        let tools = wrap.querySelector(':scope > .wd-prompt-tools');
+        if (!tools) {
+          tools = document.createElement('div');
+          tools.className = 'wd-prompt-tools';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'wd-prompt-expand';
+          btn.title = '放大编辑提示词';
+          btn.setAttribute('aria-label', '放大编辑提示词');
+          btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
+          btn.addEventListener('pointerdown', e => e.stopPropagation());
+          btn.addEventListener('click', e => { e.stopPropagation(); openPromptModal(ta); });
+          const count = document.createElement('span');
+          count.className = 'wd-prompt-count';
+          tools.append(btn, count);
+          wrap.append(tools);
+          const updateCount = () => { count.textContent = Array.from(ta.value || '').length + ' 字'; };
+          ta.addEventListener('input', updateCount);
+          updateCount();
+        } else {
+          const count = tools.querySelector('.wd-prompt-count');
+          if (count) count.textContent = Array.from(ta.value || '').length + ' 字';
+        }
+      }
+    }
+    const promptObs = new MutationObserver(() => enhancePrompts(document));
+    const stageEl = q('#nodesLayer') || q('.canvas-stage') || document.body;
+    promptObs.observe(stageEl, { childList: true, subtree: true });
+    enhancePrompts(document);
   }
   // Legacy boot decorates the toolbar and the director module after the
   // project opens. Listen at their two small mount points only.

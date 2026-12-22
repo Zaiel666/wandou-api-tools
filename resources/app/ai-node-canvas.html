@@ -6128,6 +6128,7 @@
     .context-menu [data-menu-node="psd"]::before { content:"▤"; }
     .context-menu [data-menu-node="vector"]::before { content:"◇"; }
     .context-menu [data-menu-node="audio"]::before { content:"♪"; }
+    .context-menu [data-selection-action="duplicate"]::before { content:"❐"; }
     .context-menu [data-selection-action="layout"]::before { content:"⌗"; }
     .context-menu [data-selection-action="delete"] { color:#ff686f; }
     .context-menu [data-selection-action="delete"]::before { content:"⌫"; color:#ff686f; }
@@ -17131,6 +17132,54 @@
       return node.frameWidth || nodeWidth(node);
     }
 
+        function duplicateSelectionNodes() {
+      if (typeof isApplyingHistory !== "undefined" && isApplyingHistory) { showToast("正在恢复撤销记录，请稍候", "error"); return; }
+      if (!boxSelectedIds.length) return;
+      const selected = new Set(boxSelectedIds);
+      const sourceNodes = nodes.filter((node) => selected.has(node.id) && !node.pending);
+      if (!sourceNodes.length) { showToast("没有可复制的节点"); return; }
+      if (typeof pushHistorySnapshot === "function") pushHistorySnapshot(getCanvasSnapshot());
+      else if (typeof pushHistory === "function") pushHistory();
+      const idMap = new Map();
+      const clonedNodes = [];
+      for (const src of sourceNodes) {
+        const newId = "node-" + (nodeId++);
+        idMap.set(src.id, newId);
+        const clone = JSON.parse(JSON.stringify(src));
+        clone.id = newId;
+        clone.createdAt = Date.now();
+        clone.x = Number(src.x || 0) + 64;
+        clone.y = Number(src.y || 0) + 64;
+        clone.pending = false;
+        clone.generating = false;
+        clone.regenerating = false;
+        clone.status = "";
+        clonedNodes.push(clone);
+      }
+      for (const clone of clonedNodes) {
+        if (Array.isArray(clone.referenceOrder)) {
+          clone.referenceOrder = clone.referenceOrder.map((refId) => idMap.get(refId) || refId);
+        }
+        if (clone.annotationSourceId && idMap.has(clone.annotationSourceId)) {
+          clone.annotationSourceId = idMap.get(clone.annotationSourceId);
+        }
+      }
+      nodes.push(...clonedNodes);
+      let clonedLinks = 0;
+      for (const link of [...links]) {
+        if (idMap.has(link.from) && idMap.has(link.to)) {
+          links.push({ from: idMap.get(link.from), to: idMap.get(link.to) });
+          clonedLinks++;
+        }
+      }
+      boxSelectedIds = clonedNodes.map((n) => n.id);
+      selectedId = boxSelectedIds[boxSelectedIds.length - 1] || null;
+      render();
+      if (typeof updateGroupSelectionFrame === "function") updateGroupSelectionFrame();
+      if (typeof scheduleCanvasSave === "function") scheduleCanvasSave();
+      showToast("已复制 " + clonedNodes.length + " 个节点" + (clonedLinks ? "（含 " + clonedLinks + " 条连线）" : ""));
+    }
+
     function deleteSelectionNodes() {
       if (isApplyingHistory) { showToast('正在恢复撤销记录，请稍候', 'error'); return; }
       if (!boxSelectedIds.length) return;
@@ -17779,12 +17828,19 @@
     async function runLegacyGeneration(node, options, job) {
       const id = node.id;
       const generationProfile = apiProfileForModel(node.model);
-      const memberQuote = !generationProfile.key && !isChannelTwoModel(node.model) &&
-        !apiProfileForModel("placeholder"+channelTwoModelSuffix,false)?.key &&
-        window.WandouCanvasPricing?.memberOrder?.(node);
-      if (memberQuote && (!window.WandouCanvasPricing.square(node) || orderedGeneratorInputs(node).length ||
-          links.some(link=>link.to===id) || (typeof specialImageRequested==="function" && specialImageRequested(node)))) {
-        showToast("会员通道请选择 1:1 方图，不添加参考图，未扣豆。","error",6000);
+      const isLoggedInMember = Boolean(window.WandouCanvasPricing?.isMember?.());
+      const memberQuote = isLoggedInMember
+        ? window.WandouCanvasPricing?.memberOrder?.(node)
+        : (!generationProfile.key && !isChannelTwoModel(node.model) &&
+          !apiProfileForModel("placeholder"+channelTwoModelSuffix,false)?.key &&
+          window.WandouCanvasPricing?.memberOrder?.(node));
+      if (isLoggedInMember && !memberQuote && (node.type === "generator" || node.type === "video")) {
+        const type = node.type === "video" ? "video" : "image";
+        showToast(window.WandouCanvasPricing.availability(node.model, type, node.resolution)[1], "error", 6000);
+        return;
+      }
+      if (memberQuote && (!window.WandouCanvasPricing.square(node) || (typeof specialImageRequested==="function" && specialImageRequested(node)))) {
+        showToast("会员通道当前支持 PNG 常规出图（暂不支持透明背景、自动拆分或矢量/动图），未扣豆。","error",6000);
         return;
       }
       if (!memberQuote && (node.type === "generator" || node.type === "video") && !generationProfile.key) {
@@ -23997,6 +24053,7 @@ ${formatInstruction}`;
       button.addEventListener("pointerdown", (event) => event.stopPropagation());
       button.addEventListener("click", () => {
         const action = button.dataset.selectionAction;
+        if (action === "duplicate") duplicateSelectionNodes();
         if (action === "layout") autoArrangeSelection();
         if (action === "delete") deleteSelectionNodes();
         selectionMenu.classList.remove("open");

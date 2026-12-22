@@ -99,6 +99,7 @@ contextBridge.exposeInMainWorld("wandouShell", {
   },
   getCanvasMediaLocation: (ref) => ipcRenderer.invoke("desktop:get-canvas-media-location", { ref }),
   showCanvasMediaInFolder: (ref) => ipcRenderer.invoke("desktop:show-canvas-media-in-folder", { ref }),
+  deleteCanvasMedia: (ref) => ipcRenderer.invoke("desktop:delete-canvas-media", { ref }),
   writeExportArtifact: (payload) => ipcRenderer.invoke("desktop:write-export-artifact", payload),
   readExportArtifact: (payload) => ipcRenderer.invoke("desktop:read-export-artifact", payload),
   getLocalDataConfig: () => ipcRenderer.invoke("desktop:get-local-data-config"),

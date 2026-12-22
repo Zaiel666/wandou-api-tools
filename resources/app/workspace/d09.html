@@ -125,10 +125,32 @@
           <button type="button" class="type-tab text-light-on-surface-variant hover:text-light-on-surface">文档</button>
         </div>
         <span class="h-3.5 w-px bg-light-outline-variant"></span>
-        <div class="flex items-center gap-4 text-light-on-surface-variant">
-          <button type="button" class="inline-flex items-center gap-0.5 hover:text-light-on-surface" tabindex="-1" data-asset-filter="0"><span>筛选</span><span class="material-symbols-rounded text-[15px]">expand_more</span><select aria-label="筛选"></select></button>
-          <button type="button" class="inline-flex items-center gap-0.5 hover:text-light-on-surface" tabindex="-1" data-asset-filter="1"><span>时间</span><span class="material-symbols-rounded text-[15px]">expand_more</span><select aria-label="时间"></select></button>
-          <button type="button" class="inline-flex items-center gap-0.5 hover:text-light-on-surface" tabindex="-1" data-asset-filter="2"><span>排序</span><span class="material-symbols-rounded text-[15px]">expand_more</span><select aria-label="排序"></select></button>
+        <div class="flex items-center gap-3 text-light-on-surface-variant flex-wrap" id="asset-filter-bar">
+          <div class="wd-dd" data-asset-filter="project">
+            <button type="button" class="wd-dd-trigger inline-flex items-center gap-1 px-2.5 py-1 rounded-DEFAULT hover:text-light-on-surface" aria-haspopup="listbox" aria-expanded="false">
+              <span class="material-symbols-rounded text-[15px]">folder</span>
+              <span class="wd-dd-label">按项目</span>
+              <span class="material-symbols-rounded text-[15px] wd-dd-arrow">expand_more</span>
+            </button>
+          </div>
+          <div class="wd-dd" data-asset-filter="0">
+            <button type="button" class="wd-dd-trigger inline-flex items-center gap-0.5 px-2.5 py-1 rounded-DEFAULT hover:text-light-on-surface" aria-haspopup="listbox" aria-expanded="false">
+              <span class="wd-dd-label">筛选</span>
+              <span class="material-symbols-rounded text-[15px] wd-dd-arrow">expand_more</span>
+            </button>
+          </div>
+          <div class="wd-dd" data-asset-filter="1">
+            <button type="button" class="wd-dd-trigger inline-flex items-center gap-0.5 px-2.5 py-1 rounded-DEFAULT hover:text-light-on-surface" aria-haspopup="listbox" aria-expanded="false">
+              <span class="wd-dd-label">时间</span>
+              <span class="material-symbols-rounded text-[15px] wd-dd-arrow">expand_more</span>
+            </button>
+          </div>
+          <div class="wd-dd" data-asset-filter="2">
+            <button type="button" class="wd-dd-trigger inline-flex items-center gap-0.5 px-2.5 py-1 rounded-DEFAULT hover:text-light-on-surface" aria-haspopup="listbox" aria-expanded="false">
+              <span class="wd-dd-label">排序</span>
+              <span class="material-symbols-rounded text-[15px] wd-dd-arrow">expand_more</span>
+            </button>
+          </div>
         </div>
       </div>
 

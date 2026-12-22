@@ -1913,7 +1913,7 @@ handleDesktop('desktop:preview-account',async event=>{
     if(user?.role!=='user'||!user.email)return null;
     const wallet=await get('/api/v3/wallet');
     if(wallet?.email!==user.email||!Number.isSafeInteger(wallet.available))return null;
-    return {name:String(user.displayName||user.email.split('@')[0]).slice(0,36),available:wallet.available};
+    return {name:String(user.displayName||'').slice(0,36),email:String(user.email||''),avatar:typeof user.avatar==='string'&&user.avatar.startsWith('data:image/jpeg;base64,')?user.avatar:'',available:wallet.available};
   }catch{return null}
 });
 // Single-use, in-memory handoff. Only a local canvas can read the data.
@@ -2105,6 +2105,19 @@ handleDesktop("desktop:get-canvas-media-location", (event, payload = {}) => {
 handleDesktop("desktop:show-canvas-media-in-folder", (event, payload = {}) => {
   if (!isCanvasMediaLocationCaller(event)) return { success: false, error: "仅本地资产页面可以打开原图位置" };
   return withProjectStorage('read', () => canvasMediaLocation.show(payload?.ref));
+});
+handleDesktop("desktop:delete-canvas-media", (event, payload = {}) => {
+  if (!isCanvasMediaLocationCaller(event)) return { success: false, error: "仅本地资产页面可以删除原图文件" };
+  return withProjectStorage('write', () => {
+    const loc = canvasMediaLocation.get(payload?.ref);
+    if (!loc?.success || !loc.filePath) return { success: false, error: loc?.error || "未找到对应的本地原图文件" };
+    try {
+      if (fs.existsSync(loc.filePath)) fs.unlinkSync(loc.filePath);
+      return { success: true, filePath: loc.filePath };
+    } catch (error) {
+      return { success: false, error: error?.message || "本地文件删除失败" };
+    }
+  });
 });
 handleDesktop("desktop:write-export-artifact", (event, payload = {}) => {
   if (!isLocalAppPage(event.senderFrame?.url || "")) return {success:false, error:"仅本地工具页面可以保存导出文件"};

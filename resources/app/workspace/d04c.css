@@ -5,3 +5,57 @@
 #new-folder-modal.hidden{display:none}
 #new-folder-modal>div{max-height:calc(100vh - 2rem);overflow:auto}
 #folder-summary{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+
+/* Restore vivid, smooth top "新建画布项目" card animations (theme-aware dark & light) */
+@keyframes wd-grid-drift{
+  0%{background-position:0 0,0 0,0 0}
+  100%{background-position:32px 32px,16px 16px,16px 16px}
+}
+@keyframes wd-pixel-bob{
+  0%,100%{transform:translateY(0px) rotate(0deg)}
+  50%{transform:translateY(-6px) rotate(-3deg)}
+}
+@keyframes wd-pixel-spark{
+  0%,100%{transform:translate(0,0) scale(1);opacity:1}
+  50%{transform:translate(2px,-5px) scale(1.25);opacity:.45}
+}
+@keyframes wd-cta-glow{
+  0%,100%{box-shadow:0 0 0 0 rgb(var(--wd-primary) / .42),0 6px 18px -4px rgb(var(--wd-primary) / .35)}
+  50%{box-shadow:0 0 0 8px rgb(var(--wd-primary) / 0),0 10px 26px -2px rgb(var(--wd-primary) / .52)}
+}
+@keyframes wd-arrow-nudge{
+  0%,100%{transform:translateX(0)}
+  50%{transform:translateX(4px)}
+}
+.dot-matrix-bg{
+  animation:wd-grid-drift 18s linear infinite;
+}
+.anim-pixel-bob{
+  animation:wd-pixel-bob 1.8s cubic-bezier(.4,0,.2,1) infinite !important;
+  will-change:transform;
+}
+.anim-pixel-float{
+  animation:wd-pixel-spark 1.6s ease-in-out infinite !important;
+  will-change:transform,opacity;
+}
+.pixel-cta-btn{
+  animation:wd-cta-glow 2.2s ease-in-out infinite !important;
+  transition:transform 140ms cubic-bezier(.2,0,0,1),filter 140ms ease-out !important;
+}
+.pixel-cta-btn:hover{
+  transform:translateY(-2px) scale(1.02);
+  filter:brightness(1.06);
+}
+.pixel-cta-btn:active{
+  transform:translateY(0) scale(.98);
+}
+.pixel-arrow-move{
+  animation:wd-arrow-nudge 1.1s ease-in-out infinite !important;
+  display:inline-flex;
+}
+@media(prefers-reduced-motion:reduce){
+  .dot-matrix-bg,.anim-pixel-bob,.anim-pixel-blink,.anim-pixel-float,.pixel-cta-btn,.pixel-arrow-move{
+    animation:none !important;
+    transition:none !important;
+  }
+}

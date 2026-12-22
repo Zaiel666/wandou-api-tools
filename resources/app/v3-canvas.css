@@ -183,7 +183,18 @@ body.v3-canvas {
   & .node.generator .test-compact-settings .node-select-trigger {padding-inline:8px;gap:4px}
   & .node.generator .test-compact-settings .ratio-menu {width:382px}
   & .node.generator .test-stepper {grid-template-columns:34px minmax(0,1fr) 34px}
-  & .node.generator .prompt-composer-shell :is(.prompt-textarea,.prompt-token-overlay) {background:transparent;font-size:18px;line-height:1.6;min-height:125px}
+  & .node.generator .prompt-composer-shell :is(.prompt-textarea,.prompt-token-overlay) {background:transparent;font-size:17px;line-height:1.6;height:176px !important;min-height:176px !important;max-height:176px !important;resize:none !important;overflow-y:auto !important;padding-bottom:36px !important}
+  & .node.generator .prompt-field-wrap {position:relative;overflow:hidden !important}
+  & .node.generator .prompt-char-count, & .node.generator [data-prompt-count] {display:none !important}
+  & .node.generator .wd-prompt-tools {position:absolute;right:10px;bottom:8px;z-index:5;display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 5px;border-radius:999px;background:color-mix(in srgb,var(--ui-surface) 92%,transparent);border:1px solid var(--ui-line);color:var(--ui-muted);font-size:12px;line-height:1;font-variant-numeric:tabular-nums}
+  & .node.generator .wd-prompt-expand {display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--ui-text);cursor:pointer;transition:transform 120ms ease-out,background-color 120ms ease-out,color 120ms ease-out}
+  & .node.generator .wd-prompt-expand:hover {transform:scale(1.1);background:color-mix(in srgb,var(--pea) 20%,transparent);color:var(--ui-green)}
+  & .node.generator .wd-prompt-expand svg {width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  & .node.generator .wd-gen-row {display:flex;align-items:stretch;gap:10px;width:100%}
+  & .node.generator .wd-gen-row > .test-generate {flex:1 1 auto;min-width:0}
+  & .node.generator .wd-gen-beans {flex:0 0 auto;min-width:88px;height:56px;padding:0 16px;border-radius:999px;border:1px solid color-mix(in srgb,var(--pea) 45%,var(--ui-line));background:color-mix(in srgb,var(--pea) 12%,var(--ui-soft));color:var(--ui-green);display:inline-flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;user-select:none}
+  &.dark-theme .node.generator .wd-gen-beans {color:var(--pea);background:rgba(201,235,118,.12);border-color:rgba(201,235,118,.38)}
+  & .node.generator .wd-gen-beans[data-mode=self] {color:var(--ui-muted);background:var(--ui-soft);border-color:var(--ui-line);font-weight:600;font-size:13px}
   & .node.generator .prompt-composer-footer {margin-top:16px;margin-bottom:14px}
   & .node.generator .prompt-corner-button {font-size:16px}
   & .node.generator .test-compact-settings {gap:12px;margin:14px 0}
@@ -217,3 +228,46 @@ body.v3-canvas {
 }
 @keyframes stitch-busy {0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
 @media (prefers-reduced-motion:reduce) {body.v3-canvas .node .test-generate.generating {animation:none}}
+dialog.wd-prompt-modal {
+  margin:auto;padding:0;width:min(760px,92vw);max-height:86vh;border-radius:18px;overflow:hidden;
+  background:#ffffff;color:#191b26;border:1px solid #c5c8b4;box-shadow:0 24px 64px rgba(8,14,31,.24);
+  font-family:"Geist","Noto Sans SC","Microsoft YaHei UI",sans-serif;
+}
+body.dark-theme dialog.wd-prompt-modal {
+  background:#191b26;color:#e6e8f0;border-color:#2e303c;box-shadow:0 24px 64px rgba(0,0,0,.55);
+}
+dialog.wd-prompt-modal[open] {display:flex;flex-direction:column;animation:wdPromptIn 160ms cubic-bezier(.2,0,0,1)}
+dialog.wd-prompt-modal::backdrop {background:rgba(11,14,24,.72)}
+@keyframes wdPromptIn {from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+.wd-pm-head {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid rgba(197,200,180,.5)}
+body.dark-theme .wd-pm-head {border-bottom-color:#2e303c}
+.wd-pm-title {display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600}
+.wd-pm-count {font-size:12px;font-family:"Space Mono",monospace;padding:2px 9px;border-radius:999px;background:#e8ebf2;color:#454839}
+body.dark-theme .wd-pm-count {background:#272935;color:#a9aab9}
+.wd-pm-shrink {
+  display:inline-grid;place-items:center;width:32px;height:32px;border-radius:8px;border:1px solid #c5c8b4;
+  background:#f0f2f7;color:#191b26;cursor:pointer;transition:transform 120ms ease-out,border-color 120ms ease-out,color 120ms ease-out;
+}
+body.dark-theme .wd-pm-shrink {background:#272935;border-color:#2e303c;color:#e6e8f0}
+.wd-pm-shrink:hover {transform:scale(1.06);border-color:#8ce248;color:#236e12}
+body.dark-theme .wd-pm-shrink:hover {border-color:#c9eb76;color:#c9eb76}
+.wd-pm-shrink svg {width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wd-pm-body {padding:16px 18px;flex:1 1 auto;display:flex;min-height:0}
+.wd-pm-textarea {
+  width:100%;min-height:360px;max-height:58vh;padding:14px 16px;border-radius:12px;resize:vertical;
+  border:1px solid #c5c8b4;background:#f6f7f9;color:#191b26;font-size:16px;line-height:1.7;outline:none;
+}
+body.dark-theme .wd-pm-textarea {background:#11131e;border-color:#2e303c;color:#e6e8f0}
+.wd-pm-textarea:focus {border-color:#8ce248}
+body.dark-theme .wd-pm-textarea:focus {border-color:#c9eb76}
+.wd-pm-foot {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-top:1px solid rgba(197,200,180,.5)}
+body.dark-theme .wd-pm-foot {border-top-color:#2e303c}
+.wd-pm-hint {font-size:12px;color:#454839}
+body.dark-theme .wd-pm-hint {color:#a9aab9}
+.wd-pm-save {
+  height:36px;padding:0 20px;border-radius:999px;border:0;background:#8ce248;color:#122900;
+  font-size:13px;font-weight:700;cursor:pointer;transition:transform 120ms ease-out,filter 120ms ease-out;
+}
+body.dark-theme .wd-pm-save {background:#c9eb76;color:#151f00}
+.wd-pm-save:hover {transform:translateY(-1px);filter:brightness(1.05)}
+@media (prefers-reduced-motion:reduce) {dialog.wd-prompt-modal,.wd-pm-shrink,.wd-pm-save{animation:none!important;transition:none!important}}

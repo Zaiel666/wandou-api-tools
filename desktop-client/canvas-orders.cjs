@@ -24,13 +24,15 @@ async function json(res){
 }
 module.exports=function create({send,root}){
  return async function run(input){
-  const {account,version,model,price,spec,prompt}=input||{};
-  if(!input||Object.keys(input).length!==6||!Number.isSafeInteger(price)||price<1||
+  const {account,version,model,price,spec,prompt,aspectRatio='1:1',references=[]}=input||{};
+  const allowedKeys=new Set(['account','version','model','price','spec','prompt','aspectRatio','references']);
+  if(!input||!Object.keys(input).every(k=>allowedKeys.has(k))||!Number.isSafeInteger(price)||price<1||
      !Number.isSafeInteger(version)||version<0||!['gemini-nano-banana-3','gpt-image-2.6-flare','gpt-image-2.6-sunburst'].includes(model)||
      (spec==='8k'&&model!=='gemini-nano-banana-3')||
      typeof spec!=='string'||!['1k','2k','4k','8k'].includes(spec)||typeof account!=='string'||
-     !/^[a-zA-Z0-9_-]{1,100}$/.test(account)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4096)
-    return {error:'请检查会员报价和提示词，未提交。'};
+     !/^[a-zA-Z0-9_-]{1,100}$/.test(account)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4096||
+     !Array.isArray(references)||references.length>6||references.some(r=>typeof r!=='string'||!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(r)))
+    return {error:'请检查会员报价、参考图和提示词，未提交。'};
   const request=randomUUID();
   const post=async(action,data)=>{
     const res=await send('/api/v3/canvas/'+action,{method:'POST',credentials:'include',cache:'no-store',redirect:'error',
@@ -55,7 +57,7 @@ module.exports=function create({send,root}){
     base=path.join(dir,request);
     await write(base+'.order',Buffer.from(JSON.stringify({request,model,spec,price,version})));
     submitted=true;
-    const order=await post('generate',{model,spec,prompt,price,version});
+    const order=await post('generate',{model,spec,prompt,price,version,aspectRatio:String(aspectRatio||'1:1'),references});
     if(order.rejected)return {request,error:order.status===401?'请重新登录会员。':order.status===409?'请核对余额、登录账户及最新价格。':'会员生成暂不可用，请稍后查看。'};
     if(order.released===price)return {request,released:price,error:'生成失败，已退回 '+price+' 豆。'};
     if(!order.sealed||order.held!==price)throw Error();
