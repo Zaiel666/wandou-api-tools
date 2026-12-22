@@ -30,17 +30,24 @@ const marker=p.join(app.getPath('appData'),'.wandou-studio-root-v3');
 if(!testing&&fs.existsSync(marker)&&fs.readFileSync(marker,'utf8')==='local')output=p.join(app.getPath('appData'),'豌豆工作站3.0');
 const suggested=output;
 let busy=false,done=false;
+const pkgVersion=(()=>{try{return require('./package.json').version||'3.0.5'}catch{return '3.0.5'}})();
+function isExistingWorkstation(dir){
+ return fs.existsSync(dir)&&fs.existsSync(p.join(dir,'豌豆工作站.exe'))&&fs.existsSync(p.join(dir,'resources','app.asar'));
+}
 function config(){
  let space='请检查磁盘';
  try{const v=fs.statfsSync(p.parse(output).root);space='可用 '+(v.bavail*v.bsize/1073741824).toFixed(1)+' GB'}catch{}
- return {install,output,space,hint:'独立程序目录'}
+ const existing=isExistingWorkstation(install);
+ return {version:pkgVersion,install,output,space,existing,hint:existing?'检测到已有工作站（将自动备份并覆盖升级）':'独立程序目录'}
 }
 async function installFiles(links,update){
  await checkAncestors(install);await checkAncestors(output);
  const nested=(a,b)=>eq(a,b)||a.toLowerCase().startsWith(b.toLowerCase()+'\\');
  if(nested(install,output)||nested(output,install)||nested(install,work)||nested(output,work))throw Error('请分开选择程序和数据目录。');
- if(fs.existsSync(install)&&(await f.readdir(install)).length)throw Error('程序目录已有文件，请选择空文件夹。');
- if(fs.existsSync(output)&&(await f.readdir(output)).length&&!eq(output,suggested))throw Error('新数据目录需为空，现有文件不会被覆盖。');
+ const nonEmpty=fs.existsSync(install)&&(await f.readdir(install)).length>0;
+ const upgradingExisting=nonEmpty&&isExistingWorkstation(install);
+ if(nonEmpty&&!upgradingExisting)throw Error('该文件夹包含其他文件，请选择空文件夹或原豌豆工作站目录。');
+ if(fs.existsSync(output)&&(await f.readdir(output)).length&&!eq(output,suggested)&&!upgradingExisting)throw Error('新数据目录需为空，现有文件不会被覆盖。');
  const manifest=await f.readFile(p.join(work,'hashes.txt'));
  if(hash(manifest)!==process.argv.find(x=>x.startsWith('--check-list='))?.slice(13))throw Error('安装清单校验失败。');
  const list=manifest.toString().trim().split(/\r?\n/).map(line=>[line.slice(66),line.slice(0,64)]);
@@ -64,8 +71,22 @@ async function installFiles(links,update){
    }
    await f.writeFile(p.join(stage,'工作站数据位置.json'),JSON.stringify({root:output}),{flag:'wx'});
    await checkAncestors(install);
-   if(fs.existsSync(install))await f.rmdir(install);
-   await f.rename(stage,install);done=true;
+   let backupPath='';
+   if(upgradingExisting){
+     const stamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14)+'-'+crypto.randomBytes(3).toString('hex');
+     const backupRoot=install+'-更新备份';
+     await f.mkdir(backupRoot,{recursive:true});
+     backupPath=p.join(backupRoot,'upgrade-'+stamp);
+     try{await f.rename(install,backupPath);}
+     catch{throw Error('原工作站正在运行或文件被占用，请先保存并退出豌豆工作站后再试。');}
+   }else if(fs.existsSync(install)){
+     await f.rmdir(install);
+   }
+   try{await f.rename(stage,install);done=true;}
+   catch(err){
+     if(backupPath&&fs.existsSync(backupPath)&&!fs.existsSync(install)){try{await f.rename(backupPath,install)}catch{}}
+     throw err;
+   }
  }finally{
    if(!done&&eq(p.dirname(stage),parent)&&p.basename(stage).startsWith('.wandou-new-')&&eq(await f.realpath(stage),stage))await f.rm(stage,{recursive:true,force:true});
  }

@@ -14,8 +14,14 @@ const buttons=Array.from(document.querySelectorAll('#install-step-1 button'));
 function show(n){step=n;goInstallStep(n);requestAnimationFrame(()=>call('size',document.body.firstElementChild.offsetHeight))}
 function tip(value){clearTimeout(toastTimer);$('install-toast-msg').textContent=value;$('install-toast').classList.remove('hidden');toastTimer=setTimeout(()=>$('install-toast').classList.add('hidden'),6000)}
 function fill(data){
+ if(data.version){
+  const v='v'+data.version;
+  if($('setup-version'))$('setup-version').textContent=v;
+  document.title='豌豆工作站 安装 · '+data.version;
+ }
  for(const key of ['install','output'])$(key+'-path').value=data[key];
  $('output-hint').textContent=data.space;$('location-hint').textContent=data.hint;
+ if(buttons[2])buttons[2].textContent=data.existing?'覆盖升级工作站':'开始安装';
 }
 document.querySelector('[aria-label="最小化"]').onclick=()=>call('min');
 document.querySelector('[aria-label="关闭安装程序"]').onclick=()=>step===2?tip('正在写入文件，请等待完成'):call('close');
