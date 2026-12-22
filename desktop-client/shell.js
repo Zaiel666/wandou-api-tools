@@ -792,12 +792,13 @@ function showUpdateDialog() {
   }
   if ((!updateInfo?.available && !updateInfo?.manualRequired) || updateStarted) return;
   const manual=Boolean(updateInfo.manualRequired);
-  updatePhase('available',manual?'安装更新说明':'发现新版本');
+  const ready=Boolean(updateInfo.ready);
+  updatePhase('available',manual?'安装更新说明':ready?'新版本已下载就绪':'发现新版本');
   dialogVersion.textContent='v'+updateInfo.currentVersion+(updateInfo.latestVersion?' → v'+updateInfo.latestVersion:'');
   dialogCancel.textContent='稍后再说';
-  dialogDownload.textContent=manual?'打开官方下载页':'立即更新';
+  dialogDownload.textContent=manual?'打开官方下载页':ready?'立即安装（已下载）':'立即更新';
   dialogDownload.disabled=false;dialogCancel.disabled=false;
-  dialogNotes.textContent=manual?updateInfo.manualReason:[updateInfo.notes,'更新前自动保存并备份项目和设置，完成后重新打开。'].filter(Boolean).join('\n');
+  dialogNotes.textContent=manual?updateInfo.manualReason:[updateInfo.notes,ready?'新版本已在后台静默下载并校验完成。不会自动替换，由你决定是否现在安装；安装完成后会自动清理旧包。':'更新前自动保存项目和设置，安装后自动清理旧包，完成后重新打开。'].filter(Boolean).join('\n');
   dialogOverlay.hidden=false;
   dialogCancel.focus();
 }
@@ -821,9 +822,9 @@ async function refreshUpdateInfo({ retries = 0, background = false } = {}) {
   updateInfo = result;
   updateBadge.hidden = !(updateInfo?.available || updateInfo?.manualRequired);
   const badgeLabel=updateBadge.querySelector('span:last-child');
-  if(badgeLabel)badgeLabel.textContent=updateInfo?.available?'发现新版本':'更新说明';
-  // Announce each stable version once. Only a user click begins the update.
-  if (background && result?.available && announcedPreview !== result.latestVersion) {
+  if(badgeLabel)badgeLabel.textContent=updateInfo?.ready?'新版已就绪':updateInfo?.available?'发现新版本':'更新说明';
+  // Only pop up automatically after background pre-download finishes (ready === true); never nag during download or auto-install.
+  if (background && result?.available && result?.ready && announcedPreview !== result.latestVersion) {
     announcedPreview = result.latestVersion;
     showUpdateDialog();
   }
@@ -1104,7 +1105,19 @@ window.wandouShell?.onDownloadResult((payload) => {
   showToast(payload?.success ? `下载完成${name}` : `下载失败${name}`, !payload?.success);
 });
 window.wandouShell?.onUpdateStatus((payload) => {
-  const titles={working:"正在获取更新信息",downloading:"正在下载新版本",checking:"正在校验更新包",ready:"准备自动备份",error:"更新已暂停"};
+  if (payload?.state === "cached") {
+    if (updateInfo) updateInfo.ready = true;
+    updateBadge.hidden = false;
+    const badgeLabel = updateBadge.querySelector('span:last-child');
+    if (badgeLabel) badgeLabel.textContent = '新版已就绪';
+    const ver = payload?.readyVersion || updateInfo?.latestVersion || '';
+    if (!updateStarted && ver && announcedPreview !== ver) {
+      announcedPreview = ver;
+      showUpdateDialog();
+    }
+    return;
+  }
+  const titles={working:"正在获取更新信息",downloading:"正在下载新版本",checking:"正在校验更新包",ready:"准备原位替换",error:"更新已暂停"};
   updatePhase(payload?.state,titles[payload?.state]||"正在更新",payload);
   dialogNotes.textContent = payload?.message || "正在更新…";
   if (payload?.state === "downloading") { dialogCancel.disabled = false; dialogCancel.textContent = "取消下载"; }

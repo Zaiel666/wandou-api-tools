@@ -4,7 +4,7 @@
 const fs=require('node:fs/promises'), path=require('node:path');
 const {randomUUID,createHash,webcrypto}=require('node:crypto');
 const digest=b=>createHash('sha256').update(b).digest('hex');
-const max=12*1024*1024;
+const max=64*1024*1024;
 async function write(file,bytes){
  const handle=await fs.open(file,'wx',0o600);
  try{await handle.writeFile(bytes);await handle.sync()}finally{await handle.close()}

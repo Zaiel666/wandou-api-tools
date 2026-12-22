@@ -24,13 +24,38 @@ async function checkAncestors(value){
 const test=process.env.WANDOU_TEST_USER_DATA_DIR;
 const testing=test&&p.dirname(test).toLowerCase().startsWith(p.join(app.getPath('temp'),'wd-install-test-').toLowerCase());
 const d=fs.existsSync('D:\\'),base=testing?test:(d?'D:\\AI':process.env.LOCALAPPDATA);
-let install=p.join(base,testing||d?'Apps':'Programs','豌豆工作站');
+function detectExistingInstall(){
+ if(testing)return null;
+ const candidates=[];
+ try{
+   for(const name of ['豌豆工作站.lnk','豌豆工作站 3.0.lnk']){
+     const lnk=p.join(app.getPath('desktop'),name);
+     if(fs.existsSync(lnk)){
+       const t=shell.readShortcutLink(lnk)?.target;
+       if(t&&p.basename(t)==='豌豆工作站.exe')candidates.push(p.dirname(t));
+     }
+   }
+ }catch{}
+ candidates.push(p.join(base,d?'Apps':'Programs','豌豆工作站'));
+ for(const dir of candidates){
+   if(dir&&fs.existsSync(p.join(dir,'豌豆工作站.exe'))&&fs.existsSync(p.join(dir,'resources','app.asar')))return dir;
+ }
+ return null;
+}
+const detectedInstall=detectExistingInstall();
+let install=detectedInstall||p.join(base,testing||d?'Apps':'Programs','豌豆工作站');
 let output=testing?p.join(base,'Data','豌豆工作站3.0'):(d?'D:\\AI\\Data\\豌豆工作站3.0':p.join(app.getPath('appData'),'豌豆工作站3.0'));
+if(detectedInstall){
+ try{
+   const cfg=JSON.parse(fs.readFileSync(p.join(detectedInstall,'工作站数据位置.json'),'utf8'));
+   if(cfg?.root&&/^[a-z]:\\/i.test(cfg.root))output=cfg.root;
+ }catch{}
+}
 const marker=p.join(app.getPath('appData'),'.wandou-studio-root-v3');
-if(!testing&&fs.existsSync(marker)&&fs.readFileSync(marker,'utf8')==='local')output=p.join(app.getPath('appData'),'豌豆工作站3.0');
+if(!testing&&!detectedInstall&&fs.existsSync(marker)&&fs.readFileSync(marker,'utf8')==='local')output=p.join(app.getPath('appData'),'豌豆工作站3.0');
 const suggested=output;
 let busy=false,done=false;
-const pkgVersion=(()=>{try{return require('./package.json').version||'3.0.5'}catch{return '3.0.5'}})();
+const pkgVersion=(()=>{try{return require('./package.json').version||'3.0.8'}catch{return '3.0.8'}})();
 function isExistingWorkstation(dir){
  return fs.existsSync(dir)&&fs.existsSync(p.join(dir,'豌豆工作站.exe'))&&fs.existsSync(p.join(dir,'resources','app.asar'));
 }
@@ -38,7 +63,7 @@ function config(){
  let space='请检查磁盘';
  try{const v=fs.statfsSync(p.parse(output).root);space='可用 '+(v.bavail*v.bsize/1073741824).toFixed(1)+' GB'}catch{}
  const existing=isExistingWorkstation(install);
- return {version:pkgVersion,install,output,space,existing,hint:existing?'检测到已有工作站（将自动备份并覆盖升级）':'独立程序目录'}
+ return {version:pkgVersion,install,output,space,existing,hint:existing?'检测到已有工作站（将自动关闭旧版并原位覆盖升级）':'独立程序目录'}
 }
 async function installFiles(links,update){
  await checkAncestors(install);await checkAncestors(output);
@@ -72,17 +97,35 @@ async function installFiles(links,update){
    await f.writeFile(p.join(stage,'工作站数据位置.json'),JSON.stringify({root:output}),{flag:'wx'});
    await checkAncestors(install);
    let backupPath='';
+   const backupRoot=install+'-更新备份';
    if(upgradingExisting){
+     // Gracefully close any running instance inside the target install folder before swapping
+     try{
+       const targetExe=p.join(install,'豌豆工作站.exe').replace(/'/g,"''");
+       cp.execFileSync('powershell.exe',['-NoProfile','-Command',
+         "Get-Process -Name '豌豆工作站' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '" + targetExe + "' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }; Start-Sleep -Milliseconds 1200; Get-Process -Name '豌豆工作站' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '" + targetExe + "' } | Stop-Process -Force -ErrorAction SilentlyContinue"
+       ],{windowsHide:true,timeout:8000});
+     }catch{}
      const stamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14)+'-'+crypto.randomBytes(3).toString('hex');
-     const backupRoot=install+'-更新备份';
      await f.mkdir(backupRoot,{recursive:true});
      backupPath=p.join(backupRoot,'upgrade-'+stamp);
-     try{await f.rename(install,backupPath);}
-     catch{throw Error('原工作站正在运行或文件被占用，请先保存并退出豌豆工作站后再试。');}
+     let renamed=false;
+     for(let attempt=0;attempt<5;attempt++){
+       try{await f.rename(install,backupPath);renamed=true;break;}
+       catch{await new Promise(r=>setTimeout(r,600));}
+     }
+     if(!renamed)throw Error('原工作站正在运行或文件被占用，请先保存并退出豌豆工作站后再试。');
    }else if(fs.existsSync(install)){
      await f.rmdir(install);
    }
-   try{await f.rename(stage,install);done=true;}
+   try{
+     await f.rename(stage,install);done=true;
+     // Remove temporary swap backup once atomic upgrade succeeds so no duplicate old versions pile up
+     if(backupPath&&fs.existsSync(backupPath)){
+       try{await f.rm(backupPath,{recursive:true,force:true});}catch{}
+       try{if(fs.existsSync(backupRoot)&&(await f.readdir(backupRoot)).length===0)await f.rmdir(backupRoot);}catch{}
+     }
+   }
    catch(err){
      if(backupPath&&fs.existsSync(backupPath)&&!fs.existsSync(install)){try{await f.rename(backupPath,install)}catch{}}
      throw err;
@@ -94,11 +137,13 @@ async function installFiles(links,update){
  if(links)for(const folder of (testing?[p.join(base,'Desktop'),p.join(base,'Start')]:[app.getPath('desktop'),p.join(app.getPath('appData'),'Microsoft','Windows','Start Menu','Programs')])){
    try{
      await f.mkdir(folder,{recursive:true});const target=p.join(install,'豌豆工作站.exe');
-     let file=p.join(folder,'豌豆工作站 3.0.lnk');
-     if(fs.existsSync(file)&&!eq(shell.readShortcutLink(file).target,target))file=p.join(folder,'豌豆工作站 3.0.3.lnk');
-     if(fs.existsSync(file)&&!eq(shell.readShortcutLink(file).target,target))throw Error();
+     const file=p.join(folder,'豌豆工作站.lnk');
      if(!shell.writeShortcutLink(file,{target,cwd:install,icon:target,iconIndex:0,description:'豌豆工作站'}))throw Error();
-   }catch{warnings.push('已有同名快捷方式或无法创建，请从安装位置打开。')}
+     for(const oldName of ['豌豆工作站 3.0.lnk','豌豆工作站 3.0.3.lnk']){
+       const legacyLnk=p.join(folder,oldName);
+       if(fs.existsSync(legacyLnk))try{await f.unlink(legacyLnk);}catch{}
+     }
+   }catch{warnings.push('快捷方式更新失败，请从安装位置打开。')}
  }
  update({pct:100,message:'安装完成'});return {output,warning:warnings[0]}
 }

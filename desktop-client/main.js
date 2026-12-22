@@ -1033,9 +1033,122 @@ function normalizeUpdateInfo(release, currentVersion, assetName, checksumAssetNa
   };
 }
 
+const updateCacheDir = () => path.join(previewRoot, '更新缓存');
+let prefetchPromise = null;
+let prefetchVersion = '';
+let cachedReadyVersion = '';
+let cachedReadySha = '';
+
+async function cleanupStaleUpdateCaches(keepVersion = '') {
+  try {
+    const dir = updateCacheDir();
+    if (fs.existsSync(dir)) {
+      const entries = await fs.promises.readdir(dir).catch(() => []);
+      const curVer = app.getVersion();
+      for (const name of entries) {
+        const full = path.join(dir, name);
+        const match = /^wandou-studio-(\d+\.\d+\.\d+)\.zip(?:\.partial|\.sha256)?$/i.exec(name);
+        if (!match) { try { await fs.promises.rm(full, { recursive: true, force: true }); } catch {} continue; }
+        const ver = match[1];
+        const shouldKeep = keepVersion && ver === keepVersion && compareVersions(ver, curVer) > 0;
+        if (!shouldKeep) { try { await fs.promises.rm(full, { recursive: true, force: true }); } catch {} }
+      }
+      const left = await fs.promises.readdir(dir).catch(() => []);
+      if (!left.length) { try { await fs.promises.rmdir(dir); } catch {} }
+    }
+  } catch {}
+  // Clean up any leftover swap backup folders from older installer upgrades
+  try {
+    if (app.isPackaged) {
+      const installDir = fs.realpathSync.native(path.dirname(process.execPath));
+      const backupRoot = installDir + '-更新备份';
+      if (fs.existsSync(backupRoot)) {
+        await fs.promises.rm(backupRoot, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+  } catch {}
+}
+
+async function getVerifiedCachedUpdate(version, expectedSha256) {
+  if (!version || !expectedSha256) return '';
+  const cachedZip = path.join(updateCacheDir(), `wandou-studio-${version}.zip`);
+  if (!fs.existsSync(cachedZip)) return '';
+  try {
+    if (cachedReadyVersion === version && cachedReadySha === expectedSha256) return cachedZip;
+    const actual = await require('./update-download.cjs').sha256(cachedZip);
+    if (actual === expectedSha256) {
+      cachedReadyVersion = version;
+      cachedReadySha = expectedSha256;
+      return cachedZip;
+    }
+    await fs.promises.unlink(cachedZip).catch(() => {});
+  } catch {}
+  return '';
+}
+
+function prefetchUpdateInBackground(info) {
+  if (!app.isPackaged || updateInProgress || !info?.available || !info?.installable || !info?.latestVersion) return;
+  const ver = String(info.latestVersion);
+  if (prefetchPromise && prefetchVersion === ver) return;
+  const studio = app.getVersion().startsWith('3.');
+  if (!studio) return;
+  let meta;
+  try { meta = require('./update-v3.cjs').release(readClientConfig(), info); } catch { return; }
+  if (!meta?.downloadUrl || !meta?.sha256) return;
+  prefetchVersion = ver;
+  prefetchPromise = (async () => {
+    try {
+      await cleanupStaleUpdateCaches(ver);
+      const already = await getVerifiedCachedUpdate(ver, meta.sha256);
+      if (already) {
+        sendUpdateStatus(`新版本 v${ver} 已在后台下载完成，可随时点击安装。`, 'cached', { readyVersion: ver });
+        return;
+      }
+      const dir = updateCacheDir();
+      await fs.promises.mkdir(dir, { recursive: true });
+      const dest = path.join(dir, `wandou-studio-${ver}.zip`);
+      await require('./update-resume.cjs').download({
+        url: meta.downloadUrl,
+        destination: dest,
+        expectedSha256: meta.sha256,
+        maxBytes: 1024 * 1024 * 1024,
+        onProgress: () => {},
+        fetchResponse: (target, request) => fetchWithTimeout(target, {
+          cache: 'no-store',
+          headers: { Accept: 'application/octet-stream', 'User-Agent': 'WandouAI-Desktop-Updater' },
+          signal: request.signal,
+          ...(request.start === null ? {} : { rangeStart: request.start, ifRange: request.etag })
+        }, 120000)
+      });
+      const actual = await require('./update-download.cjs').sha256(dest);
+      if (actual === meta.sha256) {
+        cachedReadyVersion = ver;
+        cachedReadySha = meta.sha256;
+        sendUpdateStatus(`新版本 v${ver} 已在后台下载完成，可随时点击安装。`, 'cached', { readyVersion: ver });
+      } else {
+        await fs.promises.unlink(dest).catch(() => {});
+      }
+    } catch {
+      // Silent background failure (e.g. proxy off or network drop) — never nag the user; partial file stays for resume.
+    } finally {
+      if (prefetchVersion === ver) { prefetchPromise = null; prefetchVersion = ''; }
+    }
+  })();
+}
+
 async function checkForUpdates() {
   const currentVersion=app.getVersion();
-  if (!currentVersion.startsWith("2.")) return require('./update-v3.cjs').check({currentVersion,config:readClientConfig()});
+  if (!currentVersion.startsWith("2.")) {
+    const info = await require('./update-v3.cjs').check({currentVersion,config:readClientConfig()});
+    if (info?.available && info?.installable && info?.sha256) {
+      const readyPath = await getVerifiedCachedUpdate(info.latestVersion, info.sha256);
+      if (readyPath) info.ready = true;
+      else prefetchUpdateInBackground(info);
+    } else if (info && !info.available && !info.error) {
+      void cleanupStaleUpdateCaches('');
+    }
+    return info;
+  }
   const channel = require('./safe-update-channel.cjs');
   return channel.check({config:readClientConfig(),currentVersion:app.getVersion(),fetchJson:async(url,options={})=>{
     const response=await fetchWithTimeout(url,{cache:'no-store',headers:{'User-Agent':'WandouAI-Desktop-Updater','X-GitHub-Api-Version':'2022-11-28',Accept:options.asset?'application/octet-stream':'application/vnd.github+json'}});
@@ -1082,7 +1195,7 @@ async function downloadFileWithFallback(url, destination, fallbackUrl = '', expe
 
 function sendUpdateStatus(message, state = "working", progress = {}) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.webContents.send("desktop:update-status", { message, state, bytes:progress.bytes, total:progress.total });
+  mainWindow.webContents.send("desktop:update-status", { message, state, bytes:progress.bytes, total:progress.total, readyVersion:progress.readyVersion });
 }
 
 async function startPortableUpdate(updateInfo) {
@@ -1105,19 +1218,25 @@ async function startPortableUpdate(updateInfo) {
     const workDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "wandou-ai-update-"));
     const packagePath = path.join(workDir, updateInfo.assetName || "wandou-ai-tools-windows-x64.zip");
     const checksumPath = `${packagePath}.sha256`;
-    sendUpdateStatus("正在获取更新校验文件…");
-    await downloadFileWithFallback(updateInfo.checksumUrl, checksumPath, updateInfo.checksumApiUrl);
-
-    const checksumText = await fs.promises.readFile(checksumPath, "utf8");
-    const expected = require('./update-download.cjs').checksum(checksumText,updateInfo.assetName);
-    if(studio && updateInfo.sha256 && expected!==updateInfo.sha256) throw Error('下载校验与正式清单不符，更新已停止');
-    updateDownloadController = new AbortController();
-    const downloadSignal = updateDownloadController.signal;
-    sendUpdateStatus("正在下载新版本，可随时取消下载。", "downloading");
-    await downloadFileWithFallback(updateInfo.downloadUrl, packagePath, updateInfo.packageApiUrl, expected, downloadSignal);
-    if (downloadSignal.aborted) throw Error('更新下载已取消，原程序未被替换');
-    updateDownloadController = null;
-    sendUpdateStatus("正在校验更新文件…", "checking");
+    let expected = studio && updateInfo.sha256 ? updateInfo.sha256 : '';
+    const cachedReady = expected ? await getVerifiedCachedUpdate(updateInfo.latestVersion, expected) : '';
+    if (cachedReady) {
+      sendUpdateStatus("已使用后台下载好的更新包，正在校验…", "checking");
+      await fs.promises.copyFile(cachedReady, packagePath);
+    } else {
+      sendUpdateStatus("正在获取更新校验文件…");
+      await downloadFileWithFallback(updateInfo.checksumUrl, checksumPath, updateInfo.checksumApiUrl);
+      const checksumText = await fs.promises.readFile(checksumPath, "utf8");
+      expected = require('./update-download.cjs').checksum(checksumText,updateInfo.assetName);
+      if(studio && updateInfo.sha256 && expected!==updateInfo.sha256) throw Error('下载校验与正式清单不符，更新已停止');
+      updateDownloadController = new AbortController();
+      const downloadSignal = updateDownloadController.signal;
+      sendUpdateStatus("正在下载新版本，可随时取消下载。", "downloading");
+      await downloadFileWithFallback(updateInfo.downloadUrl, packagePath, updateInfo.packageApiUrl, expected, downloadSignal);
+      if (downloadSignal.aborted) throw Error('更新下载已取消，原程序未被替换');
+      updateDownloadController = null;
+      sendUpdateStatus("正在校验更新文件…", "checking");
+    }
     const actual = await require('./update-download.cjs').sha256(packagePath);
     if (!expected || actual !== expected) throw new Error("更新文件校验失败，已停止安装");
     // Downloads can take minutes; a new job may have started meanwhile.

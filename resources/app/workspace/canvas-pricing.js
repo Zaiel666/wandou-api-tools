@@ -72,8 +72,7 @@
     return Object.freeze({account,version,model,spec,price});
   }
   function square(node) {
-    return !node.autoSplit && !node.transparentBackground &&
-      (!node.outputFormat || node.outputFormat.toLowerCase()==="png");
+    return !node.outputFormat || node.outputFormat.toLowerCase()==="png";
   }
   async function generate(quote,node) {
     const current = memberOrder(node);

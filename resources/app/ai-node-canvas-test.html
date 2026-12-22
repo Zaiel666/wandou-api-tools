@@ -18732,7 +18732,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         return;
       }
       if (memberQuote && (!window.WandouCanvasPricing.square(node) || (typeof specialImageRequested==="function" && specialImageRequested(node)))) {
-        showToast("会员通道当前支持 PNG 常规出图（暂不支持透明背景、自动拆分或矢量/动图），未扣豆。","error",6000);
+        showToast("会员通道当前支持 PNG 常规及透明背景出图（暂不支持矢量 SVG 或动图 GIF），未扣豆。","error",6000);
         return;
       }
       if (!memberQuote && (node.type === "generator" || node.type === "video") && !generationProfile.key) {
@@ -19604,6 +19604,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         pending.errorDetails = requestTrace.requestId ? WandouImageNetwork.technical(requestTrace,error,totalStartedAt) : taskErrorDetails(error);
         pending.status = `第 ${index + 1} 张生成失败：${friendlyApiError(error)}` + (specialImageRequested(sourceNode) || requestTrace.dispatched ? " 未自动重复发送生成请求，若提交结果未知，请先在原渠道核对任务与用量。" : "");
         setNodeStatus(pending.id, pending.status);
+        showToast(pending.status, "error", 7000);
         if (!sourceNode._deferCanvasSave) await saveCanvasState();
       } finally {
         if (timeout) clearTimeout(timeout);
