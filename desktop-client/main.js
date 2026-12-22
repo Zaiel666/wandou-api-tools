@@ -188,7 +188,7 @@ function setDesktopTheme(theme) {
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
     const dark = theme === "dark";
-    mainWindow.setBackgroundColor(dark ? "#101211" : "#ffffff");
+    mainWindow.setBackgroundColor(dark ? "#11131E" : "#F6F7F9");
     mainWindow.setTitleBarOverlay({ color: dark ? "#0B0E18" : "#ffffff", symbolColor: dark ? "#E6E8F0" : "#191B26", height: 40 });
   }
   for (const contents of webContents.getAllWebContents()) {
@@ -1510,7 +1510,7 @@ function createWindow() {
     minWidth: 980,
     minHeight: 680,
     show: false,
-    backgroundColor: initialDarkTheme ? "#101211" : "#ffffff",
+    backgroundColor: initialDarkTheme ? "#11131E" : "#F6F7F9",
     title: APP_NAME,
     icon: getIconPath(),
     autoHideMenuBar: true,

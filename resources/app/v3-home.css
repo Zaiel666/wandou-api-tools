@@ -21,9 +21,9 @@ body.home-test-page{color:rgb(var(--wd-on-background));background:rgb(var(--wd-b
 /* The four original posters are 1536 × 1024. Cover and hover zoom both crop artwork. */
 #workbench #hero{height:auto;aspect-ratio:3/2}
 #hero #hero-img{object-fit:contain;transform:none}
-#workbench div:has(> #global-search){width:316px}
-#workbench #global-search{padding-right:68px}
-#hero-dots button{transition-property:background-color;width:6px;height:6px;background:rgb(var(--wd-outline));position:relative}
+#workbench div:has(> #global-search){width:clamp(180px,26vw,316px);min-width:0}
+#workbench #global-search{padding-right:68px;min-width:0}
+#hero-dots button{transition:background-color 120ms ease-out,transform 120ms ease-out;width:6px;height:6px;background:rgb(var(--wd-outline));position:relative}
 #hero-dots button[aria-pressed=true]{width:24px;background:rgb(var(--wd-primary))}
 #hero-dots button::before{content:"";position:absolute;inset:-8px -2px}
 #recent-projects>a>div:first-child{display:grid;place-items:center;color:rgb(var(--wd-on-surface-variant))}
@@ -41,6 +41,6 @@ body>[role=dialog]>div{max-height:calc(100dvh - 32px);overflow:auto;overscroll-b
 .api-secret-toggle svg {fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
 .api-secret-toggle .eye-off-icon,.api-secret-toggle[aria-pressed=true] .eye-icon{display:none}
 .api-secret-toggle[aria-pressed=true] .eye-off-icon{display:block}
-@media(max-width:1023px){#workbench>aside{display:flex}#global-search{min-width:0}#global-search:placeholder-shown{text-overflow:ellipsis}}
-@media(max-width:760px){#workbench{overflow:auto}#workbench>div{min-width:528px}}
-@media(prefers-reduced-motion:reduce){.ticker-track{animation:none}#hero-img{transition:none;transform:none}}
+@media(max-width:1023px){#workbench>aside{display:flex;width:clamp(184px,22vw,220px);min-width:184px}#global-search{min-width:0}#global-search:placeholder-shown{text-overflow:ellipsis}}
+@media(max-width:760px){#workbench{overflow-x:hidden;overflow-y:auto}#workbench>aside{width:176px;min-width:176px}#workbench>div{min-width:0;flex:1 1 auto}}
+@media(prefers-reduced-motion:reduce){.ticker-track{animation:none}#hero-img,#hero-dots button{transition:none;transform:none}}

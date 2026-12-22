@@ -15,8 +15,8 @@ using System.Web.Script.Serialization;
 
 [assembly: AssemblyTitle("豌豆工作站安装程序")]
 [assembly: AssemblyProduct("豌豆工作站")]
-[assembly: AssemblyVersion("3.0.3.0")]
-[assembly: AssemblyFileVersion("3.0.3.0")]
+[assembly: AssemblyVersion("3.0.4.0")]
+[assembly: AssemblyFileVersion("3.0.4.0")]
 public static class LocalInstallerCore {
     public static void EnableLongPaths(){
         AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling",false);
@@ -88,16 +88,48 @@ public static class LocalInstallerCore {
         }
     }
 
+    static Form ShowSplash(out Action<int> updateProgress,out Action closeSplash){
+        Form form=null;
+        var ready=new ManualResetEventSlim(false);
+        int pct=0;
+        var ui=new Thread(()=>{
+            Application.EnableVisualStyles();
+            form=new Form{FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.CenterScreen,
+                Text="豌豆工作站安装程序",AutoScaleMode=AutoScaleMode.None,BackColor=ColorTranslator.FromHtml("#F0F2F7")};
+            float dpi;using(var g=form.CreateGraphics())dpi=Math.Max(1f,g.DpiX/96f);
+            Func<int,int> S=px=>(int)Math.Round(px*dpi);
+            form.ClientSize=new Size(S(420),S(156));
+            var title=new Label{Text="豌豆工作站 · 正在准备安装向导",Left=S(24),Top=S(26),Width=S(372),Height=S(28),
+                Font=new Font("Microsoft YaHei UI",S(15),FontStyle.Bold,GraphicsUnit.Pixel),ForeColor=ColorTranslator.FromHtml("#191B26"),TextAlign=ContentAlignment.MiddleCenter};
+            var status=new Label{Text="正在校验安装包完整性...",Left=S(24),Top=S(64),Width=S(372),Height=S(22),
+                Font=new Font("Microsoft YaHei UI",S(12),FontStyle.Regular,GraphicsUnit.Pixel),ForeColor=ColorTranslator.FromHtml("#454839"),TextAlign=ContentAlignment.MiddleCenter};
+            var bar=new ProgressBar{Left=S(40),Top=S(102),Width=S(340),Height=S(12),Minimum=0,Maximum=100,Value=0,Style=ProgressBarStyle.Continuous};
+            var timer=new System.Windows.Forms.Timer{Interval=60};
+            timer.Tick+=(o,e)=>{int v=Math.Max(0,Math.Min(100,Volatile.Read(ref pct)));if(bar.Value!=v)bar.Value=v;status.Text=v>0?("正在准备安装环境 "+v+"%"):"正在校验安装包完整性...";};
+            form.Controls.AddRange(new Control[]{title,status,bar});
+            form.Shown+=(o,e)=>{timer.Start();ready.Set();};
+            form.FormClosed+=(o,e)=>{timer.Stop();timer.Dispose();};
+            Application.Run(form);
+        });
+        ui.SetApartmentState(ApartmentState.STA);ui.IsBackground=true;ui.Start();
+        ready.Wait(2000);
+        updateProgress=p=>Volatile.Write(ref pct,p);
+        closeSplash=()=>{try{if(form!=null&&!form.IsDisposed)form.BeginInvoke(new Action(()=>form.Close()));}catch{}};
+        return form;
+    }
+
     [STAThread]
     public static int Main(){
         EnableLongPaths();
         string work=Path.Combine(Path.GetTempPath(),"wd-installer-"+Guid.NewGuid().ToString("N"));
         string program=Path.Combine(work,"program");
         string list=Path.Combine(work,"hashes.txt");
+        Action<int> setPct;Action closeSplash;
+        ShowSplash(out setPct,out closeSplash);
         try{
             Directory.CreateDirectory(work);
             var asm=Assembly.GetExecutingAssembly();
-            using(var input=asm.GetManifestResourceStream("wandou.package.zip"))Install(input,program,p=>{},dir=>{});
+            using(var input=asm.GetManifestResourceStream("wandou.package.zip"))Install(input,program,setPct,dir=>{});
             using(var table=asm.GetManifestResourceStream("hashes.txt"))
             using(var file=File.Open(list,FileMode.CreateNew,FileAccess.Write)){table.CopyTo(file);}
             string hash;
@@ -105,8 +137,9 @@ public static class LocalInstallerCore {
             var info=new ProcessStartInfo(Path.Combine(program,"豌豆工作站.exe"),"--wandou-installer --check-list="+hash);
             info.WorkingDirectory=program;info.UseShellExecute=false;
             info.EnvironmentVariables.Remove("ELECTRON_RUN_AS_NODE");
+            closeSplash();
             using(var child=Process.Start(info)){child.WaitForExit();return child.ExitCode;}
-        }catch(Exception e){MessageBox.Show(e.Message,"豌豆工作站 · 安装未完成",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
+        }catch(Exception e){closeSplash();MessageBox.Show(e.Message,"豌豆工作站 · 安装未完成",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
         finally{
             // Delete only files in our verified embedded file list at this random path.
             try{

@@ -174,8 +174,8 @@ body.home-page .tool-section[data-home-section] > h2 {
   border: 1px solid var(--fg-line) !important;
   background: var(--fg-surface) !important;
   box-shadow: inset 0 1px 0 var(--fg-edge), var(--fg-shadow) !important;
-  -webkit-backdrop-filter: blur(var(--fg-blur)) saturate(150%);
-  backdrop-filter: blur(var(--fg-blur)) saturate(150%);
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .home-topbar,
@@ -252,8 +252,8 @@ body.home-page .tool-section[data-home-section] > h2 {
   border-radius: var(--fg-radius-lg) !important;
   background: var(--fg-surface) !important;
   box-shadow: inset 0 1px 0 var(--fg-edge), var(--fg-shadow-sm) !important;
-  -webkit-backdrop-filter: blur(var(--fg-blur)) saturate(145%);
-  backdrop-filter: blur(var(--fg-blur)) saturate(145%);
+  backdrop-filter: none;
+  backdrop-filter: none;
   transition:
     transform var(--fg-base) var(--fg-ease-out),
     border-color var(--fg-fast) var(--fg-ease-out),
@@ -322,8 +322,8 @@ body.dark-theme .toolbar {
   border-color: var(--fg-line) !important;
   background: var(--fg-surface) !important;
   box-shadow: inset 0 1px 0 var(--fg-edge), var(--fg-shadow) !important;
-  -webkit-backdrop-filter: blur(var(--fg-blur)) saturate(150%);
-  backdrop-filter: blur(var(--fg-blur)) saturate(150%);
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 body.light-theme .card,
@@ -394,8 +394,8 @@ body.node-canvas-page .prompt-refine-panel {
   border-color: var(--fg-line) !important;
   background: rgba(255, 255, 255, 0.94) !important;
   box-shadow: inset 0 1px 0 #fff, 0 12px 32px rgba(35, 43, 39, 0.08) !important;
-  -webkit-backdrop-filter: blur(var(--fg-blur)) saturate(145%);
-  backdrop-filter: blur(var(--fg-blur)) saturate(145%);
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 body.node-canvas-page .tool-group {
@@ -440,8 +440,8 @@ body.node-canvas-page.dark-theme .canvas-wrap {
 body.node-canvas-page .canvas,
 body.node-canvas-page .node,
 body.node-canvas-page .node * {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 body.node-canvas-page .node {
@@ -584,8 +584,8 @@ body.node-canvas-page :is(
   border-color: var(--fg-line) !important;
   background: var(--fg-surface-strong) !important;
   box-shadow: 0 1px 3px rgba(18, 63, 35, 0.05) !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 body.node-canvas-page :is(
@@ -806,8 +806,8 @@ body:has(.mindmap-panel) .mobile-tab-bar {
   border-color: var(--fg-line) !important;
   background: var(--fg-surface) !important;
   box-shadow: inset 0 1px 0 var(--fg-edge), var(--fg-shadow) !important;
-  -webkit-backdrop-filter: blur(var(--fg-blur)) saturate(145%);
-  backdrop-filter: blur(var(--fg-blur)) saturate(145%);
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 body:has(.mindmap-panel) .editor-panel,
@@ -861,8 +861,8 @@ body:has(.news-area) .toast {
   border-color: var(--fg-line) !important;
   background: var(--fg-surface) !important;
   box-shadow: inset 0 1px 0 var(--fg-edge), var(--fg-shadow) !important;
-  -webkit-backdrop-filter: blur(var(--fg-blur)) saturate(145%);
-  backdrop-filter: blur(var(--fg-blur)) saturate(145%);
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 body:has(.news-area) .hero {
@@ -919,8 +919,8 @@ html[data-wd-theme] .wd-operation-guide {
   border-color: var(--fg-line) !important;
   background: var(--fg-surface) !important;
   box-shadow: inset 0 1px 0 var(--fg-edge), var(--fg-shadow) !important;
-  -webkit-backdrop-filter: blur(var(--fg-blur)) saturate(145%);
-  backdrop-filter: blur(var(--fg-blur)) saturate(145%);
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 html[data-wd-theme] .task-card-wrapper > .relative > .relative {
@@ -1052,8 +1052,8 @@ html[data-wd-theme] header {
   background: var(--wd-header-bg) !important;
   border-color: var(--wd-border) !important;
   box-shadow: 0 8px 24px rgba(35, 43, 39, 0.06) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
-  backdrop-filter: blur(20px) saturate(150%) !important;
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 html[data-wd-theme] header :is(h1, h2, a, button, span) {
@@ -1082,8 +1082,8 @@ html[data-wd-theme] .fixed[class*="bottom"] > div {
   border: 1px solid var(--wd-border) !important;
   border-radius: var(--fg-radius-lg) !important;
   box-shadow: inset 0 1px 0 var(--fg-edge), var(--wd-shadow) !important;
-  -webkit-backdrop-filter: blur(30px) saturate(150%) !important;
-  backdrop-filter: blur(30px) saturate(150%) !important;
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 html[data-wd-theme] .fixed[class*="bottom"] :is(
@@ -1115,8 +1115,8 @@ html[data-wd-theme] :is(
   border-color: var(--wd-border) !important;
   border-radius: var(--fg-radius-md) !important;
   box-shadow: var(--wd-shadow) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
-  backdrop-filter: blur(24px) saturate(150%) !important;
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 html[data-wd-theme] :is(
@@ -1336,8 +1336,8 @@ body.project-hub-page .toolbar {
   border-top-color: var(--line) !important;
   border-radius: 20px !important;
   background: color-mix(in srgb, var(--panel) 82%, transparent) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  backdrop-filter: blur(28px) saturate(150%);
+  backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: var(--fg-shadow-sm) !important;
 }
 
@@ -1408,7 +1408,7 @@ body.project-hub-page.dark-theme .card {
   body.project-hub-page .toolbar,
   body.project-hub-page .card {
     background: var(--panel) !important;
-    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     backdrop-filter: none;
   }
 }
@@ -1421,30 +1421,14 @@ body.project-hub-page.dark-theme .card {
 }
 
 /* Accessibility fallbacks */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .home-topbar,
-  .keyword-topbar,
-  .upscale-topbar,
-  .png-header,
-  .hero.topbar,
-  .toolbar,
-  .home-nav,
-  .module-card,
-  .panel,
-  body:has(.canvas-wrap) .sidebar,
-  body:has(.mindmap-panel) .header,
-  body:has(.mindmap-panel) .editor-panel,
-  body:has(.mindmap-panel) .mindmap-panel,
-  body:has(.news-area) .topbar,
-  body:has(.news-area) .news-card {
-    background: var(--fg-surface-solid) !important;
+@supports not ((backdrop-filter: none;
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
   * {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
+    backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   .home-topbar,
@@ -1505,8 +1489,8 @@ body.project-hub-page.dark-theme .card {
   body:has(.news-area) .news-card {
     border: 1px solid currentColor !important;
     background: var(--fg-surface-solid) !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
+    backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
@@ -1606,8 +1590,8 @@ body.home-page .module-card {
   border-color: var(--wd-neutral-border) !important;
   background: var(--wd-neutral-surface) !important;
   box-shadow: var(--wd-shadow-card) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 [data-theme="dark"] body.home-page .home-topbar,
@@ -1722,8 +1706,8 @@ body.project-hub-page .card {
   border-color: var(--wd-neutral-border) !important;
   background: var(--wd-neutral-surface) !important;
   box-shadow: var(--wd-shadow-card) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 body.project-hub-page :is(.button, .icon-button, .search, select) {
@@ -1804,8 +1788,8 @@ body.node-canvas-page.dark-theme :is(.sidebar, .top-controls, .project-hub-butto
   border-color: var(--wd-neutral-border) !important;
   background: var(--wd-neutral-surface) !important;
   box-shadow: var(--wd-shadow-card) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 body.node-canvas-page .tool-group,

@@ -6,7 +6,7 @@ class TransferError extends Error { constructor(message){super(message);this.nam
 function stop(reader,reason){try{Promise.resolve(reader?.cancel(reason)).catch(()=>{});}catch{}}
 const strongEtag=value=>typeof value==='string'&&value.length<=512&&/^"[\x21\x23-\x7e\x80-\xff]*"$/.test(value);
 async function fileHash(file){const hash=crypto.createHash('sha256');for await(const c of nativeFs.createReadStream(file))hash.update(c);return hash.digest('hex');}
-async function download({url,destination,expectedSha256,fetchResponse,maxBytes=1024*1024*1024,idleMs=60000,totalMs=DEFAULT_TOTAL_MS,maxAttempts=3,onProgress=()=>{},signal}){
+async function download({url,destination,expectedSha256,fetchResponse,maxBytes=1024*1024*1024,idleMs=60000,totalMs=DEFAULT_TOTAL_MS,maxAttempts=5,onProgress=()=>{},signal}){
  if(!/^[a-f0-9]{64}$/.test(expectedSha256||''))throw Error('必须先取得可信 SHA256');
  if(!Number.isSafeInteger(maxAttempts)||maxAttempts<1||maxAttempts>5||!Number.isSafeInteger(idleMs)||idleMs<1||!Number.isSafeInteger(totalMs)||totalMs<1)throw Error('续传设置无效');
  const partial=destination+'.partial-'+crypto.randomBytes(8).toString('hex'),deadline=Date.now()+totalMs;let handle,total=0,size=null,etag=null,published=false,attempt=0;
@@ -44,7 +44,14 @@ async function download({url,destination,expectedSha256,fetchResponse,maxBytes=1
    }catch(error){
     stop(reader,error);if(!controller.signal.aborted)controller.abort(error);
     if(signal?.aborted)throw Error('更新下载已取消，原程序未被替换');
-    if(!(error instanceof TransferError)||attempt>=maxAttempts||Date.now()>=deadline||total>0&&(!etag||size===null))throw error;
+    if(!(error instanceof TransferError)||attempt>=maxAttempts||Date.now()>=deadline)throw error;
+    if(total>0&&(!etag||size===null)){
+     total=0;size=null;etag=null;
+     await handle.close();handle=null;
+     await fs.unlink(partial);
+     handle=await fs.open(partial,'wx');
+     onProgress({bytes:0,total:0,attempt});
+    }
    }finally{signal?.removeEventListener('abort',cancel);clearTimeout(idleTimer);clearTimeout(deadlineTimer);}
   }
   if(signal?.aborted)throw Error('更新下载已取消，原程序未被替换');

@@ -88,6 +88,13 @@ internal static class StudioUpdate {
             UpdateWindow.Backup(total,backupSize);
         }
     }
+    static readonly HashSet<string> SkipDirs=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
+        "Cache","Code Cache","GPUCache","DawnCache","DawnGraphiteCache","DawnWebGPUCache","GrShaderCache","ShaderCache",
+        "Crashpad","Service Worker","blob_storage","export-artifacts","media","blobs","temp","tmp"
+    };
+    static bool ShouldSkipDir(string name,bool program){
+        return !program && SkipDirs.Contains(name);
+    }
     static void Snapshot(string from,string to,bool program){
         if(!from.StartsWith(@"\\?\"))from=@"\\?\"+from;
         if(!to.StartsWith(@"\\?\"))to=@"\\?\"+to;
@@ -98,7 +105,11 @@ internal static class StudioUpdate {
             if(program && File.Exists(dest))continue;
             Copy(file,dest);
         }
-        foreach(var child in Directory.EnumerateDirectories(from))Snapshot(child,P.Combine(to,P.GetFileName(child)),program);
+        foreach(var child in Directory.EnumerateDirectories(from)){
+            var childName=P.GetFileName(child);
+            if(ShouldSkipDir(childName,program))continue;
+            Snapshot(child,P.Combine(to,childName),program);
+        }
     }
     static long backupSize;
     static long Measure(string path){
@@ -108,7 +119,10 @@ internal static class StudioUpdate {
         foreach(var f in Directory.EnumerateFiles(path)){
             Ordinary(f);bytes+=new FileInfo(f).Length;
         }
-        foreach(var d in Directory.EnumerateDirectories(path))bytes+=Measure(d);
+        foreach(var d in Directory.EnumerateDirectories(path)){
+            if(ShouldSkipDir(P.GetFileName(d),false))continue;
+            bytes+=Measure(d);
+        }
         return bytes;
     }
     static void Extract(Stream stream){
@@ -242,8 +256,13 @@ internal static class StudioUpdate {
 #if BRIDGE
             // The early 3.0 builds have no installer IPC. Use a self-contained
             // transition with the same transaction and a fixed payload digest.
-            var path=values.Length==1?values[0]:P.Combine(@"D:\AI\Apps\豌豆工作站",normal);
-            if(values.Length==0&&!File.Exists(path)){
+            var candidates=new[]{
+                P.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","豌豆工作站",normal),
+                P.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"豌豆工作站",normal),
+                P.Combine(@"D:\AI\Apps\豌豆工作站",normal)
+            };
+            var path=values.Length==1?values[0]:Array.Find(candidates,File.Exists);
+            if(String.IsNullOrEmpty(path)||!File.Exists(path)){
                 using(var file=new OpenFileDialog{Title="选择原来的豌豆工作站",Filter="豌豆工作站|豌豆工作站.exe;豌豆AI工具.exe"}){
                     if(file.ShowDialog()!=DialogResult.OK)return 0;
                     path=file.FileName;
@@ -255,8 +274,13 @@ internal static class StudioUpdate {
             var marker=P.Combine(roaming,".wandou-studio-root-v3");
             if(exe==portable)root=P.Combine(P.GetDirectoryName(install),"豌豆工作站3.0");
             else if(File.Exists(location))root=(string)Config(location)["root"];
-            else if(Read(marker)=="local")root=P.Combine(roaming,"豌豆工作站3.0");
-            else {Need(Read(marker)=="D","无法识别原保存位置。");root=@"D:\AI\Data\豌豆工作站3.0";}
+            else if(File.Exists(marker)){
+                var m=Read(marker).Trim();
+                if(m=="local")root=P.Combine(roaming,"豌豆工作站3.0");
+                else if(m=="D")root=@"D:\AI\Data\豌豆工作站3.0";
+                else if(Directory.Exists(m))root=m;
+                else Need(false,"无法识别原保存位置。");
+            }else Need(false,"未找到工作站数据位置配置。");
             library=CurrentLibrary();target="__TARGET__";expected="__ZIP_HASH__";
             CheckClosed();
             using(var package=Assembly.GetExecutingAssembly().GetManifestResourceStream("studio.zip"))Run(package);
@@ -310,7 +334,13 @@ internal sealed class UpdateWindow : System.Windows.Forms.Form {
     static System.Drawing.Image logo;
     readonly System.Windows.Forms.Timer refresh;
     readonly System.Windows.Forms.Button done;
+    readonly float dpi;
     bool closing;
+    int S(int px){return (int)Math.Round(px*dpi);}
+    protected override void WndProc(ref Message m){
+        base.WndProc(ref m);
+        if(m.Msg==0x84 && (int)m.Result==1)m.Result=(IntPtr)2; // Allow dragging frameless window
+    }
     static System.Drawing.Color Hex(string value){return System.Drawing.ColorTranslator.FromHtml(value);}
     static System.Drawing.Color C(string light,string night){return Hex(dark?night:light);}
     public static void Begin(string root,string install,string versions) {
@@ -350,16 +380,18 @@ internal sealed class UpdateWindow : System.Windows.Forms.Form {
     UpdateWindow(){
         FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;
         Text="豌豆工作站 · 自动更新中心";AutoScaleMode=AutoScaleMode.None;
-        ClientSize=new System.Drawing.Size(540,310);DoubleBuffered=true;
-        using(var s=Box(0,0,540,310,20))Region=new System.Drawing.Region(s);
+        using(var g=CreateGraphics())dpi=Math.Max(1f,g.DpiX/96f);
+        ClientSize=new System.Drawing.Size(S(540),S(310));DoubleBuffered=true;
+        using(var s=Box(0,0,S(540),S(310),S(20)))Region=new System.Drawing.Region(s);
         BackColor=C("#F0F2F7","#191B26");
-        done=new Button{Text="确定",Left=436,Top=253,Width=80,Height=36,FlatStyle=FlatStyle.Flat,
-           ForeColor=C("#122900","#151F00"),BackColor=C("#8CE248","#C9EB76"),Visible=false};
+        done=new Button{Text="确定",Left=S(436),Top=S(253),Width=S(80),Height=S(36),FlatStyle=FlatStyle.Flat,
+           Font=new System.Drawing.Font("Microsoft YaHei UI",S(13),System.Drawing.FontStyle.Bold,System.Drawing.GraphicsUnit.Pixel),
+           ForeColor=C("#122900","#151F00"),BackColor=C("#8CE248","#C9EB76"),Visible=false,Cursor=Cursors.Hand};
         done.FlatAppearance.BorderSize=0;
-        using(var s=Box(0,0,80,36,8))done.Region=new System.Drawing.Region(s);
+        using(var s=Box(0,0,S(80),S(36),S(8)))done.Region=new System.Drawing.Region(s);
         done.Click+=(o,e)=>{closing=true;Close();};Controls.Add(done);
         FormClosing+=(o,e)=>{if(!closing&&!finished&&error.Length==0)e.Cancel=true;};
-        refresh=new System.Windows.Forms.Timer{Interval=100};
+        refresh=new System.Windows.Forms.Timer{Interval=16};
         refresh.Tick+=(o,e)=>{
             if(finished){refresh.Stop();closing=true;Close();return;}
             if(error.Length>0 && !done.Visible){done.Visible=true;AcceptButton=done;done.Focus();}
@@ -373,25 +405,26 @@ internal sealed class UpdateWindow : System.Windows.Forms.Form {
     }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
         var ink=C("#191B26","#E6E8F0");var subtle=C("#454839","#A9AAB9");
         var line=C("#D5DAE5","#2E303C");var mark=C("#236E12","#C9EB76");
         var accent=C("#8CE248","#C9EB76");var rail=C("#D5DAE5","#323440");
         Action<int,int,int,int,int,System.Drawing.Color> fill=(x,y,w,h,r,c)=>{
-            using(var b=new System.Drawing.SolidBrush(c))using(var s=Box(x,y,w,h,r))g.FillPath(b,s);
+            using(var b=new System.Drawing.SolidBrush(c))using(var s=Box(S(x),S(y),S(w),S(h),S(r)))g.FillPath(b,s);
         };
         Action<string,int,int,int,int,int,System.Drawing.Color> label=(s,x,y,w,h,sz,c)=>{
-            using(var font=new System.Drawing.Font("Microsoft YaHei UI",sz,sz>=16?System.Drawing.FontStyle.Bold:System.Drawing.FontStyle.Regular,System.Drawing.GraphicsUnit.Pixel))
-            TextRenderer.DrawText(g,s,font,new System.Drawing.Rectangle(x,y,w,h),c,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.WordBreak|TextFormatFlags.EndEllipsis);
+            using(var font=new System.Drawing.Font("Microsoft YaHei UI",S(sz),sz>=16?System.Drawing.FontStyle.Bold:System.Drawing.FontStyle.Regular,System.Drawing.GraphicsUnit.Pixel))
+            TextRenderer.DrawText(g,s,font,new System.Drawing.Rectangle(S(x),S(y),S(w),S(h)),c,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.WordBreak|TextFormatFlags.EndEllipsis);
         };
-        using(var pen=new System.Drawing.Pen(line)){
-            using(var outline=Box(0,0,539,309,20))g.DrawPath(pen,outline);
-            g.DrawLine(pen,24,62,516,62);
+        using(var pen=new System.Drawing.Pen(line,Math.Max(1f,dpi))){
+            using(var outline=Box(0,0,S(540)-1,S(310)-1,S(20)))g.DrawPath(pen,outline);
+            g.DrawLine(pen,S(24),S(62),S(516),S(62));
         }
-        using(var pen=new System.Drawing.Pen(mark,1.7f)){
-            using(var s=Box(28,27,13,19,2))g.DrawPath(pen,s);
-            g.DrawLine(pen,34,30,34,39);g.DrawLine(pen,31,36,34,39);g.DrawLine(pen,34,39,37,36);
+        using(var pen=new System.Drawing.Pen(mark,1.7f*dpi)){
+            using(var s=Box(S(28),S(27),S(13),S(19),S(2)))g.DrawPath(pen,s);
+            g.DrawLine(pen,S(34),S(30),S(34),S(39));g.DrawLine(pen,S(31),S(36),S(34),S(39));g.DrawLine(pen,S(34),S(39),S(37),S(36));
         }
-        label("自动更新中心",42,21,140,30,18,ink);
+        label("自动更新中心",42,21,150,30,18,ink);
         if(!String.IsNullOrEmpty(version)){
             fill(340,25,175,24,12,rail);label(version,341,25,173,24,12,subtle);
         }
@@ -400,7 +433,7 @@ internal sealed class UpdateWindow : System.Windows.Forms.Form {
             label("更新提示",42,96,456,32,16,C("#BA1A1A","#FFB4AB"));
             label(error,42,130,456,90,13,ink);return;
         }
-        if(logo!=null)g.DrawImage(logo,246,105,48,48);
+        if(logo!=null)g.DrawImage(logo,S(246),S(105),S(48),S(48));
         label(headline,40,161,460,30,16,ink);
         long bytes=Interlocked.Read(ref size),saved=Interlocked.Read(ref copied);
         fill(142,207,256,8,4,rail);
