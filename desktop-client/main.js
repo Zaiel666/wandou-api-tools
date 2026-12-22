@@ -1324,7 +1324,7 @@ function isPortalPage(raw) {
 let portalSession;
 function getPortalSession() {
   if (portalSession) return portalSession;
-  portalSession = session.fromPartition('wandou-v3-portal');
+  portalSession = session.fromPartition('persist:wandou-v3-portal');
   if (onlinePortal) portalSession.setProxy({mode:'direct'}).catch(()=>{});
   portalSession.setPermissionCheckHandler((_wc, name) => name === 'clipboard-sanitized-write');
   portalSession.setPermissionRequestHandler((_wc, name, respond) => respond(name === 'clipboard-sanitized-write'));

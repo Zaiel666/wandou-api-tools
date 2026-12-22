@@ -229,11 +229,13 @@
       editor.setSelectionRange(editor.value.length, editor.value.length);
     }
 
+    let promptEnhanceScheduled = false;
     function enhancePrompts(root) {
       const wraps = (root || document).querySelectorAll('.node.generator .prompt-field-wrap');
       for (const wrap of wraps) {
         const ta = wrap.querySelector('textarea.prompt-textarea');
         if (!ta) continue;
+        const nextText = Array.from(ta.value || '').length + ' 字';
         let tools = wrap.querySelector(':scope > .wd-prompt-tools');
         if (!tools) {
           tools = document.createElement('div');
@@ -248,21 +250,40 @@
           btn.addEventListener('click', e => { e.stopPropagation(); openPromptModal(ta); });
           const count = document.createElement('span');
           count.className = 'wd-prompt-count';
+          count.textContent = nextText;
           tools.append(btn, count);
           wrap.append(tools);
-          const updateCount = () => { count.textContent = Array.from(ta.value || '').length + ' 字'; };
+          const updateCount = () => {
+            const t = Array.from(ta.value || '').length + ' 字';
+            if (count.textContent !== t) count.textContent = t;
+          };
           ta.addEventListener('input', updateCount);
-          updateCount();
         } else {
           const count = tools.querySelector('.wd-prompt-count');
-          if (count) count.textContent = Array.from(ta.value || '').length + ' 字';
+          if (count && count.textContent !== nextText) count.textContent = nextText;
         }
       }
     }
-    const promptObs = new MutationObserver(() => enhancePrompts(document));
-    const stageEl = q('#nodesLayer') || q('.canvas-stage') || document.body;
+    function scheduleEnhancePrompts() {
+      if (promptEnhanceScheduled) return;
+      promptEnhanceScheduled = true;
+      requestAnimationFrame(() => {
+        promptEnhanceScheduled = false;
+        enhancePrompts(stageEl);
+      });
+    }
+    const stageEl = q('#canvas') || q('.canvas-wrap') || document.body;
+    const promptObs = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.target?.closest?.('.wd-prompt-tools')) continue;
+        if (r.addedNodes && r.addedNodes.length) {
+          scheduleEnhancePrompts();
+          return;
+        }
+      }
+    });
     promptObs.observe(stageEl, { childList: true, subtree: true });
-    enhancePrompts(document);
+    enhancePrompts(stageEl);
   }
   // Legacy boot decorates the toolbar and the director module after the
   // project opens. Listen at their two small mount points only.

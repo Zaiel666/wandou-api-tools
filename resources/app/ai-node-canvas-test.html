@@ -19584,14 +19584,14 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
           if (!sourceNode._deferCanvasSave) await saveCanvasState();
           return;
         }
-        if (!apiReturnedThisAttempt && requestTrace.definiteRejection && !specialImageRequested(sourceNode) && sourceNode.type === "generator" && !sourceNode._forceStandardApiSize && /size|dimension|resolution|尺寸|分辨率/i.test(String(error?.message || error))) {
+        if (!memberQuote && !apiReturnedThisAttempt && requestTrace.definiteRejection && !specialImageRequested(sourceNode) && sourceNode.type === "generator" && !sourceNode._forceStandardApiSize && /size|dimension|resolution|尺寸|分辨率/i.test(String(error?.message || error))) {
           clearTimeout(timeout);
           pending.pending = true;
           pending.status = `第 ${index + 1} 张的自定义尺寸不被当前接口接受，正在兼容生成并统一输出...`;
           setNodeStatus(pending.id, pending.status);
           return generateOneResult({ ...sourceNode, _forceStandardApiSize: true }, pending, index, targetSize, attempt);
         }
-        if (!requestTrace.blockRetry && !requestTrace.dispatched && !apiReturnedThisAttempt && !specialImageRequested(sourceNode) && (sourceNode.type === "generator" || sourceNode.type === "outpaint") && attempt < 3 && isRetryableGenerationError(error)) {
+        if (!memberQuote && !requestTrace.blockRetry && !requestTrace.dispatched && !apiReturnedThisAttempt && !specialImageRequested(sourceNode) && (sourceNode.type === "generator" || sourceNode.type === "outpaint") && attempt < 3 && isRetryableGenerationError(error)) {
           if (timeout) clearTimeout(timeout);
           pending.pending = true;
           pending.status = `第 ${index + 1} 张正在重试（${attempt}/2）...`;

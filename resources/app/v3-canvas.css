@@ -185,7 +185,7 @@ body.v3-canvas {
   & .node.generator .test-stepper {grid-template-columns:34px minmax(0,1fr) 34px}
   & .node.generator .prompt-composer-shell :is(.prompt-textarea,.prompt-token-overlay) {background:transparent;font-size:17px;line-height:1.6;height:176px !important;min-height:176px !important;max-height:176px !important;resize:none !important;overflow-y:auto !important;padding-bottom:36px !important}
   & .node.generator .prompt-field-wrap {position:relative;overflow:hidden !important}
-  & .node.generator .prompt-char-count, & .node.generator [data-prompt-count] {display:none !important}
+  & .node.generator .prompt-char-count, & .node.generator [data-prompt-count], & .node.generator .test-character-count {display:none !important}
   & .node.generator .wd-prompt-tools {position:absolute;right:10px;bottom:8px;z-index:5;display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 5px;border-radius:999px;background:color-mix(in srgb,var(--ui-surface) 92%,transparent);border:1px solid var(--ui-line);color:var(--ui-muted);font-size:12px;line-height:1;font-variant-numeric:tabular-nums}
   & .node.generator .wd-prompt-expand {display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--ui-text);cursor:pointer;transition:transform 120ms ease-out,background-color 120ms ease-out,color 120ms ease-out}
   & .node.generator .wd-prompt-expand:hover {transform:scale(1.1);background:color-mix(in srgb,var(--pea) 20%,transparent);color:var(--ui-green)}

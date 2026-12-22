@@ -446,7 +446,7 @@ function openTab({ url, title = "新标签页", pinned = false }) {
   const target = new URL(targetUrl);
   const portal = target.origin === "https://wandouwork.cn" || target.origin === "https://wandouwork.companion-hub.workers.dev" || target.origin === "http://127.0.0.1:39731" || target.origin === "http://127.0.0.1:39732";
   const web = portal || target.protocol === "https:";
-  if (portal) view.setAttribute("partition","wandou-v3-portal");
+  if (portal) view.setAttribute("partition","persist:wandou-v3-portal");
   view.addEventListener("focus", () => hideWebMenu());
   view.className = "view active";
   view.dataset.tabId = id;

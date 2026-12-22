@@ -15,8 +15,8 @@ using System.Web.Script.Serialization;
 
 [assembly: AssemblyTitle("豌豆工作站安装程序")]
 [assembly: AssemblyProduct("豌豆工作站")]
-[assembly: AssemblyVersion("3.0.6.0")]
-[assembly: AssemblyFileVersion("3.0.6.0")]
+[assembly: AssemblyVersion("3.0.7.0")]
+[assembly: AssemblyFileVersion("3.0.7.0")]
 public static class LocalInstallerCore {
     public static void EnableLongPaths(){
         AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling",false);
