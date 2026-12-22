@@ -18,7 +18,11 @@ body.home-test-page{color:rgb(var(--wd-on-background));background:rgb(var(--wd-b
 #nav-home:not([aria-current]) #nav-home-bar{visibility:hidden}
 #nav-skills-btn[aria-current],#nav-skill-manager[aria-current]{background:rgb(var(--wd-surface-container-high));color:rgb(var(--wd-secondary));font-weight:600}
 #hero-target {display:block;width:100%;height:100%}
-#hero-img{object-position:0 0;transform-origin:0 0}
+/* The four original posters are 1536 × 1024. Cover and hover zoom both crop artwork. */
+#workbench #hero{height:auto;aspect-ratio:3/2}
+#hero #hero-img{object-fit:contain;transform:none}
+#workbench div:has(> #global-search){width:316px}
+#workbench #global-search{padding-right:68px}
 #hero-dots button{transition-property:background-color;width:6px;height:6px;background:rgb(var(--wd-outline));position:relative}
 #hero-dots button[aria-pressed=true]{width:24px;background:rgb(var(--wd-primary))}
 #hero-dots button::before{content:"";position:absolute;inset:-8px -2px}

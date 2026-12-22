@@ -1340,11 +1340,26 @@ function applyPortalTheme(contents) {
 
 function configurePortalContents(contents) {
   const restrict = (event, url) => { if (!isPortalPage(url)) event.preventDefault(); };
-  contents.on('will-navigate', restrict);
+  // The admin session belongs in the system browser, never in the member profile.
+  function ownerHandoffAllowed() {
+    const from = contents.getURL();
+    return onlinePortal && portalOrigin === 'https://wandouwork.cn' && isPortalPage(from) &&
+      new URL(from).pathname === '/v3/u01.html';
+  }
+  contents.on('will-navigate', (event, url) => {
+    restrict(event, url);
+    if (url !== portalOrigin + '/v3/a01.html' || !ownerHandoffAllowed()) return;
+    void shell.openExternal('https://wandouwork.cn/admin').catch(() => {
+      if (!contents.isDestroyed()) void dialog.showMessageBox({type:'warning',message:'请在默认浏览器打开 wandouwork.cn/admin 进行管理员验证。'});
+    });
+  });
   contents.on('will-redirect', restrict);
   contents.setWindowOpenHandler(() => ({action:'deny'}));
   contents.on('dom-ready', () => {
     applyPortalTheme(contents);
+    if (ownerHandoffAllowed()) {
+      void contents.executeJavaScriptInIsolatedWorld(101, [{code:'document.documentElement.dataset.adminHandoff="1"; void 0'}]).catch(()=>{});
+    }
     // These two browser prototypes already draw a simulated desktop title bar.
     contents.insertCSS('body:is([data-page="d06"],[data-page="d18"]) > header { display:none !important; }').catch(() => {});
   });

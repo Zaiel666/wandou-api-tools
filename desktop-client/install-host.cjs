@@ -74,7 +74,7 @@ async function installFiles(links,update){
    try{
      await f.mkdir(folder,{recursive:true});const target=p.join(install,'豌豆工作站.exe');
      let file=p.join(folder,'豌豆工作站 3.0.lnk');
-     if(fs.existsSync(file)&&!eq(shell.readShortcutLink(file).target,target))file=p.join(folder,'豌豆工作站 3.0.1.lnk');
+     if(fs.existsSync(file)&&!eq(shell.readShortcutLink(file).target,target))file=p.join(folder,'豌豆工作站 3.0.2.lnk');
      if(fs.existsSync(file)&&!eq(shell.readShortcutLink(file).target,target))throw Error();
      if(!shell.writeShortcutLink(file,{target,cwd:install,icon:target,iconIndex:0,description:'豌豆工作站'}))throw Error();
    }catch{warnings.push('已有同名快捷方式或无法创建，请从安装位置打开。')}
