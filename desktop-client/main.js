@@ -10,10 +10,9 @@ protocol.registerSchemesAsPrivileged(['wandou-media','wandou-speech'].map(scheme
 app.on('will-quit', () => { canvasMediaProtocol.dispose(); canvasStandardMedia.dispose(); });
 require('./director-ipc.cjs')({app, ipcMain, getAppRoot});
 
-const APP_NAME = "豌豆工作站 3.0";
-// Applied to this Electron process only, before Chromium creates any sessions.
-// Result images, video and webview fetches can bypass the desktop API bridge.
-app.commandLine.appendSwitch('no-proxy-server');
+const APP_NAME = "豌豆工作站";
+// Do NOT disable proxy globally: the updater needs the system proxy to reach GitHub,
+// while directCanvasSession / portalSession / applicationSession explicitly set direct mode.
 const PORTABLE_RUNTIME_DIRECTORY = "程序文件";
 const TRUSTED_WEB_APPS = new Set(["wandou-video-workbench.netlify.app"]);
 const {portalOrigin,online:onlinePortal}=require('./update-v3.cjs');
@@ -1002,10 +1001,44 @@ async function latestCanvasBackupForGuard(payload) {
   return record ? { path: record.path, savedAt: record.savedAt, fingerprint: canvasBackupFingerprint(record.state) } : null;
 }
 
+let updateDirectSession = null;
+let updateProxySession = null;
+let preferredUpdateRoute = 'direct';
+async function getUpdateSessionByRoute(route) {
+  if (route === 'direct') {
+    if (!updateDirectSession) {
+      updateDirectSession = session.fromPartition('wandou-v3-updater-direct', { cache: false });
+      try { await updateDirectSession.setProxy({ mode: 'direct' }); } catch {}
+    }
+    return updateDirectSession;
+  }
+  if (!updateProxySession) {
+    updateProxySession = session.fromPartition('wandou-v3-updater-proxy', { cache: false });
+    try { await updateProxySession.setProxy({ mode: 'system' }); } catch {}
+  }
+  return updateProxySession;
+}
+
 async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
-  return require('./update-transport.cjs')({
-    net, session: getApplicationSession(), policy: require('./update-policy.cjs')(readClientConfig())
-  })(url, options, timeoutMs);
+  const routes = preferredUpdateRoute === 'system' ? ['system', 'direct'] : ['direct', 'system'];
+  const policy = require('./update-policy.cjs')(readClientConfig());
+  const transport = require('./update-transport.cjs');
+  let lastError;
+  for (let i = 0; i < routes.length; i++) {
+    const route = routes[i];
+    try {
+      const s = await getUpdateSessionByRoute(route);
+      // Fast probe timeout on first route so fallback to proxy happens quickly instead of stalling 2 minutes
+      const tryTimeout = i === 0 ? Math.min(timeoutMs, 8000) : timeoutMs;
+      const res = await transport({ net, session: s, policy })(url, options, tryTimeout);
+      preferredUpdateRoute = route;
+      return res;
+    } catch (err) {
+      if (options.signal?.aborted) throw err;
+      lastError = err;
+    }
+  }
+  throw lastError;
 }
 
 function normalizeUpdateInfo(release, currentVersion, assetName, checksumAssetName) {

@@ -16,8 +16,8 @@ using System.Web.Script.Serialization;
 
 [assembly: AssemblyTitle("豌豆工作站安装程序")]
 [assembly: AssemblyProduct("豌豆工作站")]
-[assembly: AssemblyVersion("3.0.8.0")]
-[assembly: AssemblyFileVersion("3.0.8.0")]
+[assembly: AssemblyVersion("3.0.9.0")]
+[assembly: AssemblyFileVersion("3.0.9.0")]
 
 public static class LocalInstallerCore {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -351,7 +351,7 @@ public static class LocalInstallerCore {
             lblTitle.MouseDown += drag;
 
             var lblVer = new Label {
-                Text = "v3.0.8", Left = S(350), Top = S(19), Width = S(72), Height = S(22),
+                Text = "v3.0.9", Left = S(350), Top = S(19), Width = S(72), Height = S(22),
                 Font = new Font("Consolas", S(12), FontStyle.Bold, GraphicsUnit.Pixel), ForeColor = pea, TextAlign = ContentAlignment.MiddleCenter
             };
             lblVer.MouseDown += drag;
