@@ -1,6 +1,6 @@
 // This private studio host shares the shipped image tools, never the user's node graph.
 async function bootPsStudio(){
-  document.title='指哪改哪（PS版） · 豌豆 AI';
+  document.title='指哪改哪（PS版） · 豌豆工作站';
   canvasRecoveryBlocked=true;
   applyGlobalTheme('dark');
   const frame=document.createElement('iframe');

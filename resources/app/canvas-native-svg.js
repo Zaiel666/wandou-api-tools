@@ -12,18 +12,7 @@ function nativeSvgModelSupported(model) {
 function nativeSvgFormatRowHtml(node) {
   if (node.type !== 'generator') return '';
   const busy=imageGenerationJobs.has(node.id)||vectorJobs.has(node.id);
-  const options=window.WandouImageOptions.render({...node, model:imageGenerationApiModel(node.model)}, {includeFormat:true, compact:true, localVectorAvailable:true, disabled:busy});
-  if (!nativeSvgRequested(node)) return options;
-  const method=svgOutputMethod(node), local=method!=='model', format=local?(node.vectorFormat||'svg'):'svg';
-  const supported=nativeSvgModelSupported(node.model);
-  const choice=(value,label,selected,unavailable=false)=>`<option value="${value}"${selected===value?' selected':''}${unavailable?' disabled':''}>${label}</option>`;
-  const fileTypes=local?(method==='trace'?['svg','ai','eps']:['svg','ai']):['svg'];
-  const lock=busy?' disabled':'';
-  return options+`<div class="vector-output-pair">
-    <div class="vector-choice"><span>输出方式</span><select aria-label="输出方式" data-vector-method${lock}>${choice('model','模型生成',method,!supported)}${choice('trace','本地颜色描摹',method)}${choice('preserve','本地嵌入原图',method)}</select></div>
-    <div class="vector-choice"><span>文件格式</span><select aria-label="文件格式" data-vector-file${fileTypes.length===1?' disabled':lock}>${fileTypes.map(f=>choice(f,f==='ai'?'AI（PDF 兼容）':f.toUpperCase(),format)).join('')}</select></div></div>
-    ${local?'<small class="vector-local-hint">使用第 1 张参考图，本地处理。'+(method==='preserve'?'文件中保留位图。':'按颜色生成可编辑路径。')+'</small>':''}
-    ${local && nodeExportRecord(node,'vector')?'<button type="button" data-vector-save>下载已转换文件</button>':''}`;
+  return window.WandouImageOptions.render({...node, model:imageGenerationApiModel(node.model)}, {includeFormat:true, compact:true, localVectorAvailable:true, disabled:busy});
 }
 function svgOutputMethod(node) {
   if (['trace','preserve'].includes(node.vectorMode)) return node.vectorMode;

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, shell, net, session, dialog, clipboard, ClipboardItem, nativeImage, protocol, webContents } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, shell, net, session, dialog, clipboard, ClipboardItem, nativeImage, protocol, webContents, safeStorage } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -1180,6 +1180,7 @@ async function checkForUpdates() {
     } else if (info && !info.available && !info.error) {
       void cleanupStaleUpdateCaches('');
     }
+    void getHotUpdater().checkAndStage();
     return info;
   }
   const channel = require('./safe-update-channel.cjs');
@@ -1367,8 +1368,37 @@ async function verifyWorkflowsForUpdate() {
   if (!report?.success || activeCanvasApiCount || activeDesktopExports.size) throw Error('工作流尚未安全保存或仍在生成、导出，已停止更新');
 }
 
-function getAppRoot() {
+const { createHotUpdater } = require('./hot-update.cjs');
+let hotUpdaterInstance = null;
+function getBundledAppRoot() {
   return app.isPackaged ? path.join(process.resourcesPath, "app") : path.resolve(__dirname, "..", "app");
+}
+function getHotUpdater() {
+  if (!hotUpdaterInstance) {
+    hotUpdaterInstance = createHotUpdater({
+      userDataDir: app.getPath('userData'),
+      bundledAppRoot: getBundledAppRoot(),
+      shellVersion: app.getVersion(),
+      portalFetch
+    });
+  }
+  return hotUpdaterInstance;
+}
+let hotUpdateBootScheduled = false;
+function getAppRoot() {
+  try {
+    if (app.isReady()) {
+      if (!hotUpdateBootScheduled) {
+        hotUpdateBootScheduled = true;
+        setTimeout(() => { void getHotUpdater().cleanupOldDirs(); void getHotUpdater().checkAndStage(); }, 12000);
+        setInterval(() => { void getHotUpdater().checkAndStage(); }, 30 * 60 * 1000);
+      }
+      return getHotUpdater().resolveAppRoot();
+    }
+    return getBundledAppRoot();
+  } catch {
+    return getBundledAppRoot();
+  }
 }
 function getAppEntryUrl() { return pathToFileURL(path.join(getAppRoot(), "homepage-test.html")).href; }
 function getIconPath() {
@@ -1420,7 +1450,7 @@ function sendTab(url, title) {
 
 function openAccountInBrowser() {
   void shell.openExternal(ACCOUNT_REGISTRATION_URL).catch(() => {
-    dialog.showErrorBox('豌豆 AI', '无法打开系统默认浏览器。可使用「复制注册网址」。');
+    dialog.showErrorBox(APP_NAME, '无法打开系统默认浏览器。可使用「复制注册网址」。');
   });
 }
 
@@ -1431,7 +1461,7 @@ function showAccountContextMenu(owner, editable = false) {
     { label: '在默认浏览器打开', click: openAccountInBrowser },
     { label: '复制注册网址', async click() {
       try { await clipboard.writeText(ACCOUNT_REGISTRATION_URL); }
-      catch { dialog.showErrorBox('豌豆 AI', '无法复制注册网址，请重试或在浏览器地址栏复制。'); }
+      catch { dialog.showErrorBox(APP_NAME, '无法复制注册网址，请重试或在浏览器地址栏复制。'); }
     } }
   ];
   if (editable) menuItems.unshift({role:'cut'}, {role:'copy'}, {role:'paste'}, {type:'separator'});
@@ -1442,7 +1472,7 @@ function openAccountWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const accountSession = getPortalSession();
   const window = new BrowserWindow({
-    parent: mainWindow, title: '豌豆 AI · 账户中心', width: 1050, height: 780, minWidth: 500, minHeight: 480,
+    parent: mainWindow, title: APP_NAME + ' · 账户中心', width: 1050, height: 780, minWidth: 500, minHeight: 480,
     autoHideMenuBar: true,
     webPreferences: {session:accountSession, nodeIntegration:false, contextIsolation:true, sandbox:true, webviewTag:false}
   });
@@ -1464,7 +1494,7 @@ function openAccountWindow() {
 
 // The preview serves only member pages in a separate, memory-only session.
 // Do not expand the general file / external URL policies to include loopback.
-const portalTimeout=onlinePortal?9000:2500;
+const portalTimeout=onlinePortal?18000:2500;
 const portalPage = /^(?:u(?:0[1236789]|10)|d(?:06|07|18))$/;
 function isPortalPage(raw) {
   try {
@@ -1473,11 +1503,105 @@ function isPortalPage(raw) {
     return url.origin === portalOrigin && !url.username && !url.password && !!match && portalPage.test(match[1]);
   } catch { return false; }
 }
-let portalSession;
+let portalSession, portalRoute = 'proxy', portalRouteProbed = false;
+function portalCookieBackupPath() {
+  return path.join(app.getPath('userData'), 'portal-session.bin');
+}
+function savePortalSessionBackup(cookieObj) {
+  try {
+    if (!cookieObj?.value || !Number.isFinite(cookieObj.expirationDate) ||
+        cookieObj.expirationDate <= Date.now()/1000 || !safeStorage.isEncryptionAvailable()) {
+      clearPortalSessionBackup();
+      return;
+    }
+    const payload = JSON.stringify({ value: cookieObj.value, expirationDate: cookieObj.expirationDate });
+    const data = safeStorage.encryptString(payload);
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    const file = portalCookieBackupPath();
+    fs.writeFileSync(file + '.tmp', data, {mode:0o600});
+    fs.renameSync(file + '.tmp', file);
+  } catch {}
+}
+function clearPortalSessionBackup() {
+  try { fs.unlinkSync(portalCookieBackupPath()); } catch {}
+}
+async function restorePortalSessionIfMissing(sess) {
+  try {
+    if (!onlinePortal) return;
+    const existing = await sess.cookies.get({ url: portalOrigin, name: '__Host-wd_ai_session' });
+    if (existing && existing.length && existing[0].value) {
+      savePortalSessionBackup(existing[0]);
+      return;
+    }
+    const file = portalCookieBackupPath();
+    if (!fs.existsSync(file) || !safeStorage.isEncryptionAvailable()) return;
+    const raw = fs.readFileSync(file);
+    const text = safeStorage.decryptString(raw);
+    const saved = JSON.parse(text);
+    if (!saved?.value || !Number.isFinite(saved.expirationDate) || saved.expirationDate <= Date.now()/1000) {
+      clearPortalSessionBackup();
+      return;
+    }
+    await sess.cookies.set({
+      url: portalOrigin,
+      name: '__Host-wd_ai_session',
+      value: saved.value,
+      path: '/',
+      secure: true,
+      httpOnly: true,
+      sameSite: 'strict',
+      expirationDate: saved.expirationDate
+    });
+    await sess.cookies.flushStore();
+  } catch {}
+}
+let portalRestorePromise = null;
+async function switchPortalRoute(next) {
+  if (!onlinePortal || !portalSession) return;
+  if (portalRoute === next) return;
+  portalRoute = next;
+  try { await portalSession.setProxy({ mode: next === 'proxy' ? 'system' : 'direct' }); } catch {}
+}
+async function portalFetch(route, init = {}) {
+  const s = getPortalSession();
+  if (portalRestorePromise) await portalRestorePromise;
+  const url = portalOrigin + route;
+  if (!onlinePortal) return s.fetch(url, init);
+  try {
+    return await s.fetch(url, init);
+  } catch (firstErr) {
+    // Only reads and same-order lookups may change route. The order client owns confirmation recovery.
+    if (init.signal?.aborted || (!['GET','HEAD'].includes((init.method || 'GET').toUpperCase()) &&
+        route !== '/api/v3/canvas/status')) throw firstErr;
+    const alt = portalRoute === 'direct' ? 'proxy' : 'direct';
+    await switchPortalRoute(alt);
+    try {
+      return await s.fetch(url, { ...init, signal: init.signal || AbortSignal.timeout(portalTimeout) });
+    } catch {
+      throw firstErr;
+    }
+  }
+}
 function getPortalSession() {
   if (portalSession) return portalSession;
   portalSession = session.fromPartition('persist:wandou-v3-portal');
-  if (onlinePortal) portalSession.setProxy({mode:'direct'}).catch(()=>{});
+  if (onlinePortal) {
+    // Prefer system proxy first (if user has proxy enabled, Cloudflare is 10x faster;
+    // if no proxy is configured, Electron 'system' mode automatically goes direct!).
+    portalSession.setProxy({ mode: 'system' }).catch(() => {});
+    portalRestorePromise = restorePortalSessionIfMissing(portalSession).catch(() => {});
+    portalSession.cookies.on('changed', (_event, cookie, cause, removed) => {
+      if (cookie?.name !== '__Host-wd_ai_session') return;
+      if (removed && ['explicit','expired','expired-overwrite'].includes(cause)) clearPortalSessionBackup();
+      else if (!removed && cookie.value) savePortalSessionBackup(cookie);
+      portalSession.cookies.flushStore().catch(() => {});
+    });
+    if (!portalRouteProbed) {
+      portalRouteProbed = true;
+      portalSession.fetch(portalOrigin + '/api/health', { cache: 'no-store', signal: AbortSignal.timeout(4000) })
+        .catch(() => switchPortalRoute('direct'));
+    }
+  }
   portalSession.setPermissionCheckHandler((_wc, name) => name === 'clipboard-sanitized-write');
   portalSession.setPermissionRequestHandler((_wc, name, respond) => respond(name === 'clipboard-sanitized-write'));
   portalSession.webRequest.onBeforeRequest((details, done) => {
@@ -2030,7 +2154,7 @@ function trustedCanvas(event){
 }
 const runMemberImage=require('./canvas-orders.cjs')({
   root:()=>projectStorage.root(),
-  send:(route,init)=>getPortalSession().fetch(portalOrigin+route,{
+  send:(route,init)=>portalFetch(route,{
     ...init,headers:{...init.headers,Origin:portalOrigin}
   })
 });
@@ -2038,10 +2162,26 @@ handleDesktop('desktop:canvas-order',async (event,input)=>{
   if(!trustedCanvas(event))return null;
   return runMemberImage(input);
 });
+handleDesktop('desktop:canvas-text',async (event,input)=>{
+  if(!trustedCanvas(event))return {error:'未授权的画布调用。'};
+  try{
+    const {account,prompt='',system='',references=[]}=input||{};
+    if(typeof account!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(account))return {error:'请先登录会员账号。'};
+    const res=await portalFetch('/api/v3/canvas/text',{
+      method:'POST',credentials:'include',cache:'no-store',redirect:'error',
+      signal:AbortSignal.timeout(65000),
+      headers:{'content-type':'application/json','x-wandou-client':'account-lab','x-wandou-account':account,Origin:portalOrigin},
+      body:JSON.stringify({prompt:String(prompt||'').slice(0,12000),system:String(system||'').slice(0,4000),references:Array.isArray(references)?references.slice(0,4):[]})
+    });
+    const data=await res.json().catch(()=>null);
+    if(!res.ok||!data?.text)return {error:data?.error||'云端文本模型暂时繁忙，请稍后再试。'};
+    return {text:String(data.text)};
+  }catch{return {error:'连接会员云端服务失败，请检查网络后重试。'}}
+});
 handleDesktop('desktop:canvas-pricing',async event=>{
   if(!trustedCanvas(event))return null;
   try{
-    const res=await getPortalSession().fetch(portalOrigin+'/v3/canvas-pricing.json',{
+    const res=await portalFetch('/v3/canvas-pricing.json',{
       headers:{'X-Wandou-Client':'account-lab'},credentials:'include',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(portalTimeout)
     });
     if(!res.ok||!res.headers.get('content-type')?.startsWith('application/json'))return null;
@@ -2057,16 +2197,27 @@ handleDesktop('desktop:canvas-pricing',async event=>{
 handleDesktop('desktop:preview-account',async event=>{
   if(!workspaceSource(event))return null;
   async function get(route){
-    const res=await getPortalSession().fetch(portalOrigin+route,{credentials:'include',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(portalTimeout)});
-    if(res.ok)return res.json();
+    const res=await portalFetch(route,{credentials:'include',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(portalTimeout)});
+    if(res.status===401||res.status===403)return null;
+    if(!res.ok)throw Error('Account service unavailable');
+    const data=await res.json();
+    if(!data||typeof data!=='object')throw Error('Invalid account response');
+    return data;
   }
+  let identity;
   try{
-    const {user}=await get('/api/me')||{};
-    if(user?.role!=='user'||!user.email)return null;
-    const wallet=await get('/api/v3/wallet');
-    if(wallet?.email!==user.email||!Number.isSafeInteger(wallet.available))return null;
-    return {name:String(user.displayName||'').slice(0,36),email:String(user.email||''),avatar:typeof user.avatar==='string'&&user.avatar.startsWith('data:image/jpeg;base64,')?user.avatar:'',available:wallet.available};
-  }catch{return null}
+    const me=await get('/api/me');
+    if(me===null||me.user===null)return null;
+    const user=me.user;
+    if(!user?.id||!user.email)throw Error('Incomplete identity');
+    if(user.role!=='user')return null;
+    identity={name:String(user.displayName||'').slice(0,36),email:String(user.email),avatar:typeof user.avatar==='string'&&user.avatar.startsWith('data:image/jpeg;base64,')?user.avatar:''};
+    const wallet=await get('/api/v3/wallet?summary=1');
+    if(wallet===null || (wallet.accountId && wallet.accountId!==user.id) ||
+       (wallet.email && wallet.email!==user.email))return null;
+    if(!wallet.email || !Number.isSafeInteger(wallet.available))throw Error('Incomplete balance');
+    return {...identity,available:wallet.available};
+  }catch{return identity ? {...identity,balanceUnavailable:true} : {unavailable:true}}
 });
 // Single-use, in-memory handoff. Only a local canvas can read the data.
 const workspaceTransfers=new Map();
@@ -2586,6 +2737,10 @@ app.whenReady().then(async () => {
   const stageCleanupTimer = setInterval(() => { cleanupStalePortableUpdateStages(); }, 10 * 60 * 1000);
   stageCleanupTimer.unref?.();
 });
-app.on('before-quit', () => { try { applicationSession?.flushStorageData(); } catch (_) {} });
+app.on('before-quit', () => {
+  try { applicationSession?.flushStorageData(); } catch (_) {}
+  try { portalSession?.cookies?.flushStore(); } catch (_) {}
+  try { portalSession?.flushStorageData(); } catch (_) {}
+});
 app.on("window-all-closed", () => { if (!applicationStorageStarting && process.platform !== "darwin") app.quit(); });
 app.on("activate", () => { if (applicationStorageReady && applicationSession && !storageMigrationPreparing && !storageOutageHandling && BrowserWindow.getAllWindows().length === 0) createWindow(); });

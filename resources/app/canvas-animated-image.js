@@ -34,7 +34,7 @@ async function completeNativeGifResult({sourceNode,pending,rawUrl,signal,ensureC
     input = await response.blob();
   }
   ensureCurrent();
-  const animation = await window.WandouAnimatedImage.prepare(input,{signal,previewMaxEdge:640});
+  const animation = await window.WandouAnimatedImage.prepare(input,{signal,previewMaxEdge:640,allowStatic:true});
   ensureCurrent();
   const comparison = window.WandouImageOutputContract.compare(pending.outputRequest, {format:'gif',width:animation.width,height:animation.height,frameCount:animation.frameCount,frameDurationsMs:animation.frameDurationsMs});
   // A decoder failure must not start many original animations as thumbnails.
@@ -49,7 +49,8 @@ async function completeNativeGifResult({sourceNode,pending,rawUrl,signal,ensureC
     animationDurationMs:animation.durationMs,animationLoopCount:animation.loopCount,
     resolutionProcessing:'native-animation',outputResolutionReady:false,outputLongEdgeTarget:0,outputRatioMismatch:comparison.ratioMismatch,outputComparison:comparison,
     resolutionError:'',errorDetails:'',transparent:animation.hasTransparency,
-    status:'GIF 已生成。' + (comparison.message || `${comparison.actualSummary}，保留完整动画原件。`) + (animation.previewFallback ? '静态预览暂不可用，可播放或下载原件。' : '')
+    status:animation.frameCount===1 ? '上游返回单帧 GIF，已保留原件，可下载。' :
+      'GIF 已生成。' + (comparison.message || `${comparison.actualSummary}，保留完整动画原件。`) + (animation.previewFallback ? '静态预览暂不可用，可播放或下载原件。' : '')
   });
   pending.references=[{url:animation.dataUrl,mediaType:'image',width:animation.width,height:animation.height,name:pending.title || 'GIF 动图'}];
   setNodeStatus(pending.id,pending.status);refreshRenderedNode(pending.id);

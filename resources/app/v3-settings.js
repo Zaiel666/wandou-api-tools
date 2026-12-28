@@ -67,9 +67,11 @@
         </select>
       </section>
       <section class="wd-keys">
-        <button type="button" id="api-accordion-btn" aria-expanded="false" aria-controls="api-accordion-panel">
-          ${symbol('key')}<span>API 密钥配置（支持填写 2 组密钥）</span>${symbol('expand_more')}
-        </button>
+        <div class="wd-member-only-banner" style="padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--pea,#c9eb76) 35%,var(--ui-line,#2e303c));background:color-mix(in srgb,var(--pea,#c9eb76) 8%,var(--ui-soft,#191b26));display:flex;align-items:center;gap:10px;font-size:13px;line-height:1.5;">
+          ${symbol('verified_user')}
+          <div><strong style="display:block;font-size:13px;">会员云端通道（v3.1 纯会员版）</strong><span style="opacity:.78;font-size:12px;">已全面取消手动填写 API 密钥，登录会员即可直接使用全部绘图与工具节点。</span></div>
+        </div>
+        <button type="button" id="api-accordion-btn" hidden aria-expanded="false" aria-controls="api-accordion-panel"></button>
         <div id="api-accordion-panel" hidden></div>
       </section>`;
     form.append(scroll);
@@ -102,7 +104,8 @@
     // Retain the original storage panel and its existing migration checks.
     scroll.append(storage);
     if(shell?.projectVersions) window.mountProjectVersions({modal,form,scroll,close,title});
-    find('.api-note').textContent = '密钥保存在本机。两个渠道独立使用，渠道 2 的模型会单独标记。';
+    const apiNote = find('.api-note');
+    if (apiNote) apiNote.hidden = true;
     const version = find('.wd-build');
     // A browser preview has no Electron version. Only display the release family advertised by the homepage.
     const fallback = document.querySelector('[data-release-welcome]')?.dataset.version

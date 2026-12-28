@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld("wandouShell", {
   openLocalPortal: (kind) => ipcRenderer.invoke("desktop:open-local-portal", kind),
   getPreviewAccount: () => ipcRenderer.invoke("desktop:preview-account"),
   generateMemberImage: input => ipcRenderer.invoke("desktop:canvas-order",input),
+  callMemberText: input => ipcRenderer.invoke("desktop:canvas-text",input),
   getCanvasPricing: () => ipcRenderer.invoke("desktop:canvas-pricing"),
   sendWorkspace: value => ipcRenderer.invoke("desktop:workspace-send", value),
   takeWorkspace: token => ipcRenderer.invoke("desktop:workspace-take", token),

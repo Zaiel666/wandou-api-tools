@@ -16,8 +16,8 @@ using System.Web.Script.Serialization;
 
 [assembly: AssemblyTitle("豌豆工作站安装程序")]
 [assembly: AssemblyProduct("豌豆工作站")]
-[assembly: AssemblyVersion("3.0.9.0")]
-[assembly: AssemblyFileVersion("3.0.9.0")]
+[assembly: AssemblyVersion("__VERSION__.0")]
+[assembly: AssemblyFileVersion("__VERSION__.0")]
 
 public static class LocalInstallerCore {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -77,24 +77,41 @@ public static class LocalInstallerCore {
 
     static void DetectDefaults(out string installDir, out string dataDir, out bool existing) {
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        bool hasD = Directory.Exists(@"D:\");
-        string defaultInstall = hasD
-            ? @"D:\AI\Apps\豌豆工作站"
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "豌豆工作站");
-        string defaultData = hasD
-            ? @"D:\AI\Data\豌豆工作站3.0"
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "豌豆工作站3.0");
-
         var candidates = new List<string>();
         foreach (var name in new[] { "豌豆工作站.lnk", "豌豆工作站 3.0.lnk" }) {
             string t = ReadShortcutTarget(Path.Combine(desktop, name));
             if (!string.IsNullOrWhiteSpace(t) && string.Equals(Path.GetFileName(t), "豌豆工作站.exe", StringComparison.OrdinalIgnoreCase))
                 candidates.Add(Path.GetDirectoryName(t));
         }
-        candidates.Add(defaultInstall);
+        var volumes = new List<string>();
+        try {
+            foreach (var drive in DriveInfo.GetDrives()) {
+                try { if (drive.DriveType == DriveType.Fixed && drive.IsReady) volumes.Add(drive.Name); }
+                catch (IOException) {}
+                catch (UnauthorizedAccessException) {}
+            }
+        } catch (IOException) {}
+        ChooseDefaults(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), candidates, volumes,
+            out installDir, out dataDir, out existing);
+    }
 
-        installDir = defaultInstall;
-        dataDir = defaultData;
+    // Probe only known program paths and the presence of a project route.
+    // A mounted disk without an existing workstation must not change the defaults.
+    static void ChooseDefaults(string local, string roaming, List<string> shortcuts, List<string> volumes,
+            out string installDir, out string dataDir, out bool existing) {
+        installDir = Path.Combine(local, "Programs", "豌豆工作站");
+        dataDir = Path.Combine(roaming, "豌豆工作站3.0");
+        string marker = "";
+        try { marker = File.ReadAllText(Path.Combine(roaming, ".wandou-studio-root-v3"), Encoding.UTF8).Trim(); }
+        catch (IOException) {}
+        catch (UnauthorizedAccessException) {}
+        string marked = marker.Length == 1 ? volumes.Find(v =>
+            string.Equals(v.Substring(0, 1), marker, StringComparison.OrdinalIgnoreCase)) : null;
+        var candidates = new List<string>(shortcuts);
+        candidates.Add(installDir);
+        if (marked != null) candidates.Add(Path.Combine(marked, "AI", "Apps", "豌豆工作站"));
+        foreach (var volume in volumes) candidates.Add(Path.Combine(volume, "AI", "Apps", "豌豆工作站"));
         existing = false;
         foreach (var dir in candidates) {
             if (IsExistingWorkstation(dir)) {
@@ -106,12 +123,23 @@ public static class LocalInstallerCore {
                         var obj = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(cfgPath, Encoding.UTF8));
                         if (obj != null && obj.ContainsKey("root")) {
                             string r = Convert.ToString(obj["root"]);
-                            if (!string.IsNullOrWhiteSpace(r) && r.Length >= 4 && r[1] == ':') dataDir = r;
+                            if (!string.IsNullOrWhiteSpace(r) && r.Length >= 4 && r[1] == ':' && (r[2] == '\\' || r[2] == '/')) {
+                                dataDir = r;
+                                return;
+                            }
                         }
                     }
                 } catch {}
                 break;
             }
+        }
+        if (marker == "local") return;
+        var selected = installDir;
+        var previousVolume = marked ?? (existing ? volumes.Find(v =>
+            selected.StartsWith(v, StringComparison.OrdinalIgnoreCase)) : null);
+        if (previousVolume != null) {
+            string previous = Path.Combine(previousVolume, "AI", "Data", "豌豆工作站3.0");
+            if (File.Exists(Path.Combine(previous, "偏好设置", "project-storage.json"))) dataDir = previous;
         }
     }
 
@@ -345,13 +373,14 @@ public static class LocalInstallerCore {
             header.MouseDown += drag;
 
             var lblTitle = new Label {
-                Text = "豌豆工作站 · 安装向导", Left = S(22), Top = S(16), Width = S(320), Height = S(26),
+                Text = "豌豆工作站 · 安装向导", Left = S(22), Top = S(16), Width = S(200), Height = S(26),
                 Font = new Font("Microsoft YaHei UI", S(15), FontStyle.Bold, GraphicsUnit.Pixel), ForeColor = ForeColor
             };
             lblTitle.MouseDown += drag;
 
             var lblVer = new Label {
-                Text = "v3.0.9", Left = S(350), Top = S(19), Width = S(72), Height = S(22),
+                Text = "v__VERSION__", Left = S(226), Top = S(18), Width = S(70), Height = S(22),
+                BackColor = ColorTranslator.FromHtml("#222B1E"),
                 Font = new Font("Consolas", S(12), FontStyle.Bold, GraphicsUnit.Pixel), ForeColor = pea, TextAlign = ContentAlignment.MiddleCenter
             };
             lblVer.MouseDown += drag;

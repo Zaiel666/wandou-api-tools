@@ -315,7 +315,7 @@
     locationOpenButton.disabled = true;
     if (!locationDialog.open) locationDialog.showModal();
     if (!window.wandouShell?.getCanvasMediaLocation) {
-      locationStatus.textContent = "浏览器版无法查看电脑中的原文件位置，请在豌豆 AI 桌面版打开。";
+      locationStatus.textContent = "浏览器版无法查看电脑中的原文件位置，请在豌豆工作站 桌面版打开。";
       return;
     }
     const ref = asset.originalStored;
@@ -646,7 +646,7 @@
   }
 
   async function importSkill() {
-    if (!window.wandouShell?.importSkill) return showToast("请在豌豆 AI 客户端中导入 Skill。");
+    if (!window.wandouShell?.importSkill) return showToast("请在豌豆工作站 客户端中导入 Skill。");
     importButton.disabled = true;
     const result = await window.wandouShell.importSkill();
     importButton.disabled = false;
@@ -658,7 +658,7 @@
 
   async function deleteSkill(skill) {
     if (!skill?.canDelete) return;
-    if (!window.wandouShell?.deleteSkill) return showToast("临时浏览器预览不能删除，请在豌豆 AI 客户端中操作。");
+    if (!window.wandouShell?.deleteSkill) return showToast("临时浏览器预览不能删除，请在豌豆工作站 客户端中操作。");
     if (!window.confirm(`确定删除个人 Skill“${skill.name}”吗？\n\n文件将移到系统回收站，可以恢复。`)) return;
     const result = await window.wandouShell.deleteSkill(skill.id);
     if (!result?.success) return showToast(result?.error || "Skill 删除失败");

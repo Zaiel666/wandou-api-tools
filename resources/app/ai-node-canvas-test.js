@@ -123,7 +123,34 @@
       const loading = element.querySelector('.loading-state');
       if (loading) {
         loading.setAttribute('role','status');loading.setAttribute('aria-live','polite');
-        loading.innerHTML='<span class="test-ghost-loader" aria-hidden="true"><span class="test-ghost-eyes"><i></i><i></i></span></span><strong>正在生成中</strong>';
+        loading.innerHTML='<span class="test-pea-loader" aria-hidden="true">' +
+          '<svg class="pea-pixel-svg" viewBox="0 0 16 18" shape-rendering="crispEdges">' +
+            '<g class="pea-sprout">' +
+              '<rect x="7" y="1" width="2" height="1" fill="#6CC430"/>' +
+              '<rect x="9" y="0" width="2" height="2" fill="#8CE248"/>' +
+              '<rect x="7" y="2" width="2" height="2" fill="#6CC430"/>' +
+            '</g>' +
+            '<g class="pea-body">' +
+              '<rect x="4" y="4" width="8" height="1" fill="#8CE248"/>' +
+              '<rect x="3" y="5" width="10" height="7" fill="#9EEB5E"/>' +
+              '<rect x="4" y="5" width="3" height="2" fill="#C9F799"/>' +
+              '<rect x="4" y="12" width="8" height="1" fill="#8CE248"/>' +
+              '<g class="pea-eyes">' +
+                '<rect x="5" y="8" width="2" height="2" fill="#191B26"/>' +
+                '<rect x="9" y="8" width="2" height="2" fill="#191B26"/>' +
+                '<rect x="5" y="8" width="1" height="1" fill="#FFFFFF"/>' +
+                '<rect x="9" y="8" width="1" height="1" fill="#FFFFFF"/>' +
+              '</g>' +
+              '<rect x="4" y="10" width="2" height="1" fill="#FF9BB3"/>' +
+              '<rect x="10" y="10" width="2" height="1" fill="#FF9BB3"/>' +
+              '<rect x="7" y="10" width="2" height="1" fill="#3B6E18"/>' +
+              '<rect x="4" y="13" width="8" height="2" fill="#F4F6FA"/>' +
+              '<rect x="5" y="15" width="2" height="2" fill="#9EEB5E"/>' +
+              '<rect x="9" y="15" width="2" height="2" fill="#9EEB5E"/>' +
+            '</g>' +
+          '</svg>' +
+          '<span class="pea-shadow"></span>' +
+        '</span>';
       }
     }
     if (node.type === 'result' && !['video','audio','text'].includes(node.mediaType)) {
@@ -396,6 +423,17 @@
     labelButton(refineButton, 'AI 润色', 'sparkles');
     if (refineButton) {
       refineButton.classList.add('test-refine-button');
+      if (!refineButton.querySelector('.wd-refine-text')) {
+        const textNodes = [...refineButton.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim());
+        const txt = textNodes.map(n => n.textContent.trim()).join(' ');
+        if (txt) {
+          textNodes.forEach(n => n.remove());
+          const span = document.createElement('span');
+          span.className = 'wd-refine-text';
+          span.textContent = txt;
+          refineButton.append(span);
+        }
+      }
       const sparkle = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       sparkle.classList.add('ui-icon', 'test-refine-icon');
       sparkle.setAttribute('viewBox', '0 0 24 24');

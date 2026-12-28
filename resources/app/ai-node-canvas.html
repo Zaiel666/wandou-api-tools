@@ -12,12 +12,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#030706">
-  <meta name="description" content="豌豆AI节点画布，支持图片生成、视频生成、效果图下载和无限创建。">
+  <meta name="description" content="豌豆工作站节点画布，支持会员绘图、图片编辑与效果图下载。">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./canvas-brand.png" type="image/png">
   <link rel="shortcut icon" href="./wandou-logo-latest.png" type="image/png">
   <link rel="apple-touch-icon" href="./wandou-logo-latest.png">
-  <title>豌豆AI节点画布</title>
+  <title>豌豆工作站 · 节点画布</title>
   <style>
     :root {
       color-scheme: light;
@@ -7386,6 +7386,7 @@
   </style>
 <link rel="stylesheet" href="./action-motion.css"><script defer src="./action-motion.js"></script><script src="./drawing-catalog.js"></script><script src="./image-model-capabilities.js"></script><script src="./image-output-resolution.js"></script><script src="./canvas-wire.js"></script>
 <script src="./workspace/canvas-pricing.js"></script>
+<script src="./canvas-banana3.js"></script>
 <link rel="stylesheet" href="./canvas-wire.css">
 <style>
     .node .thumb[draggable="true"][data-generator-ref-index] { cursor:grab; }
@@ -7411,7 +7412,7 @@
         <div class="brand-mark" aria-label="logo">
           <img src="./canvas-brand.png" alt="豌豆工作站">
         </div>
-        <div><h1>豌豆 AI 绘图节点画布</h1></div>
+        <div><h1>豌豆工作站 · 节点画布</h1></div>
       </div>
       <div id="projectHub" class="project-hub tool-group">
         <button id="projectHubButton" class="project-hub-button" type="button" aria-expanded="false">
@@ -7512,7 +7513,7 @@
             <button id="projectHomeButton" class="ghost project-home-button" type="button" title="返回文件夹首页" aria-label="返回文件夹首页"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m4 11 8-7 8 7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 10v9h11v-9M10 19v-5h4v5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </div>
           <button id="themeToggleButton" class="ghost theme-button" type="button" title="切换明暗模式"><span data-theme-icon aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4" stroke-width="1.8"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4" stroke-width="1.8" stroke-linecap="round"/></svg></span><span data-theme-text>暗</span></button>
-          <button id="settingsButton" class="ghost icon-button" type="button" title="API 密钥设置" aria-label="API 密钥设置"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke-width="1.8"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1a8 8 0 0 0-1.8-1L14.4 3h-4.8l-.4 3.1a8 8 0 0 0-1.8 1l-2.4-1-2 3.4L5.1 11a7 7 0 0 0 0 2L3 14.5l2 3.4 2.4-1a8 8 0 0 0 1.8 1l.4 3.1h4.8l.4-3.1a8 8 0 0 0 1.8-1l2.4 1 2-3.4-2.1-1.5c.1-.3.1-.7.1-1Z" stroke-width="1.45" stroke-linejoin="round"/></svg></button>
+          <button id="settingsButton" class="ghost icon-button" type="button" title="会员服务" aria-label="会员服务"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke-width="1.8"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1a8 8 0 0 0-1.8-1L14.4 3h-4.8l-.4 3.1a8 8 0 0 0-1.8 1l-2.4-1-2 3.4L5.1 11a7 7 0 0 0 0 2L3 14.5l2 3.4 2.4-1a8 8 0 0 0 1.8 1l.4 3.1h4.8l.4-3.1a8 8 0 0 0 1.8-1l2.4 1 2-3.4-2.1-1.5c.1-.3.1-.7.1-1Z" stroke-width="1.45" stroke-linejoin="round"/></svg></button>
           <div id="settingsBackdrop" class="settings-backdrop" aria-hidden="true"></div>
           <div id="settingsPopover" class="settings-popover">
             <div class="settings-head">
@@ -8162,6 +8163,9 @@
       "Nano Banana2",
       "Nano BananaPro"
     ].sort((a,b)=>WandouDrawingCatalog.compare(a,b,()=>""));
+    function legacyMemberModels() {
+      return (window.WandouCanvasPricing?.models?.("image") || []).filter(model => isBanana3(model) || /^gpt-image-2\.6-(flare|sunburst)$/.test(model));
+    }
     function defaultImageModel(options = imageModelOptions) {
       return options.includes(preferredDefaultImageModel)
         ? preferredDefaultImageModel
@@ -8551,6 +8555,9 @@
       const capability = window.WandouImageCapabilities.resolve(modelToApiModel(node.model));
       const tier = String(node.resolution || "1K").toUpperCase();
       if (tier === "8K" && window.WandouImageCapabilities.isBanana3(node.model)) {
+        if (window.WandouCanvasPricing?.isMember?.() && window.WandouCanvasPricing.usesOriginalImage(node)) {
+          return "按 8K 向渠道请求，实际尺寸以返回图片为准。";
+        }
         return "按 8K 向渠道请求，实际尺寸以返回图片为准。长边不足 8192 像素时本地放大。";
       }
       const rough = sizeFromRatio(node.ratio || "1:1", tier, [], {customWidth:node.customWidth,customHeight:node.customHeight});
@@ -8680,7 +8687,7 @@
         id: channelTwo ? "channel2" : "channel1",
         label: channelTwo ? "渠道 2" : "渠道 1",
         url: (channelTwo ? apiUrl2Input?.value : apiUrlInput?.value)?.trim() || defaultApiBaseUrl(),
-        key: (channelTwo ? apiKey2Input?.value : apiKeyInput?.value)?.trim() || ""
+        key: ""
       };
     }
 
@@ -9128,6 +9135,7 @@
     }
 
     function setSettingsOpen(open) {
+      if (open) { showToast("豌豆工作站使用会员账号，请从首页进入会员中心。"); return; }
       apiSettingsRevision++;
       if (settingsBackdrop.parentElement !== document.body) document.body.appendChild(settingsBackdrop);
       if (settingsPopover.parentElement !== document.body) document.body.appendChild(settingsPopover);
@@ -9146,8 +9154,9 @@
     function applyLoadedApiConfig(config) {
       apiUrlInput.value = defaultApiBaseUrl();
       apiUrl2Input.value = defaultApiBaseUrl();
-      apiKeyInput.value = config.key || "";
-      apiKey2Input.value = config.key2 || "";
+      // Do not import credentials from an older project or another workstation.
+      apiKeyInput.value = "";
+      apiKey2Input.value = "";
       apiLoadedSavedAt = String(config.savedAt || "");
       apiCommittedDraftRevision = apiDraftRevision;
       apiDisplayedConfig = normalizedApiConfig(config);
@@ -10345,33 +10354,8 @@
       if (!requireApiRequestReady()) return;
       const text = String(textValue || "").trim();
       if ((!text && !assistantAttachments.length) || assistantSending) return;
-      let selectedModel = assistantModelSelect?.value || "";
-      const automaticModel = !selectedModel;
-      let availableModels = [];
-      if (selectedModel && !assistantModelOptions.includes(selectedModel)) {
-        const message = assistantModelOptions.length ? "此渠道未提供所选对话模型。" : window.WandouCanvasPricing.availability(selectedModel, "text")[1];
-        showToast(message, "error");
-        return;
-      }
-      if (selectedModel && !isAssistantModelId(selectedModel)) {
-        showToast("该模型不支持对话，请选择文字或视觉对话模型。", "error");
-        return;
-      }
-      if (!selectedModel) {
-        availableModels = assistantModelOptions.filter((model) => isAssistantModelId(model) && apiProfileForModel(model).key);
-        const preferred = promptModelCandidates(defaultApiBaseUrl());
-        selectedModel = preferred.map((id) => availableModels.find((model) => modelToApiModel(model).toLowerCase() === id.toLowerCase())).find(Boolean)
-          || availableModels[0] || "";
-      }
-      const profile = apiProfileForModel(selectedModel || (!apiKeyInput.value.trim() && apiKey2Input.value.trim() ? `自动${channelTwoModelSuffix}` : ""));
-      const automaticCandidates = selectedModel
-        ? [...new Set([selectedModel, ...availableModels.filter((model) => apiProfileForModel(model).id === profile.id)].map(modelToApiModel))]
-        : null;
-      if (!profile.key) {
-        setSettingsOpen(true);
-        (profile.id === "channel2" ? apiKey2Input : apiKeyInput)?.focus();
-        showToast(`使用对话助手前请先填写${profile.label} API 密钥`);
-        return;
+      if (!window.WandouCanvasPricing?.isMember?.()) {
+        showToast("请先登录会员账号后再使用对话助手。", "error"); return;
       }
       const messageText = text || "请分析这些图片。";
       const messageImages = assistantAttachments.map((item) => item.url);
@@ -10393,8 +10377,6 @@
       const controller = task.controller;
       task.timeout = setTimeout(() => controller.abort(), 120000);
       try {
-        const configuredUrl = profile.url;
-        const headers = { "Content-Type": "application/json", Authorization: `Bearer ${profile.key}` };
         const canvasSummary = nodes.slice(0, 30).map((node) => `${node.type}:${node.title || node.id}`).join("、") || "空画布";
         const conversation = task.messages.filter((item) => !["error", "cancelled"].includes(item.status)).slice(-16).map((item) => ({ role: item.role, content: assistantMessageContent(item) }));
         const projectName = projects.find((item) => item.id === activeProjectId)?.name || "未命名";
@@ -10409,11 +10391,7 @@
           ],
           temperature: 0.45
         };
-        const apiModel = modelToApiModel(selectedModel);
-        if (/^gpt-(?:6|5\.(?:[4-9]|\d{2,}))/i.test(apiModel)) delete requestBody.temperature;
-        const response = await awaitAssistantTask(task, () => !automaticModel
-          ? postChatCompletion(configuredUrl, headers, { ...requestBody, model: apiModel }, controller.signal)
-          : postPromptModelWithFallback(configuredUrl, headers, requestBody, controller.signal, automaticCandidates));
+        const response = await awaitAssistantTask(task, () => postPromptModelWithFallback(null, null, requestBody, controller.signal));
         if (!assistantTaskIsCurrent(task)) return;
         const responseText = String(response.text || extractText(response.data) || "").trim();
         const mediaUrls = extractMediaUrls(response.data || {}).filter(isRenderableImageUrl);
@@ -10677,7 +10655,7 @@
         title: nodeTitle(type),
         prompt: type === "keyword" ? defaultKeywordPrompt : type === "png" ? "请只抠出上传原图里的主体，移除背景并输出透明底 PNG，不要重绘、不要美化、不要改变人物/产品/文字/Logo/衣服/姿势/构图。" : type === "upscale" ? "将输入图片无损放大到 4K，保持原图构图、比例、文字、Logo、人物和产品细节不变，只增强清晰度与纹理细节。" : type === "outpaint" ? "只在原图外部自然延展背景、环境、光影和纹理，原图内部的主体、人物、产品、文字、Logo、构图、颜色与全部细节必须保持不变。" : type === "style" ? "保留内容图中的主体身份、姿势和构图，将风格参考图的画风、色彩、材质、线条和光影迁移到内容图。" : type === "generator" || type === "video" ? defaultPrompt : type === "audio" ? "" : "",
         model: type === "video" ? videoPrimaryModel : type === "audio" ? preferredAudioModel : type === "keyword" ? "GPT"
-          : type === "generator" ? "gemini-nano-banana-3" : defaultImageModel(type === "png" ? gptImageModelOptions : imageModelOptions),
+          : ["generator","png","outpaint","style","upscale","psd"].includes(type) ? "gemini-nano-banana-3" : defaultImageModel(),
         promptFormat: "paragraph",
         promptReverseMode: type === "keyword" ? "image" : "",
         negativePrompt: "",
@@ -11970,36 +11948,36 @@
     }
 
     async function postPromptModelWithFallback(configuredUrl, headers, body, signal, candidates = null) {
-      assertApiRequestReady();
-      let lastError = null;
-      for (const model of candidates || promptModelCandidates(configuredUrl)) {
-        if (signal?.aborted) throw signal.reason || new DOMException("请求已取消", "AbortError");
-        const attemptController = new AbortController();
-        const forwardAbort = () => attemptController.abort(signal?.reason);
-        signal?.addEventListener("abort", forwardAbort, { once: true });
-        let attemptTimedOut = false;
-        const attemptTimeout = setTimeout(() => {
-          attemptTimedOut = true;
-          attemptController.abort();
-        }, promptModelAttemptTimeoutMs);
-        try {
-          const apiModel = modelToPromptModel(model);
-          const requestBody = { ...body, model:apiModel };
-          if (/^gpt-(?:6|5\.(?:[4-9]|\d{2,}))/i.test(apiModel)) delete requestBody.temperature;
-          const response = await postChatCompletion(configuredUrl, headers, requestBody, attemptController.signal);
-          const text = String(response.text || extractText(response.data) || "").trim();
-          if (!text) throw new Error(`${model} 没有返回文本`);
-          return { ...response, text, provider: model };
-        } catch (error) {
-          if (signal?.aborted) throw error;
-          lastError = attemptTimedOut ? new Error(`${modelToPromptModel(model)} 响应超时`) : error;
-          if (shouldStopPromptModelFallback(lastError)) throw lastError;
-        } finally {
-          clearTimeout(attemptTimeout);
-          signal?.removeEventListener("abort", forwardAbort);
+      if (!window.WandouCanvasPricing?.isMember?.()) throw Error("请先登录会员账号。");
+      if (signal?.aborted) throw signal.reason || new DOMException("请求已取消", "AbortError");
+      const msgs = Array.isArray(body?.messages) ? body.messages : [];
+      const sysParts = [];
+      const userParts = [];
+      const refs = [];
+      for (const m of msgs) {
+        const role = m?.role || "user";
+        const c = m?.content;
+        if (typeof c === "string") {
+          if (role === "system") sysParts.push(c);
+          else userParts.push((role === "assistant" ? "助手：" : "") + c);
+        } else if (Array.isArray(c)) {
+          for (const part of c) {
+            if (part?.type === "text" && part.text) {
+              if (role === "system") sysParts.push(part.text);
+              else userParts.push(part.text);
+            } else if (part?.type === "image_url" && part.image_url?.url) {
+              refs.push(part.image_url.url);
+            }
+          }
         }
       }
-      throw lastError || new Error("当前文字模型均不可用");
+      const text = await window.WandouCanvasPricing.callText({
+        system: sysParts.join("\n\n"),
+        prompt: userParts.join("\n\n"),
+        references: refs
+      });
+      if (signal?.aborted) throw signal.reason || new DOMException("请求已取消", "AbortError");
+      return {text,provider:"会员云端"};
     }
 
     function drawingSkillOptions() {
@@ -12248,14 +12226,15 @@
 
     function renderStyleTransferBody(node) {
       const wrap = document.createElement("div");
-      if (!imageModelOptions.includes(node.model)) node.model = defaultImageModel();
+      const memberModels = legacyMemberModels();
+      if (!node.model) node.model = "gemini-nano-banana-3";
       if (!styleTransferStrengths.some((item) => item.value === node.styleStrength)) node.styleStrength = "standard";
       if (!styleTransferOutputOptions.some((item) => item.value === node.styleOutputMode)) node.styleOutputMode = "content";
       const resolutions = imageResolutionOptionsForModel(node.model);
       if (!resolutions.includes(node.resolution)) node.resolution = resolutions[0];
       const refs = styleTransferReferenceItems(node);
       const readyCount = refs.filter(Boolean).length;
-      const modelOptions = imageModelOptions.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-style-model="${escapeHtml(model)}" type="button" role="option" aria-selected="${node.model === model}">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
+      const modelOptions = memberModels.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-style-model="${escapeHtml(model)}" type="button" role="option" aria-selected="${node.model === model}">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
       const selectedOutputLabel = styleTransferOutputOptions.find((item) => item.value === node.styleOutputMode)?.label || "跟随内容图";
       const outputOptions = styleTransferOutputOptions.map((item) => `<button class="node-select-option ${node.styleOutputMode === item.value ? "active" : ""}" data-style-output="${item.value}" type="button" role="option" aria-selected="${node.styleOutputMode === item.value}"><span>${item.label}</span>${node.styleOutputMode === item.value ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
       const strengthButtons = styleTransferStrengths.map((item) => `<button class="choice-option ${node.styleStrength === item.value ? "active" : ""}" data-style-strength="${item.value}" type="button">${item.label}<small>${item.hint}</small></button>`).join("");
@@ -13231,11 +13210,8 @@
       });
       wrap.querySelector("[data-skill-preview]")?.addEventListener("click", async () => {
         if (!requireApiRequestReady()) return;
-        if (!apiKeyInput.value.trim()) {
-          setSettingsOpen(true);
-          apiKeyInput.focus();
-          showToast("预览 Skill 优化前必须先填写 API 密钥");
-          return;
+        if (!window.WandouCanvasPricing?.isMember?.()) {
+          showToast("请先登录会员账号后再预览 Skill 优化。", "error", 4200); return;
         }
         pushHistory();
         node.skillLastAppliedPrompt = "";
@@ -13480,7 +13456,8 @@
 
     function renderUpscaleBody(node) {
       const wrap = document.createElement("div");
-      node.model = upscaleModelOptions.includes(node.model) ? node.model : upscaleModelOptions[0];
+      const memberModels = legacyMemberModels();
+      if (!node.model) node.model = "gemini-nano-banana-3";
       node.resolution = "4K";
       node.ratio = "Auto自适应";
       node.count = 1;
@@ -13490,7 +13467,7 @@
       const sourcePreviewRatio = first?.width && first?.height
         ? `${Math.max(1, Number(first.width))} / ${Math.max(1, Number(first.height))}`
         : "16 / 9";
-      const upscaleModelMenuHtml = upscaleModelOptions.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-upscale-model-option="${escapeHtml(model)}" type="button">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
+      const upscaleModelMenuHtml = memberModels.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-upscale-model-option="${escapeHtml(model)}" type="button">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
       const preview = first
         ? `<img src="${first.url}" alt="4K 放大来源图片" loading="lazy" decoding="async">`
         : `<div class="placeholder-art reference-empty-visual workflow-empty-visual"><span class="reference-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="3" stroke-width="1.7"/><path d="m5 18 4.5-4.5 3 3 2.5-2.5 4 4" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>添加需要放大的图片</strong><span>上传，或连接参考图/效果图</span><span class="ratio-readout">一次只能上传一张</span></div>`;
@@ -13525,7 +13502,7 @@
       });
       wrap.querySelectorAll("[data-upscale-model-option]").forEach((button) => button.addEventListener("click", () => {
         pushHistory();
-        node.model = upscaleModelOptions.includes(button.dataset.upscaleModelOption) ? button.dataset.upscaleModelOption : upscaleModelOptions[0];
+        node.model = memberModels.includes(button.dataset.upscaleModelOption) ? button.dataset.upscaleModelOption : memberModels[0];
         render();
       }));
       wrap.querySelector("[data-upscale-upload]").addEventListener("change", async (event) => {
@@ -13562,7 +13539,8 @@
 
     function renderOutpaintBody(node) {
       const wrap = document.createElement("div");
-      node.model = imageModelOptions.includes(node.model) ? node.model : defaultImageModel();
+      const memberModels = legacyMemberModels();
+      if (!node.model) node.model = "gemini-nano-banana-3";
       const transparentBackgroundSupported = isGptImageModel(imageGenerationApiModel(node.model));
       if (!transparentBackgroundSupported) node.transparentBackground = false;
       node.outpaintDirection = outpaintDirectionOptions.some((item) => item.value === node.outpaintDirection) ? node.outpaintDirection : "horizontal";
@@ -13576,7 +13554,7 @@
       const preview = first
         ? `<div class="outpaint-visual-preview" data-outpaint-drop data-outpaint-open role="button" tabindex="0" aria-label="调整扩图画布"><div class="outpaint-preview-frame" style="--outpaint-ratio:${visualFrame.targetWidth} / ${visualFrame.targetHeight};--outpaint-ratio-number:${visualFrame.targetWidth / visualFrame.targetHeight}"><img src="${escapeHtml(first.url)}" alt="扩图来源图片" loading="lazy" decoding="async" style="left:${visualFrame.x / visualFrame.targetWidth * 100}%;top:${visualFrame.y / visualFrame.targetHeight * 100}%;width:${visualFrame.originalWidth / visualFrame.targetWidth * 100}%;height:${visualFrame.originalHeight / visualFrame.targetHeight * 100}%"></div><div class="outpaint-preview-footer"><span class="outpaint-preview-hint">${visualFrame.size} · 点击调整扩图范围</span>${uploadControl}</div></div>`
         : `<div class="placeholder-art reference-empty-visual workflow-empty-visual"><span class="reference-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="3" stroke-width="1.7"/><path d="m5 18 4.5-4.5 3 3 2.5-2.5 4 4" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>添加需要扩展的图片</strong><span>上传图片，或连接参考图/效果图</span><span class="ratio-readout">原图区域会原位覆盖回输出，避免主体被重绘</span></div>`;
-      const modelMenu = imageModelOptions.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-outpaint-model-option="${escapeHtml(model)}" type="button">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
+      const modelMenu = memberModels.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-outpaint-model-option="${escapeHtml(model)}" type="button">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
       const resolutionButtons = allowedResolutions.map((resolution) => `<button class="choice-option ${node.resolution === resolution ? "active" : ""}" data-outpaint-resolution="${resolution}" type="button">${resolution}</button>`).join("");
       wrap.innerHTML = `
         ${first ? preview : `<div class="outpaint-visual-preview outpaint-empty-preview" data-outpaint-drop>${preview}${uploadControl}</div>`}
@@ -13604,7 +13582,7 @@
       });
       wrap.querySelectorAll("[data-outpaint-model-option]").forEach((button) => button.addEventListener("click", () => {
         pushHistory();
-        node.model = imageModelOptions.includes(button.dataset.outpaintModelOption) ? button.dataset.outpaintModelOption : defaultImageModel();
+        node.model = memberModels.includes(button.dataset.outpaintModelOption) ? button.dataset.outpaintModelOption : defaultImageModel();
         if (!isGptImageModel(imageGenerationApiModel(node.model))) node.transparentBackground = false;
         node.resolution = imageResolutionOptionsForModel(node.model)[0];
         render();
@@ -14258,12 +14236,10 @@
 
     function renderPsdBody(node) {
       const wrap = document.createElement("div");
-      if (gptImageModelOptions.length && !gptImageModelOptions.includes(node.model)) node.model = defaultPsdImageModel();
-      if (gptImageModelOptions.includes(preferredPsdImageModel) && /^(?:gpt-image-2\.5-1k|GPT-image-2)$/i.test(String(node.model || ""))) {
-        node.model = preferredPsdImageModel;
-      }
+      const models = legacyMemberModels().filter(isBanana3);
+      if (!node.model) node.model = "gemini-nano-banana-3";
       const source = psdSourceReference(node);
-      const review = psdReviewForNode(node, source);
+      const review = null;
       const exportFile = nodeExportRecord(node, "psd");
       const busy = psdJobs.has(node.id);
       if (!review && !busy && /^已识别 \d+ 个对象。请核对/.test(node.status || "")) {
@@ -14275,7 +14251,7 @@
         else if (psdStatusWasInterrupted(node.status)) node.status = "上次 PSD 生成已中断，任务不会在页面重开后继续。请重新点击生成。";
       }
       const layerNames = exportFile?.layerNames || [];
-      const modelMenu = gptImageModelOptions.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-psd-model-option="${escapeHtml(model)}" type="button">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
+      const modelMenu = models.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-psd-model-option="${escapeHtml(model)}" type="button">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
       const reviewHtml = review ? `<section class="psd-review" aria-label="PSD 图层生成前检查">
         <h3 class="psd-review-title">图层检查 · ${review.layers.length} 个识别对象</h3>
         <p class="psd-review-note">先核对框选位置和文字；取消勾选错误对象。位置按原图 0–1000 比例填写。确认后才会调用图片模型生成遮罩，仍可能需要人工检查成品。</p>
@@ -14295,18 +14271,18 @@
           ${source ? `<img src="${escapeHtml(source.url)}" alt="待拆层图片" loading="lazy">` : '<span>连接参考图 / 效果图，或上传一张图片</span>'}
         </div>
         <label class="psd-source-upload">${source ? "更换图片" : "上传图片"}<input data-psd-upload type="file" accept="image/*" ${busy ? "disabled" : ""} hidden></label>
-        <div class="psd-explain">自动按完整视觉对象拆层：每个独立文字块、主体、装饰组合和整体光效会分别保留为可移动图层，再生成干净背景。最多 16 个对象，每层需一次图像请求。支持最长边 3072px、最多 800 万像素。文字和光效仍是透明位图层，无法还原原字体与设计参数。</div>
+        <div class="psd-explain">使用 Nano Banana 3 一次拆分背景和透明前景，文字保存在像素图层中。</div>
         <div class="form-row"><label>图片模型</label><div class="node-select" data-psd-model-select><button class="node-select-trigger" data-psd-model-toggle type="button" ${busy ? "disabled" : ""} aria-haspopup="listbox" aria-expanded="false">${modelValueHtml(node.model)}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button><div class="node-select-menu" role="listbox">${modelMenu}</div></div></div>
         ${reviewHtml}
         <div class="psd-actions">
-          <button data-psd-generate type="button" ${busy ? "disabled" : ""}>${busy ? "正在处理…" : review ? "确认所选图层并生成 PSD" : "先分析图层"}</button>
+          <button data-psd-generate type="button" ${busy ? "disabled" : ""}>${busy ? "正在处理…" : "生成分层 PSD"}</button>
           ${review && !busy ? '<button data-psd-reanalyze type="button">重新分析原图</button>' : ""}
           ${busy ? '<button data-psd-cancel type="button">取消生成</button>' : ""}
           ${exportFile ? '<button data-psd-download type="button">下载 PSD</button>' : ""}
         </div>
         ${busy ? `<div class="psd-countdown" data-psd-countdown role="timer" aria-live="off">${escapeHtml(psdCountdownText(psdCountdowns.get(node.id)))}</div>` : ""}
         ${layerNames.length ? `<div class="psd-layer-list">${layerNames.map((name) => `<span>${escapeHtml(name)}</span>`).join("")}</div>` : ""}
-        <div class="status">${escapeHtml(node.status || "上传图片或连接图片后生成。接口需同时支持视觉聊天模型和 GPT 图片模型。")}</div>
+        <div class="status">${escapeHtml(node.status || "上传图片或连接图片后生成分层 PSD。")}</div>
       `;
       const uploadFile = async (file) => {
         if (!file) return;
@@ -14357,9 +14333,8 @@
       wrap.querySelector("[data-psd-generate]").addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        void (review ? generatePsdFromNode(node.id) : analyzePsdFromNode(node.id));
+        void generatePsdFromNode(node.id);
       });
-      wrap.querySelector("[data-psd-reanalyze]")?.addEventListener("click", () => void analyzePsdFromNode(node.id));
       wrap.querySelectorAll("[data-psd-review-selected], [data-psd-review-name], [data-psd-review-bound]").forEach((input) => input.addEventListener("change", () => {
         if (!review || psdJobs.has(node.id)) return;
         if (input.dataset.psdReviewSelected !== undefined) review.layers[Number(input.dataset.psdReviewSelected)].selected = input.checked;
@@ -14648,70 +14623,6 @@
       } finally { clearTimeout(timer); }
     }
 
-    async function analyzePsdFromNode(id) {
-      if (!requireApiRequestReady()) return;
-      const node = nodes.find((item) => item.id === id && item.type === "psd");
-      if (!node || psdJobs.has(id)) return;
-      const source = psdSourceReference(node);
-      if (!source) { node.status = "请先上传图片或连接参考图/效果图节点。"; render(); return; }
-      if (!apiKeyInput.value.trim()) {
-        node.status = "请先配置渠道 1 API 密钥，再分析图层。";
-        render(); setSettingsOpen(true); apiKeyInput.focus(); return;
-      }
-      const controller = new AbortController();
-      const projectId = activeProjectId;
-      const folderId = currentFolderId;
-      const current = () => !controller.signal.aborted && psdJobControllers.get(id) === controller
-        && nodes.includes(node) && activeProjectId === projectId && currentFolderId === folderId
-        && psdSourceReference(node)?.url === source.url;
-      psdJobs.add(id);
-      psdJobControllers.set(id, controller);
-      psdReviewPlans.delete(id);
-      delete node.psdReview;
-      const timeout = setTimeout(() => controller.abort(new Error("图层分析已达到 10 分钟时限，请稍后重试。")), 600000);
-      setPsdJobMarker(id, "图层分析");
-      startPsdCountdown(id);
-      try {
-        node.status = "正在读取原图并识别图层，完成后请逐项检查。";
-        render({ skipSave:true });
-        await waitForUiPaint();
-        const resolved = await runPsdStage(controller, () => getLocalMedia(source.url), "读取本地原图", 45000);
-        if (!resolved) throw new Error("本地图片数据不存在，请重新上传图片");
-        const { width, height } = await runPsdStage(controller, () => getImageDimensions(resolved), "读取原图", 45000);
-        if (!width || !height) throw new Error("无法读取原图尺寸");
-        if (width > 3072 || height > 3072 || width * height > 8000000) throw new Error("当前 PSD 拆层上限为 3072px 长边、800 万像素；请先缩小原图。");
-        const original = await runPsdStage(controller, () => psdCanvasFromUrl(resolved, width, height), "读取原图", 45000);
-        const layers = await runPsdStage(controller, () => psdAnalyzeLayers(original, controller.signal, (model, attempt, total) => {
-          node.status = `正在分析原图（视觉模型 ${model}，第 ${attempt}/${total} 次尝试）...`;
-          render({ skipSave:true });
-        }), "图层分析", psdVisionStageTimeoutMs);
-        if (!current()) return;
-        node.psdReview = { sourceKey:psdReviewSourceKey(source), width, height,
-          layers:layers.map((layer) => ({ ...layer, bounds:Array.isArray(layer.bounds) ? [...layer.bounds] : [0,0,0,0], selected:true })) };
-        psdReviewPlans.set(id, { ...node.psdReview, node, projectId, folderId });
-        node.status = `已识别 ${layers.length} 个对象。请核对位置、名称，排除误识别对象后再确认生成。`;
-        render();
-      } catch (error) {
-        if (!nodes.includes(node) || psdJobControllers.get(id) !== controller) return;
-        const reason = controller.signal.aborted ? controller.signal.reason || error : error;
-        const cancelled = reason?.message === "用户已取消 PSD 生成";
-        node.status = cancelled ? "图层分析已取消。" : `图层分析失败：${friendlyErrorMessage(reason)}`;
-        render();
-        if (!cancelled) showToast(node.status, "error", 5000);
-      } finally {
-        clearTimeout(timeout);
-        if (psdJobControllers.get(id) === controller) {
-          stopPsdCountdown(id);
-          psdJobs.delete(id);
-          psdJobControllers.delete(id);
-          takePsdJobMarker(id);
-          refreshRenderedNode(id);
-          render();
-          scheduleCanvasSave();
-        }
-      }
-    }
-
     async function generatePsdFromNode(id) {
       if (!requireApiRequestReady()) return;
       const node = nodes.find((item) => item.id === id && item.type === "psd");
@@ -14723,27 +14634,13 @@
         showToast(node.status, "error", 3600);
         return;
       }
-      let layers;
-      try { layers = psdReviewedLayers(psdReviewForNode(node, source)); }
-      catch (error) { node.status = friendlyErrorMessage(error); render(); showToast(node.status, "error", 4200); return; }
-      if (!gptImageModelOptions.includes(node.model)) {
-        node.status = "接口模型列表中没有可用的 GPT 图片模型，请先同步模型。";
-        render();
-        showToast(node.status, "error", 4200);
-        return;
-      }
-      const psdImageProfile = apiProfileForModel(node.model);
-      if (!psdImageProfile.key) {
-        node.status = `尚未配置${psdImageProfile.label} API 密钥，无法使用 ${node.model} 生成 PSD。`;
-        render();
-        setSettingsOpen(true);
-        (psdImageProfile.id === "channel2" ? apiKey2Input : apiKeyInput).focus();
-        showToast(node.status, "error", 4200);
-        return;
+      const psdMemberQuote = isBanana3(node.model) && window.WandouCanvasPricing?.memberOrder?.({type:"generator",model:node.model,resolution:"1K"});
+      if (!psdMemberQuote) {
+        node.status = window.WandouCanvasPricing?.isMember?.() ? "请选择已上架的 Nano Banana 3 进行分层，当前未扣豆。" : "请先登录会员账号后再使用分层 PSD。";
+        render(); showToast(node.status, "error", 4200); return;
       }
       const selectedImageModel = node.model;
       psdJobs.add(id);
-      invalidateNodeExport(node, "psd");
       const controller = new AbortController();
       psdJobControllers.set(id, controller);
       const totalTimeout = setTimeout(() => controller.abort(new Error("PSD 任务已达到 10 分钟总时限，已停止。请减少拆层对象或稍后重试。")), 600000);
@@ -14764,98 +14661,22 @@
         const width = dimensions.width;
         const height = dimensions.height;
         if (!width || !height) throw new Error("无法读取原图尺寸");
-        if (width > 3072 || height > 3072 || width * height > 8000000) throw new Error("当前 PSD 拆层上限为 3072px 长边、800 万像素；请先缩小原图。");
-        const original = await runPsdStage(controller, () => psdCanvasFromUrl(resolvedSourceUrl, width, height), "读取原图", 45000);
-        const originalUrl = original.toDataURL("image/png");
-        if (width !== psdReviewPlans.get(id)?.width || height !== psdReviewPlans.get(id)?.height) throw new Error("原图尺寸已变化，请重新分析图层");
-        planPsdCountdown(id, layers.length);
-        const layerCanvases = [];
-        for (let index = 0; index < layers.length; index += 1) {
-          const { name, category, description, text, bounds } = layers[index];
-          node.status = `已识别 ${layers.length} 个对象，正在拆出第 ${index + 1} 层：${name}...`;
-          setPsdJobMarker(id, `第 ${index + 1} 层“${name}”`);
-          render({ skipSave:true });
-          beginPsdCountdownStep(id);
-          let cutout = null;
-          let coverage = 0;
-          for (let maskAttempt = 0; maskAttempt < 2; maskAttempt += 1) {
-            if (maskAttempt) {
-              node.status = `${name} 的首次遮罩无效，正在自动重试（2/2）...`;
-              render({ skipSave:true });
-            }
-            const extracted = await runPsdStage(controller, () => callApi({
-              id, type:"generator", model:selectedImageModel, resolution:"1K", count:1,
-              transparentBackground:false, _directReferencesOnly:true, _psdObjectMaskJob:true, _apiTargetSize:`${width}x${height}`,
-              prompt:`为原图中的完整语义对象“${name}”（类别：${category}）生成像素级分割遮罩。${description ? `识别描述：${description}。` : ""}${text ? `该对象包含的准确文字：${text}。` : ""}${bounds?.length === 4 ? `目标只位于此区域附近（0-1000 归一化 x,y,w,h）：${bounds.join(",")}。` : ""}${maskAttempt ? "上一次遮罩为空或覆盖错误，这次必须先定位给定区域中的目标，再完整填白目标全部像素。" : ""}输出必须与原图画布尺寸完全一致，只能是一张遮罩图：目标对象的全部像素为纯白色 #FFFFFF，其他所有区域为纯黑色 #000000。必须包含对象的全部结构、所有文字笔画和内部细节，但不能包含背景、相邻文字、其他图标或其他对象。不要输出原图颜色，不要透明背景，不要棋盘格，不要阴影说明，不要添加、重绘或改写内容。${category === "lighting" ? "光效可使用灰度表示由弱到强的透明度。" : "除抗锯齿边缘外不要使用灰色。"}`,
-              references:[{ url:originalUrl, mediaType:"image", width, height }]
-            }, controller.signal), `第 ${index + 1} 层“${name}”遮罩${maskAttempt ? "重试" : "生成"}（${selectedImageModel}）`, 300000);
-            if (!extracted.fromApi || !extracted.url) throw new Error(`${name} 的接口未返回遮罩图`);
-            const cutoutUrl = await runPsdStage(controller, () => makeTransparentPngFromOriginalAndMask(originalUrl, extracted.url, `${width}x${height}`, {
-              binaryMask:true,
-              bounds,
-              category,
-              strict:true
-            }), `第 ${index + 1} 层“${name}”抠图`, 90000);
-            cutout = await runPsdStage(controller, () => psdCanvasFromUrl(cutoutUrl, width, height), `第 ${index + 1} 层“${name}”读取`, 45000);
-            coverage = psdSubjectCoverage(cutout);
-            if (coverage >= .00002 && coverage <= .98) break;
-            cutout = null;
-          }
-          if (!cutout) throw new Error(`${name} 连续两次未得到有效遮罩（最后覆盖率 ${Math.round(coverage * 100)}%）。`);
-          layerCanvases.push(cutout);
-          finishPsdCountdownStep(id);
-        }
-        const originalCoverages = layerCanvases.map(psdSubjectCoverage);
-        psdMakeObjectLayersDisjoint(layerCanvases, layers);
-        const lostLayerIndex = layerCanvases.findIndex((canvas, index) =>
-          !psdLayerRetainsEnoughPixels(originalCoverages[index], psdSubjectCoverage(canvas), layers[index].category));
-        if (lostLayerIndex >= 0) {
-          throw new Error(`图层“${layers[lostLayerIndex].name}”与其他对象的遮罩大面积重叠，无法可靠拆分。本次未输出错误 PSD；请调整原图或分区域重试。`);
-        }
-        const editMask = psdBackgroundEditMask(layerCanvases, width, height);
-        const editMaskUrl = editMask.toDataURL("image/png");
-        node.status = "正在修补主体移除后的背景...";
-        setPsdJobMarker(id, "背景修补");
-        render({ skipSave:true });
-        beginPsdCountdownStep(id);
-        const repaired = await runPsdStage(controller, () => callApi({
-          id, type:"generator", model:selectedImageModel, resolution:"1K", count:1,
-          _directReferencesOnly:true, _psdLayerJob:true, _apiTargetSize:`${width}x${height}`,
-          prompt:`只修补遮罩透明区域，移除${layers.map((layer) => layer.name).join("、")}并自然延续周围背景。遮罩以外的原图像素不得改变。`,
-          references:[{ url:originalUrl, maskUrl:editMaskUrl, maskSelectionUrl:editMaskUrl, maskWidth:width, maskHeight:height, mediaType:"image", width, height }]
-        }, controller.signal), `背景修补（${selectedImageModel}）`, 300000);
-        if (!repaired.fromApi || !repaired.url) throw new Error("背景修补接口没有返回图片");
-        const repairCanvas = await runPsdStage(controller, () => psdCanvasFromUrl(repaired.url, width, height), "背景读取", 45000);
-        const background = psdRepairedBackground(original, repairCanvas, editMask);
-        finishPsdCountdownStep(id);
-        const composite = psdCanvas(width, height);
-        const compositeContext = composite.getContext("2d");
-        compositeContext.drawImage(background, 0, 0);
-        [...layerCanvases].reverse().forEach((canvas) => compositeContext.drawImage(canvas, 0, 0));
-        node.status = "正在写入 PSD 图层...";
-        setPsdJobMarker(id, "写入 PSD");
-        render({ skipSave:true });
-        const writer = await runPsdStage(controller, () => ensurePsdWriter(), "加载 PSD 写入组件", 45000);
-        const layerNames = [...layers.map((layer) => layer.name), "修补背景", "原图备份（隐藏）"];
-        const children = [
-          ...layers.map((layer, index) => ({ name:layer.name, canvas:layerCanvases[index] })),
-          { name:"修补背景", canvas:background },
-          { name:"原图备份（隐藏）", canvas:original, hidden:true }
-        ];
-        const buffer = writer.writePsd({ width, height, canvas:composite, children }, { compress:true, generateThumbnail:false });
-        const blob = new Blob([buffer], { type:"image/vnd.adobe.photoshop" });
-        const name = `分层图片-${Date.now()}.psd`;
-        if (!nodes.includes(node)) throw new Error("节点已删除，已取消 PSD 导出");
-        if (psdSourceReference(node)?.url !== source.url) throw new Error("源图在拆层过程中发生变化，请重新生成 PSD");
-        if (!isCurrent()) return;
-        const exported = { blob, name, layerNames, sourceUrl:source.url, node };
-        psdExportFiles.set(id, exported);
-        const persisted = await runPsdStage(controller, () => persistNodeExport(node, "psd", exported, isCurrent), "保存 PSD 文件", 45000);
-        if (!isCurrent()) return;
-        node.psdLayerNames = layerNames;
-        node.status = `PSD 已生成：${width}×${height}，${layerNames.length} 层（含隐藏原图）。${persisted ? "文件已保存在本机，可重新打开项目下载。" : "本地文件留存失败，请立即下载；刷新后需重新生成。"}`;
-        render();
-        scheduleCanvasSave();
+        const ensureCurrent = () => {
+          if (!isCurrent()) throw new Error("拆层任务或原图已变化，请重新生成。");
+        };
+        ensureCurrent();
+        node.status = "正在拆分背景和前景图层…";
+        setPsdJobMarker(id, "拆分图层");
+        render({skipSave:true});
+        const result = await window.WandouCanvasPricing.generate(psdMemberQuote, {
+          id, type: "generator", model: selectedImageModel, imageOutputFormat: "psd", outputFormat: "psd", resolution: "1K",
+          prompt: "split image into editable background and transparent foreground layers",
+          references: [{ url: resolvedSourceUrl, mediaType: "image", width, height }]
+        });
+        ensureCurrent();
+        if (!result.layerFiles?.length) throw new Error("渠道未返回独立图层。");
+        await saveBanana3Layers(node, result.layerFiles, ensureCurrent, controller.signal, undefined, source.url);
+        ensureCurrent();
         await downloadPsdExport(id);
       } catch (error) {
         if (!nodes.includes(node) || psdJobControllers.get(id) !== controller) return;
@@ -15030,7 +14851,8 @@
       }
       node.transparent = node.transparentBackground;
       if (!node.prompt) node.prompt = node.transparentBackground ? cutoutPrompt : ordinaryPrompt;
-      if (!gptImageModelOptions.includes(node.model)) node.model = defaultImageModel(gptImageModelOptions);
+      const memberModels = legacyMemberModels();
+      if (!node.model) node.model = "gemini-nano-banana-3";
       node.count = 1;
       node.resolution = node.resolution || "1K";
       const allowedResolutions = imageResolutionOptionsForModel(node.model).filter((resolution) => pngResolutionOptions.includes(resolution));
@@ -15052,7 +14874,7 @@
             <span class="ratio-readout">一次只能上传一张</span>
             <input data-upload type="file" accept="image/*" hidden>
           </label>`;
-      const modelMenu = gptImageModelOptions.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-png-model-option="${escapeHtml(model)}" type="button">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
+      const modelMenu = memberModels.map((model) => `<button class="node-select-option ${node.model === model ? "active" : ""}" data-png-model-option="${escapeHtml(model)}" type="button">${modelValueHtml(model)}${node.model === model ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>' : ""}</button>`).join("");
       const resolutionHtml = allowedResolutions.map((resolution) => (
         `<button class="choice-option ${node.resolution === resolution ? "active" : ""}" data-resolution="${resolution}" type="button">${resolution}</button>`
       )).join("");
@@ -15099,7 +14921,7 @@
       });
       wrap.querySelectorAll("[data-png-model-option]").forEach((button) => button.addEventListener("click", () => {
         pushHistory();
-        node.model = gptImageModelOptions.includes(button.dataset.pngModelOption) ? button.dataset.pngModelOption : defaultImageModel(gptImageModelOptions);
+        node.model = memberModels.includes(button.dataset.pngModelOption) ? button.dataset.pngModelOption : defaultImageModel(memberModels);
         node.resolution = imageResolutionOptionsForModel(node.model)[0];
         render();
       }));
@@ -17600,12 +17422,9 @@
         showToast(original?.regenerating ? "这张图片正在重新生成" : "当前图片暂时不能重新生成");
         return;
       }
-      const regenerationProfile = apiProfileForModel(original.model || resultGenerationSource(original)?.model || "");
-      if (!regenerationProfile.key) {
+      if (!window.WandouCanvasPricing?.isMember?.()) {
         closeLightboxImageMenu();
-        setSettingsOpen(true);
-        (regenerationProfile.id === "channel2" ? apiKey2Input : apiKeyInput).focus();
-        showToast(`重新生成前必须先填写${regenerationProfile.label} API 密钥`);
+        showToast("请先登录会员账号后再重新生成。");
         return;
       }
 
@@ -17613,6 +17432,11 @@
       if (!sourceNode) {
         showToast("没有找到这张图片的原始生成节点");
         return;
+      }
+      const quote = window.WandouCanvasPricing.memberOrder({...sourceNode, model:original.model || sourceNode.model,
+        resolution:original.requestedResolution || original.resolution || sourceNode.resolution});
+      if (!quote || nativeGifRequested(sourceNode) || nativeSvgRequested(sourceNode) || !window.WandouCanvasPricing.square(sourceNode)) {
+        showToast("当前规格或模式暂未开通会员重新生成，未扣豆。", "error", 5000); return;
       }
       const regenerationReferences = orderedGeneratorInputs(sourceNode);
       const editModelError = imageEditModelError({ ...sourceNode, model: original.model || sourceNode.model }, regenerationReferences);
@@ -17692,11 +17516,11 @@
           references,
           count: 1,
           _directReferencesOnly: true,
-          _lockOutputSize: true,
+          _lockOutputSize: Boolean(original.autoSplitIndex || original.autoSaveBatchFolder),
           _autoSplitConsistency: sourceNode.autoSplitConsistency === "frame" ? "frame" : "series",
           _deferCanvasSave: true
         };
-        await generateOneResult(regenerationSource, pending, 0, targetSize);
+        await generateOneResult(regenerationSource, pending, 0, targetSize, 1, quote);
         if (pending.fullUrl || pending.mediaUrl) {
           original.status = "重新生成完成，新图已追加到效果图组最下方。";
           showToast("重新生成完成：原图已保留，新图已添加到最下方");
@@ -17720,89 +17544,9 @@
       if (!node || node.audioGenerating) return;
       const prompt = String(node.prompt || "").trim();
       if (!prompt) { node.status = "请先输入要生成的音频内容。"; showToast(node.status, "error", 3200); render(); return; }
-      const profile = apiProfileForModel(node.model);
-      if (!profile.key) {
-        setSettingsOpen(true);
-        (profile.id === "channel2" ? apiKey2Input : apiKeyInput).focus();
-        showToast(`音频生成前必须先填写${profile.label} API 密钥`);
-        return;
-      }
-      pushHistory();
-      node.audioGenerating = true;
-      node.status = "正在生成音频，已等待 0s。";
-      const pending = createNode("result", node.x + nodeWidth(node) + 80, node.y + 76, {
-        title:"音频",
-        prompt,
-        model:node.model,
-        mediaType:"audio",
-        audioVoice:node.audioVoice,
-        audioFormat:node.audioFormat,
-        audioSpeed:node.audioSpeed,
-        frameWidth:360,
-        frameHeight:150,
-        pending:true,
-        elapsed:0,
-        status:"正在生成音频，已等待 0s。",
-        _deferRender:true
-      });
-      links.push({ from:node.id, to:pending.id });
+      node.status = "AI 音频会员通道暂未开通，未扣豆。";
       render();
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(new DOMException("音频生成超过 5 分钟，已自动停止。", "AbortError")), 300000);
-      const requestNode = { ...node, prompt, references:cloneReferences(node.references || []) };
-      const projectId = activeProjectId;
-      const job = {controller, node, pending};
-      audioJobs.set(id, job);
-      const isCurrent = () => activeProjectId === projectId && audioJobs.get(id) === job
-        && nodes.includes(node) && nodes.includes(pending);
-      const startedAt = Date.now();
-      const timer = setInterval(() => {
-        if (!isCurrent() || !pending.pending) return;
-        pending.elapsed = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
-        pending.status = `正在生成音频，已等待 ${pending.elapsed}s。`;
-        node.status = pending.status;
-        updatePendingElapsed(pending.id, pending.elapsed, pending.status);
-      }, 1000);
-      try {
-        const result = await abortablePromise(callAudioApi(requestNode, controller.signal, profile), controller.signal);
-        if (!isCurrent()) return;
-        if (!result?.url) throw new Error("接口没有返回可播放的音频，请检查模型和渠道。");
-        const totalSeconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-        pending.pending = false;
-        pending.mediaUrl = result.url;
-        pending.fullUrl = result.url;
-        pending.previewUrl = result.url;
-        pending.mediaType = "audio";
-        pending.audioMimeType = result.mimeType || "audio/mpeg";
-        pending.audioFormat = ({"audio/wav":"wav", "audio/x-wav":"wav", "audio/mpeg":"mp3", "audio/flac":"flac", "audio/aac":"aac", "audio/ogg":requestNode.audioFormat === "opus" ? "opus" : "ogg"})[pending.audioMimeType.split(";")[0].toLowerCase()] || requestNode.audioFormat || "mp3";
-        pending.totalSeconds = totalSeconds;
-        pending.elapsed = totalSeconds;
-        pending.status = `音频生成完成，用时 ${totalSeconds}s，可播放和下载。`;
-        node.status = `音频生成完成，用时 ${totalSeconds}s。`;
-        showToast("音频生成完成", "success");
-      } catch (error) {
-        if (!isCurrent()) return;
-        pending.pending = false;
-        pending.status = `音频生成失败：${friendlyApiError(controller.signal.aborted ? controller.signal.reason || error : error)}`;
-        node.status = pending.status;
-        showToast(pending.status, "error", 5200);
-      } finally {
-        clearTimeout(timeout);
-        clearInterval(timer);
-        node.audioGenerating = false;
-        pending.pending = false;
-        if (controller.signal.aborted && /^正在生成音频/.test(node.status || "")) {
-          node.status = controller.signal.reason?.message || "音频生成已取消，请重新生成。";
-          pending.status = node.status;
-        }
-        if (audioJobs.get(id) === job) {
-          audioJobs.delete(id);
-          if (activeProjectId === projectId && (nodes.includes(node) || nodes.includes(pending))) {
-            render();
-            scheduleCanvasSave();
-          }
-        }
-      }
+      showToast(node.status, "error", 4200);
     }
 
     const legacyImageJobs = new Set();
@@ -17811,7 +17555,7 @@
       if (!requireApiRequestReady()) return;
       const node = nodes.find((item) => item.id === id);
       if (!node) return;
-      if (["audio","keyword"].includes(node.type)) return runLegacyGeneration(node, options);
+      if (node.type === "audio") return generateAudioFromNode(id);
       if (legacyImageJobs.has(node)) { showToast("此节点正在生成，请等待当前任务完成。"); return; }
       const job = {project:activeProjectId, owner:node};
       legacyImageJobs.add(node);
@@ -17825,38 +17569,49 @@
       }
     }
 
+    async function generateMemberKeywords(node) {
+      const project = activeProjectId, folder = currentFolderId;
+      const current = () => activeProjectId === project && currentFolderId === folder && nodes.includes(node);
+      const imageMode = node.promptReverseMode !== "text";
+      const references = imageMode ? collectReferenceItems([...getInputMediaList(node.id), node]) : [];
+      if (imageMode ? !references.length : !String(node.prompt || "").trim()) {
+        node.status = imageMode ? "请先上传或连接参考图。" : "请先输入文字需求。";
+        render(); return;
+      }
+      setNodeStatus(node.id, "正在反推/生成提示词...");
+      try {
+        const request = await buildApiRequest({...node, prompt:"需求：" + (node.prompt || ""), count:1}, references);
+        if (!current()) return;
+        const result = await postPromptModelWithFallback(null, null, JSON.parse(request.body));
+        if (!current()) return;
+        node.text = result.text;
+        node.promptOptimizeOpen = false;
+        node.promptOptimizeChoice = "";
+        node.status = "提示词提取完成。";
+      } catch (error) {
+        if (!current()) return;
+        node.status = "提示词提取失败：" + friendlyApiError(error);
+      }
+      render(); scheduleCanvasSave();
+    }
+
     async function runLegacyGeneration(node, options, job) {
       const id = node.id;
-      const generationProfile = apiProfileForModel(node.model);
-      const isLoggedInMember = Boolean(window.WandouCanvasPricing?.isMember?.());
-      const memberQuote = isLoggedInMember
-        ? window.WandouCanvasPricing?.memberOrder?.(node)
-        : (!generationProfile.key && !isChannelTwoModel(node.model) &&
-          !apiProfileForModel("placeholder"+channelTwoModelSuffix,false)?.key &&
-          window.WandouCanvasPricing?.memberOrder?.(node));
-      if (isLoggedInMember && !memberQuote && (node.type === "generator" || node.type === "video")) {
-        const type = node.type === "video" ? "video" : "image";
-        showToast(window.WandouCanvasPricing.availability(node.model, type, node.resolution)[1], "error", 6000);
-        return;
+      if (node.type === "audio") return generateAudioFromNode(id);
+      if (node.type === "video") {
+        node.status = "AI 视频会员通道暂未开通，未扣豆。";
+        showToast(node.status, "error", 4200); return;
       }
-      if (memberQuote && (!window.WandouCanvasPricing.square(node) || (typeof specialImageRequested==="function" && specialImageRequested(node)))) {
-        showToast("会员通道当前支持 PNG 常规出图（暂不支持透明背景、自动拆分或矢量/动图），未扣豆。","error",6000);
-        return;
+      if (!window.WandouCanvasPricing?.isMember?.()) {
+        showToast("请先登录会员账号后再开始生成。", "error", 5000); return;
       }
-      if (!memberQuote && (node.type === "generator" || node.type === "video") && !generationProfile.key) {
-        const type = node.type === "video" ? "video" : "image";
-        showToast(window.WandouCanvasPricing.availability(node.model, type, node.resolution)[1], "error", 6000);
-        return;
+      if (node.type === "keyword") return generateMemberKeywords(node);
+      const memberQuote = window.WandouCanvasPricing.memberOrder(node);
+      if (!memberQuote) {
+        showToast(window.WandouCanvasPricing.availability(node.model, "image", node.resolution)[1], "error", 6000); return;
       }
-      if (node.type === "generator" && !memberQuote && !imageModelOptions.includes(node.model)) {
-        showToast("请先同步渠道模型并选择可用的绘图模型。", "error");
-        return;
-      }
-      if (!memberQuote && !generationProfile.key) {
-        setSettingsOpen(true);
-        (generationProfile.id === "channel2" ? apiKey2Input : apiKeyInput).focus();
-        showToast(`生成前必须先填写${generationProfile.label} API 密钥`);
-        return;
+      if (!window.WandouCanvasPricing.square(node) || nativeGifRequested(node) || nativeSvgRequested(node)) {
+        showToast("此格式在兼容画布暂未开通，请使用主画布，未扣豆。", "error", 6000); return;
       }
       const generatorInputs = node.type === "generator" ? orderedGeneratorInputs(node) : null;
       if (node.type === "generator" && node.skillId) {
@@ -17893,11 +17648,6 @@
         render();
         showToast(editModelError, "error", 7000);
         return;
-      }
-      if (transparentPngOutput && (node.type === "generator" || node.type === "outpaint") && !isGptImageModel(imageGenerationApiModel(node.model))) {
-        node.model = defaultImageModel(gptImageModelOptions);
-        node.resolution = imageResolutionOptionsForModel(node.model)[0];
-        showToast(`检测到透明底需求，已自动切换为 ${node.model} 并启用真实 PNG 透明通道。`, "success", 4200);
       }
       references = await appendGeneratorAnnotationGuide(node, references);
       if (node.type === "outpaint" && references[0]?.url) {
@@ -18011,27 +17761,6 @@
       if (job && (job.project !== activeProjectId || !nodes.includes(node))) return;
       const pendingNodes = [];
       const parsed = parseSize(effectiveTargetSize);
-
-      if (node.type === "keyword") {
-        if (node.promptReverseMode === "text" && !(node.prompt || "").trim()) {
-          node.status = "请先输入文字需求，再生成提示词。";
-          render();
-          return;
-        }
-        setNodeStatus(id, "正在反推/生成提示词...");
-        try {
-          const apiResult = await callApi({ ...node, count: 1 }, new AbortController().signal);
-          node.text = apiResult.text || "";
-          node.promptOptimizeOpen = false;
-          node.promptOptimizeChoice = "";
-          node.status = apiResult.fromApi ? "提示词提取完成。" : "演示提示词已生成。";
-        } catch (error) {
-          node.status = `提示词提取失败：${friendlyApiError(error)}`;
-        }
-        render();
-        return;
-      }
-
       const layout = resultGridPositioner(node, count, parsed);
       for (let index = 0; index < count; index++) {
         const position = layout(index);
@@ -18344,7 +18073,7 @@
           let apiSeconds = 0;
           try {
             const apiStartedAt = Date.now();
-            const apiResult = await callApi({ ...sourceNode, count: 1, _requestTrace: requestTrace }, controller.signal);
+            const apiResult = await window.WandouCanvasPricing.generate(memberQuote, { ...sourceNode, count: 1 });
             apiReturnedThisAttempt = true;
             apiSeconds = Math.max(1, Math.round((Date.now() - apiStartedAt) / 1000));
             pending.apiReturned = true;
@@ -18353,7 +18082,7 @@
             setNodeStatus(pending.id, pending.status);
             maskUrl = apiResult.urls?.[0] || apiResult.url || "";
           } catch (maskError) {
-            if (maskError?.code === "API_CONFIG_NOT_READY") throw maskError;
+            if (memberQuote || maskError?.code === "API_CONFIG_NOT_READY") throw maskError;
             console.warn("PNG mask model fallback", maskError);
           }
           let url = maskUrl
@@ -18402,9 +18131,8 @@
           _apiTargetSize: targetSize,
           _forceBaseGeneration: false
         };
-        const apiResult = memberQuote
-          ? await window.WandouCanvasPricing.generate(memberQuote,requestNode)
-          : await callApi(requestNode, controller.signal);
+        if (!memberQuote) throw new Error("会员报价已失效，请刷新后重新确认。");
+        const apiResult = await window.WandouCanvasPricing.generate(memberQuote,requestNode);
         if (!isCurrent()) return;
         apiReturnedThisAttempt = true;
         const apiSeconds = Math.max(1, Math.round((Date.now() - apiStartedAt) / 1000));
@@ -18415,6 +18143,11 @@
         pending.apiSeconds = apiSeconds;
         pending.pending = false;
         pausePerformanceMonitor(30000);
+        // Persist this decision with the result before its first save. Reopening
+        // or switching accounts must not change the selected export format.
+        pending.memberOriginal = Boolean(memberQuote && apiResult.mediaType === "image"
+          && /^data:image\/(?:png|jpeg|webp);/i.test(rawUrl)
+          && window.WandouCanvasPricing.usesOriginalImage(requestNode));
         const receiveImage = apiResult.mediaType === "image" && /^https?:\/\//i.test(rawUrl);
         if (receiveImage) {
           pending.receivingImageUrl = rawUrl;
@@ -18478,7 +18211,7 @@
             : rawUrl)
           : rawUrl;
         let resolutionOutput = null;
-        if (apiResult.mediaType === "image" && url && window.WandouImageOutput) {
+        if (!pending.memberOriginal && apiResult.mediaType === "image" && url && window.WandouImageOutput) {
           pending.status = "原图已返回，正在核验实际像素并处理输出尺寸...";
           setNodeStatus(pending.id,pending.status);
           const outputEdge = pending.outputLongEdgeTarget;
@@ -18505,7 +18238,12 @@
         const [ratioW,ratioH] = (pending.requestedOutputRatio || "").split(":").map(Number);
         const requestedRatio = ratioW > 0 && ratioH > 0 ? ratioW / ratioH : parsed.width / Math.max(1, parsed.height);
         const returnedRatio = finalWidth / Math.max(1, finalHeight);
-        pending.outputRatioMismatch = sourceNode.type === "generator"
+        if (pending.memberOriginal) {
+          pending.resolutionProcessing = "native";
+          pending.originalWidth = finalWidth;
+          pending.originalHeight = finalHeight;
+        }
+        pending.outputRatioMismatch = !pending.memberOriginal && sourceNode.type === "generator"
           && Math.abs(returnedRatio - requestedRatio) / Math.max(requestedRatio, .001) > .08;
         const previewUrl = apiResult.mediaType === "image" && url
           ? await settleWithin(createPreviewImageUrl(url, 320, sourceNode.type === "png" || sourceNode.type === "outpaint"), 12000, url, "预览图生成")
@@ -18653,11 +18391,8 @@
         showToast("请先输入需要修改的提示词");
         return;
       }
-      if (!apiKeyInput.value.trim()) {
-        showToast("请先在右上角设置 API 密钥");
-        settingsPopover.classList.add("open");
-        apiKeyInput.focus();
-        return;
+      if (!window.WandouCanvasPricing?.isMember?.()) {
+        showToast("请先登录会员账号后再使用 AI 润色。", "error", 4200); return;
       }
       node.promptRefineLoading = true;
       node.promptRefineResult = "";
@@ -22462,7 +22197,7 @@ ${formatInstruction}`;
           await triggerDownload(source, downloadFileName(node, 'svg'), 'image/svg+xml');
           return;
         }
-        if (node.mediaType === "image") {
+        if (node.mediaType === "image" && !node.memberOriginal) {
           objectUrl = await sourceToLosslessPngUrl(downloadUrl, node.width, node.height);
         }
         if (node.transparent) {
@@ -24386,6 +24121,10 @@ ${formatInstruction}`;
       const extension = activeLightbox.mode === "video" ? "mp4" : "png";
       let sizedDownloadUrl = "";
       try {
+        if (node.memberOriginal && activeLightbox.mode === "image" && activeLightbox.refIndex == null) {
+          await downloadNodeMedia(node);
+          return;
+        }
         const src = activeLightbox.mode === "paint"
           ? paintCanvas.toDataURL("image/png")
           : activeLightbox.downloadSrc || activeLightbox.src;

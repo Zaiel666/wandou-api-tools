@@ -23,7 +23,20 @@ async function checkAncestors(value){
 }
 const test=process.env.WANDOU_TEST_USER_DATA_DIR;
 const testing=test&&p.dirname(test).toLowerCase().startsWith(p.join(app.getPath('temp'),'wd-install-test-').toLowerCase());
-const d=fs.existsSync('D:\\'),base=testing?test:(d?'D:\\AI':process.env.LOCALAPPDATA);
+const roaming=app.getPath('appData');
+const base=testing?test:(process.env.LOCALAPPDATA||roaming);
+const defaultInstall=p.join(base,testing?'Apps':'Programs','豌豆工作站');
+const defaultOutput=p.join(testing?p.join(base,'Data'):roaming,'豌豆工作站3.0');
+let marker='';
+if(!testing){
+ try{marker=fs.readFileSync(p.join(roaming,'.wandou-studio-root-v3'),'utf8').trim()}catch{}
+}
+// An old drive marker is a discovery hint only. Do not create a fresh library
+// there simply because the volume exists.
+const markedVolume=/^[a-z]$/i.test(marker)?marker.toUpperCase()+':\\':'';
+function legacyDirectory(volume,category,name) {
+ return p.join(volume,'AI',category,name);
+}
 function detectExistingInstall(){
  if(testing)return null;
  const candidates=[];
@@ -36,23 +49,34 @@ function detectExistingInstall(){
      }
    }
  }catch{}
- candidates.push(p.join(base,d?'Apps':'Programs','豌豆工作站'));
+ candidates.push(defaultInstall);
+ for(const root of new Set([markedVolume,p.parse(source).root,p.parse(base).root])){
+   if(/^[a-z]:\\$/i.test(root))candidates.push(legacyDirectory(root,'Apps','豌豆工作站'));
+ }
  for(const dir of candidates){
    if(dir&&fs.existsSync(p.join(dir,'豌豆工作站.exe'))&&fs.existsSync(p.join(dir,'resources','app.asar')))return dir;
  }
  return null;
 }
 const detectedInstall=detectExistingInstall();
-let install=detectedInstall||p.join(base,testing||d?'Apps':'Programs','豌豆工作站');
-let output=testing?p.join(base,'Data','豌豆工作站3.0'):(d?'D:\\AI\\Data\\豌豆工作站3.0':p.join(app.getPath('appData'),'豌豆工作站3.0'));
-if(detectedInstall){
- try{
-   const cfg=JSON.parse(fs.readFileSync(p.join(detectedInstall,'工作站数据位置.json'),'utf8'));
-   if(cfg?.root&&/^[a-z]:\\/i.test(cfg.root))output=cfg.root;
- }catch{}
+function existingOutput(dir){
+ if(testing)return defaultOutput;
+ if(dir){
+   try{
+     const cfg=JSON.parse(fs.readFileSync(p.join(dir,'工作站数据位置.json'),'utf8'));
+     if(typeof cfg?.root==='string'&&/^[a-z]:[\\/]./i.test(cfg.root))return cfg.root;
+   }catch{}
+ }
+ if(marker==='local')return defaultOutput;
+ const root=markedVolume||(dir&&p.parse(dir).root);
+ if(root&&/^[a-z]:\\$/i.test(root)){
+   const data=legacyDirectory(root,'Data','豌豆工作站3.0');
+   if(fs.existsSync(p.join(data,'偏好设置','project-storage.json')))return data;
+ }
+ return defaultOutput;
 }
-const marker=p.join(app.getPath('appData'),'.wandou-studio-root-v3');
-if(!testing&&!detectedInstall&&fs.existsSync(marker)&&fs.readFileSync(marker,'utf8')==='local')output=p.join(app.getPath('appData'),'豌豆工作站3.0');
+let install=detectedInstall||defaultInstall;
+let output=existingOutput(detectedInstall);
 const suggested=output;
 let busy=false,done=false;
 const pkgVersion=(()=>{try{return require('./package.json').version||'3.0.8'}catch{return '3.0.8'}})();

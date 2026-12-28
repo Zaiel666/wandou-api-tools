@@ -523,6 +523,7 @@ function openTab({ url, title = "新标签页", pinned = false }) {
   view.addEventListener("dom-ready", () => {
     if (isNodeCanvasTab(tab) && safeWebviewCall(view, "getURL", "") === "about:blank") return;
     tab.domReady = true;
+    focusMemberLogin(tab);
     deliverImageTransfers(tab);
     tab.needsPresentation = true;
     notifyTabActivity(tab, tab.id === activeId);
@@ -550,6 +551,13 @@ function openTab({ url, title = "新标签页", pinned = false }) {
 
   activateTab(id);
   return tab;
+}
+
+// A guest can have an active input while Chromium still sends keys to the outer document.
+function focusMemberLogin(tab) {
+  if (!tab.portal || !tab.domReady || tab.id !== activeId || tab.suspended ||
+      !dialogOverlay.hidden || !closeDialogOverlay.hidden || !webTabMenu.hidden) return;
+  if (/\/v3\/u01\.html(?:[?#]|$)/.test(tab.url)) tab.view.focus({preventScroll:true});
 }
 
 function activateTab(id) {
@@ -583,6 +591,7 @@ function activateTab(id) {
     tab.button.classList.remove("suspended");
     tab.view.src = tab.resumeUrl || tab.url;
   } else {
+    focusMemberLogin(tab);
     notifyTabActivity(tab, true);
     if (alreadyActive) presentCanvas(tab);
   }

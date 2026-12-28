@@ -4,7 +4,7 @@ function isBanana3(model) {
 
 async function callBanana3(node, references, baseUrl, headers, signal) {
   const format = node.imageOutputFormat || 'png';
-  const redrawSvg=format==='svg' && node.bananaSvgMode!=='native';
+  const redrawSvg = format === 'svg' && node.bananaSvgMode === 'source';
   if (!headers.Authorization) throw new Error('此渠道尚未配置 API 密钥。');
   if (references.length > 14) throw new Error('Nano Banana 3 最多支持 14 张参考图。');
   if (format === 'psd' && references.length !== 1) throw new Error('PSD 分层需要一张原图。');
@@ -130,28 +130,38 @@ function hasBananaAlpha(canvas) {
 }
 
 async function saveBanana3Layers(node,files,ensureCurrent,signal,apiSeconds,originalSourceUrl) {
+  // Member orders return layer records. The earlier adapter returns data URLs.
+  // Use the same original bytes for PSD composition and the layer archive.
+  const urls=files.map((file,index)=>{
+    if(typeof file==='string' && file)return file;
+    if(typeof file?.dataUrl==='string' && /^data:image\/(?:png|jpeg|webp);base64,/i.test(file.dataUrl))return file.dataUrl;
+    throw new Error('第 '+(index+1)+' 个图层没有可读取的图片。');
+  });
   const layers=[];
-  let composite;
-  for(const [i,url] of files.entries()){
+  let width=0,height=0,missingAlpha=false;
+  for(const [i,url] of urls.entries()){
     const canvas=await bananaLayerCanvas(url,signal);
     ensureCurrent();
-    if(!composite) composite=psdCanvas(canvas.width,canvas.height);
-    if(canvas.width!==composite.width || canvas.height!==composite.height) throw new Error('各图层尺寸不一致，请检查渠道输出。');
-    if(i && !hasBananaAlpha(canvas)) throw new Error('前景图层缺少可用的透明区域。');
-    composite.getContext('2d').drawImage(canvas,0,0);
+    width=Math.max(width,canvas.width);
+    height=Math.max(height,canvas.height);
+    if(i && !hasBananaAlpha(canvas))missingAlpha=true;
     layers.push({name:i?'前景 '+i:'背景',canvas});
   }
+  // Preserve original layer sizes and positions. Only the preview uses the union of their bounds.
+  const composite=psdCanvas(width,height);
+  const context=composite.getContext('2d');
+  const mixedSizes=layers.some(({canvas})=>canvas.width!==width||canvas.height!==height);
+  for(const {canvas} of layers)context.drawImage(canvas,0,0);
   const writer=await ensurePsdWriter();
   ensureCurrent();
-  const width=composite.width,height=composite.height;
   const buffer=writer.writePsd({width,height,canvas:composite,children:layers},{compress:true,generateThumbnail:false});
   const preview=originalSourceUrl ? null : composite.toDataURL('image/png');
   const exported={blob:new Blob([buffer],{type:'image/vnd.adobe.photoshop'}),name:'分层图片-'+Date.now()+'.psd',
     mode:'banana-layers',layerNames:layers.map(layer=>layer.name),sourceUrl:originalSourceUrl || preview,node};
   const originals=[];
-  for (const [index,url] of files.entries()) {
+  for (const [index,url] of urls.entries()) {
     const blob=await (await fetch(url,{signal})).blob();
-    const name=String(index+1).padStart(2,'0')+'-'+layers[index].name+(blob.type==='image/jpeg'?'.jpg':'.png');
+    const name=String(index+1).padStart(2,'0')+'-'+layers[index].name+(blob.type==='image/jpeg'?'.jpg':blob.type==='image/webp'?'.webp':'.png');
     originals.push({blob,name});
   }
   exported.layerZip=await makeLayerZip(originals);
@@ -173,9 +183,12 @@ async function saveBanana3Layers(node,files,ensureCurrent,signal,apiSeconds,orig
   }
   psdExportFiles.set(node.id,exported);
   if (!originalSourceUrl) Object.assign(node,{pending:false,apiReturned:true,apiSeconds,mediaType:'image',mediaUrl:preview,previewUrl:preview,fullUrl:preview,sourceUrl:preview,
-    title:'PSD 分层',width,height,originalWidth:width,originalHeight:height});
+    title:node.psdOutputMode==='zip'?'PNG 分层包':'PSD 分层',width,height,originalWidth:width,originalHeight:height,
+    psdByteLength:exported.blob?.size||0,zipByteLength:exported.layerZip?.size||0});
   node.psdLayerNames=exported.layerNames;
-  node.status=persisted?'PSD 已生成，可下载 '+layers.length+' 个图层。':'PSD 仅保留在当前会话，请立即下载。';
+  node.status=persisted?(node.psdOutputMode==='zip'?'PNG 分层包已生成，共 '+layers.length+' 个图层。':'PSD 已生成，共 '+layers.length+' 个图层。'):'分层文件仅保留在当前会话，请立即下载。';
+  if(mixedSizes)node.status+='图层尺寸不同，已按原尺寸左上对齐。';
+  if(missingAlpha)node.status+='部分前景未返回可用的透明区域，已保留原图层。';
   refreshRenderedNode(node.id);
   await saveCanvasState();
 }

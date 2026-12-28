@@ -125,7 +125,7 @@
     try {if(!retry)plan=WandouBatchCore.plan(state.slots,state.prompt,state.preserve);}catch(e){message(e.message);return;}
     const chosenModel=retry ? state.jobs.find(j=>j.status!=='success')?.node.model : state.model;
     if(!chosenModel)return;
-    if(!apiProfileForModel(chosenModel).key){setSettingsOpen(true);close();showToast('请先在设置中填写当前模型的 API 密钥。');return;}
+    if(!window.WandouCanvasPricing?.isMember?.()){close();showToast('请先登录会员账号后再使用批量改图。');return;}
     const context=key(), nodeList=nodes, anchor=nodes.find(node=>node.id===activeNodeId&&node.type==='batch'); busy=true;stop=false;lock();renderSlots();
     if(anchor){anchor.status=`批量改图 · ${retry?state.jobs.length:plan.length} 个任务处理中`;render();}
     try {
@@ -190,7 +190,9 @@
     state=drafts.get(draftKey(activeNodeId))||{...fresh(),prompt:anchor?.prompt||fresh().prompt,model:anchor?.model,resolution:anchor?.resolution,ratio:anchor?.ratio};
     drafts.set(draftKey(activeNodeId),state);
     prompt.value=state.prompt;
-    model.replaceChildren(...imageModelOptions.map(v=>new Option(window.WandouImageCapabilities.displayName(v),v)));model.value=state.model||defaultImageModel();updateResolution(state.resolution);
+    const batchModels=(window.WandouCanvasPricing?.models?.('image')?.length?window.WandouCanvasPricing.models('image'):imageModelOptions);
+    const modelPool=batchModels.length?batchModels:['gemini-nano-banana-3'];
+    model.replaceChildren(...modelPool.map(v=>new Option(window.WandouImageCapabilities.displayName(v),v)));model.value=modelPool.includes(state.model)?state.model:modelPool[0];updateResolution(state.resolution);
     $('[data-ratio]').value=state.ratio||'Auto自适应';$('[data-preserve]').checked=state.preserve;$('[data-grid]').checked=state.grid;message('');refreshTemplates();syncPickers();closePickers();
     $('#batchHistoryPanel').hidden=true;$('[data-history-trigger]').setAttribute('aria-expanded','false');
     setAssistantOpen(true,false);setAssistantTab('chat');

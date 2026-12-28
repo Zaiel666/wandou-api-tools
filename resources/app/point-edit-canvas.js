@@ -198,7 +198,7 @@
   }
 
   function mount(){
-    document.body.classList.add('point-edit-mode');document.title='指哪改哪 · 豌豆 AI';
+    document.body.classList.add('point-edit-mode');document.title='指哪改哪 · 豌豆工作站';
     setAssistantOpen(false,false);
     if(projects.length===1&&projects[0].name==='项目01'&&!nodes.length){projects[0].name='指哪改哪';saveProjects();}
     root=document.createElement('section');root.id='pointEditCanvas';root.setAttribute('aria-label','指哪改哪无限画布');root.tabIndex=-1;

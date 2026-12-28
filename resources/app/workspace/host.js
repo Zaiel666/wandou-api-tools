@@ -5,7 +5,7 @@ window.mountWorkspace = function ({open, notify, refresh, schedule, view, close,
   const addresses={'./project-hub.html':'d04c','./asset-library-test.html':'d09','./type-motion.html':'d11','https://wandou-video-workbench.netlify.app/':'d14'};
   const pages={d04c:'画布和项目',d08:'风格库',d09:'资产库',d10:'创作工具',d11:'文字动态海报',d12:'图片工具',d13:'提示词工具',d14:'录音文字互转',d16:'Skill 管理',d19:'安装向导',d20:'自动更新中心'};
   const web={d06:'blog',d07:'notice',d18:'feedback',u01:'member',u02:'account',u06:'balance'};
-  let frame, current='d03a', revision=0, lastAccountRequest;
+  let frame, current='d03a', revision=0, accountRetry, retryDelay=2500;
   const member=document.querySelector('a.home-membership');
   const slot=document.createElement('template');
   slot.innerHTML=window.wandouMemberMarkup;
@@ -35,12 +35,17 @@ window.mountWorkspace = function ({open, notify, refresh, schedule, view, close,
   async function account(){
     if(!window.wandouShell?.getPreviewAccount)return;
     const seq=++revision;
+    clearTimeout(accountRetry);
     let user;
     try{
-      lastAccountRequest??=window.wandouShell.getPreviewAccount().finally(()=>{lastAccountRequest=null});
-      user=await lastAccountRequest;
-    }catch{}
+      user=await window.wandouShell.getPreviewAccount();
+    }catch{user={unavailable:true}}
     if(seq!==revision)return;
+    if(user?.unavailable || user?.balanceUnavailable){
+      accountRetry=setTimeout(()=>{if(!document.hidden)account()},retryDelay);
+      retryDelay=Math.min(60000,retryDelay*2);
+      if(user.unavailable)return;
+    }else retryDelay=2500;
     member.hidden=!!user;
     for(const n of userNodes)n.hidden=!user;
     history.classList.add('hidden');
@@ -167,5 +172,7 @@ window.mountWorkspace = function ({open, notify, refresh, schedule, view, close,
     get current(){return current}};
   addEventListener('keydown',e=>{if(!e.defaultPrevented&&e.key==='Escape')history.classList.add('hidden')});
   addEventListener('focus',account);
+  addEventListener('online',account);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)account()});
   account();
 };

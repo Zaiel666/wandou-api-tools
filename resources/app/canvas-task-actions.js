@@ -87,7 +87,7 @@ async function retryFailedFromNode(sourceId) {
   const source = nodes.find(node => node.id === sourceId);
   const failed = failedImageResultsForSource(sourceId);
   if (!source || !failed.length || [...imageRegenerationJobs.values()].some(job => job.node.id === sourceId)) return;
-  if (!apiProfileForModel(source.model).key) { setSettingsOpen(true); showToast("请先填写当前渠道的 API 密钥"); return; }
+  if (!window.WandouCanvasPricing?.isMember?.()) { showToast("请先登录会员账号后再重试。"); return; }
   const job = {node:source, projectId:activeProjectId, cancelled:false, controllers:new Set(), pendingNodes:[]};
   imageGenerationJobs.set(sourceId, job);
   render();

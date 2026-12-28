@@ -9,6 +9,6 @@
 [data-remote],[data-online=slug],#online-note-rank,#online-note-cloud{min-width:0;overflow-wrap:anywhere}
 [data-remote]>div:last-child{gap:6px;flex-wrap:wrap}
 #online-note-rank,#online-note-cloud{text-align:right}
-html[data-theme=dark] body[data-page=d16] aside img[alt="豌豆 AI"]{filter:brightness(1.16) drop-shadow(0 0 1px #c9eb7699)}
+html[data-theme=dark] body[data-page=d16] aside img[alt="豌豆工作站"]{filter:brightness(1.16) drop-shadow(0 0 1px #c9eb7699)}
 html[data-theme=dark] body[data-page=d16] ::-webkit-scrollbar-track{background:rgb(var(--wd-surface-container-lowest))}
 html[data-theme=dark] body[data-page=d16] ::-webkit-scrollbar-thumb{background:rgb(var(--wd-outline))}

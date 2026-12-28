@@ -17,6 +17,7 @@
 
   const imageId = model => window.WandouImageCapabilities.isBanana3(model) ? "gemini-nano-banana-3" : model;
   const memberImages = new Set(["gemini-nano-banana-3", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"]);
+  const memberImageNodeTypes = new Set(["generator", "outpaint", "png", "style", "upscale"]);
 
   function availability(model, type, resolution) {
     if (!model) return ["", "请先选择模型。"];
@@ -28,10 +29,22 @@
     if (row?.type !== type) return ["目录外", "已保留原项目型号，当前会员目录中没有此型号。请另选模型。"];
     const tier = String(resolution || "").toLowerCase();
     const active = row.specs.some(s => s.enabled && (!tier || s.id === tier || (id !== "gemini-nano-banana-3" && s.id === "default")));
-    if (!active) return ["未上架", "会员目录已同步，此型号或规格未上架。可在设置中配置自带密钥，按原渠道使用。"];
+    if (!active) return ["未上架", "会员目录已同步，此型号或规格暂未上架。"];
     if (!member) return ["请登录", "会员目录已同步，请先登录会员账户。"];
     if (type==="image" && memberImages.has(id) && account && Number.isSafeInteger(version)) return ["已上架", "会员生图，支持多画幅与参考图，按成功交付张数扣豆。"];
+    if (type==="text" && active && account && Number.isSafeInteger(version)) return ["已上架", "会员对话，按实际消耗词元（Tokens）扣豆。"];
     return ["未接通", "会员目录已同步，当前规格暂不可用。"];
+  }
+
+  function publishedTextModels() {
+    if (!catalog) return [];
+    const list = [];
+    for (const row of catalog.values()) {
+      if (row.type !== "text") continue;
+      const spec = row.specs.find(s => s.enabled === true);
+      if (spec) list.push({ id: row.id, name: row.name || row.id, family: row.family || "", rates: spec.rates || null });
+    }
+    return list;
   }
 
   function isMember() { return member === true && !!account; }
@@ -40,9 +53,11 @@
     return ["1:1","2:3","3:2","3:4","4:3","4:5","5:4","9:16","16:9","21:9"].includes(s) ? s : "1:1";
   }
   async function encodeRef(item) {
-    const src = typeof item === "string" ? item : (item?.dataUrl || item?.url || item?.src || item?.preview || "");
-    if (!src || !/^(?:data:image\/|wandou-media:\/\/|blob:|https?:)/i.test(src)) return null;
+    let src = typeof item === "string" ? item : (item?.dataUrl || item?.url || item?.src || item?.preview || "");
     try {
+      if (typeof src !== "string") return null;
+      if (src.startsWith("indexed-media:")) src = await window.WandouMediaUrls?.toDataUrl(src);
+      if (!src || !/^(?:data:image\/|wandou-media:\/\/|blob:|https?:)/i.test(src)) return null;
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.src = src;
@@ -58,52 +73,79 @@
       ctx.drawImage(img, 0, 0, w, h);
       let out = canvas.toDataURL("image/jpeg", 0.84);
       if (out.length > 900000) out = canvas.toDataURL("image/jpeg", 0.68);
-      return out;
+      return /^data:image\/(?:jpeg|png);base64,.+/i.test(out) ? out : null;
     } catch { return null; }
+  }
+  async function encodeReferences(references, limit) {
+    if (references == null) return [];
+    if (!Array.isArray(references)) throw Error("参考图列表无法读取，未提交。");
+    if (references.length > limit) throw Error("最多支持 " + limit + " 张参考图，请减少后再提交。");
+    const refs = [];
+    for (const [index,item] of references.slice().entries()) {
+      const encoded = await encodeRef(item);
+      if (!encoded) throw Error("第 " + (index + 1) + " 张参考图读取失败，未提交。");
+      refs.push(encoded);
+    }
+    return refs;
   }
 
   function memberOrder(node) {
-    if (!member || !account || !Number.isSafeInteger(version) || node.type !== "generator" ||
+    if (!member || !account || !Number.isSafeInteger(version) || !memberImageNodeTypes.has(node.type) ||
         !memberImages.has(imageId(node.model))) return null;
-    const model = imageId(node.model), spec = String(node.resolution || "").toLowerCase();
+    const model = imageId(node.model), spec = String(node.resolution || "2k").toLowerCase();
     const row = catalog?.get(model);
     const price = row?.type==="image" && row.specs.find(s=>s.id===spec && s.enabled===true)?.beans;
     if (!Number.isSafeInteger(price) || price<=0) return null;
     return Object.freeze({account,version,model,spec,price});
   }
   function square(node) {
-    return !node.outputFormat || node.outputFormat.toLowerCase()==="png";
+    const fmt = String(node.imageOutputFormat || node.outputFormat || "png").toLowerCase();
+    return ["png", "svg", "psd", "gif"].includes(fmt);
+  }
+  // A plain reference is an input, not an instruction to resize the output.
+  // Keep explicit edits, fixed-size frame sequences and format tools separate.
+  function usesOriginalImage(node) {
+    return node?.type === "generator" && memberImages.has(imageId(node.model))
+      && String(node.imageOutputFormat || node.outputFormat || "png").toLowerCase() === "png"
+      && !node.transparentBackground && !node.annotationStudio && !node._lockOutputSize
+      && !(Array.isArray(node.references) && node.references.some(ref => ref?.maskUrl || ref?.maskSelectionUrl));
   }
   async function generate(quote,node) {
-    const current = memberOrder(node);
-    if (!current || !square(node) || Object.keys(current).some(k=>current[k]!==quote[k]))
-      throw Error("会员报价或绘图参数已变化，未提交。");
-    const refs = [];
-    if (Array.isArray(node.references) && node.references.length) {
-      for (const item of node.references.slice(0, 6)) {
-        const encoded = await encodeRef(item);
-        if (encoded) refs.push(encoded);
-      }
+    function checkQuote() {
+      const current = memberOrder(node);
+      if (!current || !square(node) || Object.keys(current).some(k=>current[k]!==quote?.[k]))
+        throw Error("会员报价或绘图参数已变化，未提交。");
     }
+    checkQuote();
+    const refs = await encodeReferences(node.references, 6);
+    checkQuote();
     const aspectRatio = normalizeRatio(node.ratio);
-    const result = await window.wandouShell.generateMemberImage({...quote,prompt:node.prompt,aspectRatio,references:refs});
-    if (!result?.url || result.spent!==quote.price) throw Error(result?.error || "未收到图片，请先核对原订单。");
+    const rawFmt = String(node.imageOutputFormat || node.outputFormat || "png").toLowerCase();
+    const outputFormat = ["svg", "psd", "gif"].includes(rawFmt) ? rawFmt : "png";
+    const result = await window.wandouShell.generateMemberImage({...quote,prompt:node.prompt || (outputFormat === "psd" ? "split image into editable background and foreground layers" : ""),aspectRatio,references:refs,outputFormat});
+    if ((!result?.url && !result?.layerFiles?.length) || result.spent!==quote.price) throw Error(result?.error || "未收到图片，请先核对原订单。");
     return result;
+  }
+  async function callText({prompt = "", system = "", references = []} = {}) {
+    if (!member || !account) throw Error("请先登录会员账号后再使用云端文本功能。");
+    if (typeof window.wandouShell?.callMemberText !== "function") throw Error("当前客户端版本暂不支持会员云端文本，请更新客户端。");
+    const originalAccount = account;
+    const refs = await encodeReferences(references, 4);
+    if (!member || account !== originalAccount) throw Error("登录账户已变化，未提交。");
+    const res = await window.wandouShell.callMemberText({account, prompt: String(prompt || ""), system: String(system || ""), references: refs});
+    if (!res?.text) throw Error(res?.error || "云端文本模型暂时繁忙，请稍后再试。");
+    return res.text;
   }
 
   function paintPicker(host) {
-    const {node, direct, video, caption, escape} = pickers.get(host);
-    const channel = direct();
+    const {node, video, caption, escape} = pickers.get(host);
     const type = video ? "video" : "image";
     const ids = video
-      ? (channel || !catalog ? video : video.filter(id => catalog.get(id)?.type === type))
-      : (channel?.models.length ? channel.models : models(type));
+      ? (!catalog ? video : video.filter(id => catalog.get(id)?.type === type))
+      : models(type);
     const describe = id => {
       if (!id) return ["", "请先选择模型。"];
-      if (!channel) return availability(id, type, node.model === id ? node.resolution : "");
-      if (channel.offline && !channel.models.length) return ["渠道离线", "未能读取自带密钥的渠道目录，且没有可用缓存。请检查密钥和网络后重试。"];
-      if (!channel.models.includes(id)) return ["渠道未提供", "此型号不在自带密钥的渠道列表中。请检查设置或重新同步渠道。"];
-      return channel.cached(id) ? ["渠道缓存", "上次渠道同步未成功，当前为本地缓存。"] : ["自带密钥", "按自带密钥对应的渠道使用，不扣豌豆。"];
+      return availability(id, type, node.model === id ? node.resolution : "");
     };
     const draw = id => {
       if (!id) return ids.length ? (video ? "选择视频模型" : "选择绘图模型") : "目录暂无模型";
@@ -144,9 +186,9 @@
   }
 
   function quote(binding) {
-    const { node, hasKey, model } = binding;
-    // Logged-in members ALWAYS use the member bean flow; self-key only applies when logged out.
-    if (!member && hasKey()) return "自带密钥不扣豆";
+    const { node, model } = binding;
+    // v3.1+ is pure-member mode: all generation goes through the member bean channel.
+    if (!member) return "请登录会员";
     if (!node.model) return "请选择模型";
     if (!catalog) return pending ? "正在获取价格" : "价格暂不可用";
     const video = node.type === "video";
@@ -162,7 +204,7 @@
     const count = node.autoSplit && !video ? node.autoSplitPlan?.length : Number(node.count || 1);
     const single = "会员 " + price + " 豆/" + unit;
     if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(price * count)) return single;
-    if (node.type === "generator") return (price * count) + " 豆";
+    if (memberImageNodeTypes.has(node.type) || video) return (price * count) + " 豆";
     return single + " · 合计 " + (price * count) + " 豆";
   }
 
@@ -192,16 +234,27 @@
     const working = busy();
     const tier = binding.node.resolution === "8K" && window.WandouImageCapabilities.isBanana3(binding.model) ? "8K " : "";
     const amount = quote(binding);
-    const simple = binding.node.type === "generator" && /^\d+ 豆$/.test(amount);
+    const isSplitBeanNode = memberImageNodeTypes.has(binding.node.type) || binding.node.type === "video";
+    const simple = isSplitBeanNode && /^\d+ 豆$/.test(amount);
     const price = simple ? amount : tier + amount;
     const label = button.querySelector(".test-generate-label") || button;
-    if (binding.node.type === "generator") {
-      const btnText = analyzing ? action : (working ? "正在生成" : "生成图片");
+    if (isSplitBeanNode) {
+      const baseAction = binding.node.type === "generator" ? "生成图片" : (action || "生成图片");
+      const btnText = analyzing ? action : (working ? "正在生成" : baseAction);
       if (label.textContent !== btnText) label.textContent = btnText;
       const badge = ensureBeanSlot(button);
       if (badge) {
         const badgeText = amount === "自带密钥不扣豆" ? "自带密钥" : price;
-        if (badge.textContent !== badgeText) badge.textContent = badgeText;
+        if (simple) {
+          const num = amount.replace(/\s*豆$/, "");
+          if (badge.dataset.renderedNum !== num) {
+            badge.dataset.renderedNum = num;
+            badge.innerHTML = '<span class="wd-bean-num">' + num + '</span><span class="wd-bean-unit">豆</span>';
+          }
+        } else {
+          delete badge.dataset.renderedNum;
+          if (badge.textContent !== badgeText) badge.textContent = badgeText;
+        }
         badge.dataset.mode = simple ? "beans" : amount === "自带密钥不扣豆" ? "self" : "info";
         badge.title = simple ? "本次预计消耗 " + price : price;
       }
@@ -209,11 +262,14 @@
       const text = analyzing ? action : (working ? "正在生成" : action) + " · " + price;
       if (label.textContent !== text) label.textContent = text;
     }
-    button.classList.toggle("generating", working || analyzing);
-    button.disabled = working || analyzing;
-    button.setAttribute("aria-busy", String(button.disabled));
-    button.title = simple ? "生成图片（" + price + "）" : (action + " · " + price)
-      + (tier ? "。按 8K 向渠道请求，长边不足 8192 像素时本地放大。" : "");
+    const isBusy = Boolean(working || analyzing);
+    button.classList.toggle("generating", isBusy);
+    button.disabled = isBusy;
+    button.setAttribute("aria-busy", String(isBusy));
+    const original8k = tier && isMember() && usesOriginalImage(binding.node);
+    button.title = (simple ? "生成图片（" + price + "）" : (action + " · " + price))
+      + (original8k ? "。按 8K 向渠道请求，实际尺寸以返回图片为准。"
+        : tier && !simple ? "。按 8K 向渠道请求，长边不足 8192 像素时本地放大。" : "");
   }
 
   function repaint() {
@@ -232,7 +288,10 @@
       account = member && data.account;
       version = Number(data.version);
       catalog = new Map(data.models.filter(row => typeof row?.id === "string" && row.id && Array.isArray(row.specs)).map(row => [row.id, row]));
-    }).catch(() => { catalog = null; member = false; account = version = undefined; }).finally(() => {
+    }).catch(() => {
+      // Keep last known member session & catalog on transient network timeouts instead of falsely logging the user out.
+      if (!catalog) { member = false; account = version = undefined; }
+    }).finally(() => {
       checked = Date.now();
       pending = null;
       repaint();
@@ -257,5 +316,5 @@
   window.addEventListener("DOMContentLoaded", () => { if (!checked) whenVisible(); }, {once:true});
   window.addEventListener("online", whenVisible);
   document.addEventListener("visibilitychange", whenVisible);
-  window.WandouCanvasPricing = Object.freeze({bind, bindPicker, models, memberOrder, isMember, square, generate, availability, update, repaint, refresh, whenVisible});
+  window.WandouCanvasPricing = Object.freeze({bind, bindPicker, models, publishedTextModels, memberOrder, isMember, square, usesOriginalImage, generate, callText, availability, update, repaint, refresh, whenVisible});
 })();

@@ -90,10 +90,28 @@ internal static class StudioUpdate {
     }
     static readonly HashSet<string> SkipDirs=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
         "Cache","Code Cache","GPUCache","DawnCache","DawnGraphiteCache","DawnWebGPUCache","GrShaderCache","ShaderCache",
-        "Crashpad","Service Worker","blob_storage","export-artifacts","media","blobs","temp","tmp"
+        "Crashpad","Service Worker","blob_storage","export-artifacts","media","blobs","temp","tmp",
+        "canvas-media","canvas-backups","hot-ui","updates","downloads","originals","previews","thumbnails",
+        "IndexedDB","WebStorage","Session Storage","Shared Dictionary","Network","Partitions"
     };
+    const long MaxBackupFileBytes = 50L * 1024 * 1024;
     static bool ShouldSkipDir(string name,bool program){
         return !program && SkipDirs.Contains(name);
+    }
+    static bool ShouldSkipFile(string file,bool program){
+        if(program)return false;
+        try{return new FileInfo(file).Length > MaxBackupFileBytes;}catch{return false;}
+    }
+    static void PruneOldBackups(string backupParent,string keepPath){
+        try{
+            if(string.IsNullOrEmpty(backupParent)||!Directory.Exists(backupParent))return;
+            var keepFull=P.GetFullPath(keepPath).TrimEnd('\\');
+            foreach(var dir in Directory.EnumerateDirectories(backupParent)){
+                var full=P.GetFullPath(dir).TrimEnd('\\');
+                if(ci.Equals(full,keepFull))continue;
+                try{Directory.Delete(full,true);}catch{}
+            }
+        }catch{}
     }
     static void Snapshot(string from,string to,bool program){
         if(!from.StartsWith(@"\\?\"))from=@"\\?\"+from;
@@ -101,6 +119,7 @@ internal static class StudioUpdate {
         Ordinary(from);Directory.CreateDirectory(to);
         foreach(var file in Directory.EnumerateFiles(from)){
             Ordinary(file);
+            if(ShouldSkipFile(file,program))continue;
             var dest=P.Combine(to,P.GetFileName(file));
             if(program && File.Exists(dest))continue;
             Copy(file,dest);
@@ -117,7 +136,9 @@ internal static class StudioUpdate {
         Ordinary(path);
         long bytes=0;
         foreach(var f in Directory.EnumerateFiles(path)){
-            Ordinary(f);bytes+=new FileInfo(f).Length;
+            Ordinary(f);
+            long len=new FileInfo(f).Length;
+            if(len<=MaxBackupFileBytes)bytes+=len;
         }
         foreach(var d in Directory.EnumerateDirectories(path)){
             if(ShouldSkipDir(P.GetFileName(d),false))continue;
@@ -239,6 +260,8 @@ internal static class StudioUpdate {
                 if(app.HasExited){launched=false;throw new IOException("新版启动失败。");}
                 if(Acknowledged(marker)){
                     Record("更新完成");
+                    PruneOldBackups(P.GetDirectoryName(backup),backup);
+                    PruneOldBackups(P.GetDirectoryName(receipt),receipt);
                     try{File.Delete(marker);}catch(IOException){}catch(UnauthorizedAccessException){}
                     return;
                 }

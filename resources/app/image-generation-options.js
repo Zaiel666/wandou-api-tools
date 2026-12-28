@@ -10,12 +10,14 @@
     return { svg: advanced, gif: advanced, complexity: advanced, quality: advanced || /^gpt-image-(?:1(?:\.5|-mini)?|2|2\.5-(?:flare|sunburst))$/.test(id) };
   }
   function normalise(node = {}) {
-    return {format: String(node.imageOutputFormat || node.outputFormat || 'png').toLowerCase(), quality: node.imageQuality || 'high', complexity: node.imageComplexity || 'high', frameCount: node.gifFrameCount == null ? 9 : Number(node.gifFrameCount), frameDurationMs: node.gifFrameDurationMs == null ? 200 : Number(node.gifFrameDurationMs)};
+    return {format: String(node.imageOutputFormat || node.outputFormat || 'png').toLowerCase(), psdOutputMode: node.psdOutputMode === 'zip' ? 'zip' : 'psd', quality: node.imageQuality || 'high', complexity: node.imageComplexity || 'high', frameCount: node.gifFrameCount == null ? 9 : Number(node.gifFrameCount), frameDurationMs: node.gifFrameDurationMs == null ? 200 : Number(node.gifFrameDurationMs)};
   }
   function validate(node, references = [], options = {}) {
     const value = normalise(node), cap = capabilities(node);
     if (!formats.includes(value.format) && !(cap.psd && value.format === 'psd')) return '当前模型不支持所选输出格式。';
-    if (value.format !== 'png' && !cap[value.format]) return 'SVG 矢量和 GIF 动图需要 GPT-Image-2.6 Flare 或 Sunburst；请切换模型或选择 PNG。';
+    if (value.format === 'svg' && !cap.svg) return '当前模型暂不支持 SVG 矢量输出，请切换至 Nano Banana 3 或选择 PNG。';
+    if (value.format === 'gif' && !cap.gif) return '当前模型暂不支持 GIF 动图输出，请切换支持动图的模型或选择 PNG。';
+    if (value.format === 'psd' && !cap.psd) return '当前模型暂不支持 PSD 分层输出，请切换至 Nano Banana 3 或选择 PNG。';
     if (cap.quality && !levels.includes(value.quality)) return '生成质量应选择低、中或高。';
     if (cap.complexity && !levels.includes(value.complexity)) return '复杂度应选择低、中或高。';
     if (value.format === 'svg' && references?.length && !options.svgReferenceEditing) return 'SVG 目前仅支持文字生成，请移除参考图，或改用 PNG / GIF。';
@@ -44,9 +46,13 @@
     const availableFormats = cap.psd ? [...formats,'psd'] : formats;
     if (options.includeFormat) html += `<div class="form-row wd-generation-row"><label>输出格式</label><div class="choice-options wd-generation-formats">${availableFormats.map((format, index) => `<button type="button" class="choice-option ${value.format === format ? 'active' : ''}" data-image-format="${format}" aria-pressed="${value.format === format}"${disabled || (format !== 'png' && !cap[format] && !(options.localVectorAvailable && format==='svg') ? ' disabled title="当前模型不支持此格式"' : '')}>${['PNG 图片','SVG 矢量','GIF 动图','PSD 分层'][index]}</button>`).join('')}</div></div>`;
     const localVector = options.localVectorAvailable && value.format === 'svg' && (['trace','preserve'].includes(node.vectorMode) || !cap.svg);
-    if (cap.psd && value.format === 'svg' && !localVector) {
-      html += `<div class="form-row wd-generation-row"><label>SVG 模式</label><select class="wd-generation-select" aria-label="SVG 模式" data-image-option="bananaSvgMode"${disabled}><option value="source">可编辑矢量重绘</option><option value="native"${node.bananaSvgMode==='native'?' selected':''}>官方分层 SVG</option></select></div>`;
+    if (value.format === 'psd') {
+      html += `<div class="form-row wd-generation-row wd-psd-mode-row"><label>交付格式</label><div class="choice-options wd-generation-formats" style="grid-template-columns:1fr 1fr;">`
+        + `<button type="button" class="choice-option ${value.psdOutputMode === 'psd' ? 'active' : ''}" data-psd-output="psd" aria-pressed="${value.psdOutputMode === 'psd'}"${disabled}>PSD 文件</button>`
+        + `<button type="button" class="choice-option ${value.psdOutputMode === 'zip' ? 'active' : ''}" data-psd-output="zip" aria-pressed="${value.psdOutputMode === 'zip'}"${disabled}>PNG 分层包</button>`
+        + `</div></div>`;
     }
+    // Default Nano Banana 3 SVG directly to official mode without extra sub-dropdowns.
     if (cap.quality) html += select('生成质量', 'imageQuality', value.quality);
     if (cap.complexity) html += select('内容复杂度', 'imageComplexity', value.complexity);
     if (!options.compact && cap.quality) html += '<p class="wd-generation-help">生成质量影响细节与耗时；输出尺寸单独设置。</p>';
@@ -61,11 +67,21 @@
     // Called on each panel render; remove old delegation if a persistent host is reused.
     container.__wdImageOptionsCleanup?.();
     const change = event => {
-      const element = event.target.closest?.('[data-image-format], [data-image-option]');
+      const element = event.target.closest?.('[data-image-format], [data-image-option], [data-psd-output]');
       if (!element || !container.contains(element) || element.disabled || hooks.isBusy?.()) return;
       const isFormat = element.hasAttribute('data-image-format');
-      if ((isFormat && event.type !== 'click') || (!isFormat && event.type !== 'change')) return;
+      const isPsdMode = element.hasAttribute('data-psd-output');
+      if (((isFormat || isPsdMode) && event.type !== 'click') || (!isFormat && !isPsdMode && event.type !== 'change')) return;
       event.preventDefault(); event.stopPropagation();
+      if (isPsdMode) {
+        const nextMode = element.dataset.psdOutput === 'zip' ? 'zip' : 'psd';
+        if ((node.psdOutputMode === 'zip' ? 'zip' : 'psd') === nextMode) return;
+        const detail = {field:'psdOutputMode', value:nextMode, previous:node.psdOutputMode || 'psd', node, formatChanged:false};
+        hooks.onBeforeChange?.(detail);
+        node.psdOutputMode = nextMode;
+        hooks.onChange?.(detail);
+        return;
+      }
       const field = isFormat ? 'imageOutputFormat' : element.dataset.imageOption;
       if (!['imageOutputFormat','imageQuality','imageComplexity','gifFrameCount','gifFrameDurationMs','bananaSvgMode'].includes(field)) return;
       const value = isFormat ? element.dataset.imageFormat : field.startsWith('gif') ? Number(element.value) : element.value;
