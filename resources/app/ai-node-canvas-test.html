@@ -15,6 +15,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
 <script src="./video-job.js"></script>
 <script src="./canvas-media-preview.js"></script>
 <script src="./canvas-image-network.js"></script>
+<script src="./canvas-png-cutout.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#030706">
@@ -7453,10 +7454,26 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
     </style>
   <link rel="stylesheet" href="./result-image-actions.css">
 <link rel="stylesheet" href="./v3-canvas.css">
+<link rel="stylesheet" href="./canvas-drawing-controls.css">
+<script src="./canvas-drawing-controls.js"></script>
 <script src="./v3-canvas.js" defer></script>
 <style>body .node.generator {width:340px;min-width:340px}</style>
 </head>
 <body class="node-canvas-page canvas-test-page">
+<script>
+    if (new URLSearchParams(location.search).get('studio') !== 'ps') {
+      document.body.classList.add('v3-canvas');
+      const startupStatus = document.createElement("div");
+      startupStatus.id = "canvasStartupStatus";
+      startupStatus.setAttribute("role", "status");
+      startupStatus.tabIndex = -1;
+      const dark = (window.WandouTheme?.get?.() || document.documentElement.dataset.theme) === "dark";
+      startupStatus.style.cssText = "position:fixed;inset:0;z-index:100;display:grid;place-content:center;gap:16px;padding:24px;text-align:center;background:" + (dark ? "#161616;color:#f5f5f5" : "#f5f5f5;color:#202020");
+      startupStatus.textContent = "正在读取项目…";
+      document.body.appendChild(startupStatus);
+
+    }
+  </script>
   <div class="app assistant-open">
     <aside class="sidebar">
       <div class="brand">
@@ -7489,7 +7506,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
           <button type="button" data-add-node="image" title="参考图" aria-label="参考图"><img class="ui-icon blue" src="./assets/canvas-ui-icons/photo.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>参考图</span></button>
           <button type="button" data-add-node="sketch" title="画板" aria-label="画板"><img class="ui-icon" src="./assets/canvas-ui-icons/pencil.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>画板</span></button>
           <button type="button" data-add-node="generator" title="AI 绘图" aria-label="AI 绘图"><img class="ui-icon blue" src="./assets/canvas-ui-icons/sparkles.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>AI 绘图</span></button>
-          <button type="button" data-add-node="video" title="AI 视频" aria-label="AI 视频"><img class="ui-icon" src="./assets/canvas-ui-icons/video.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>AI 视频</span><small class="wd-coming-badge">暂未开通</small></button>
+          <button type="button" data-add-node="video" title="AI 视频" aria-label="AI 视频"><img class="ui-icon" src="./assets/canvas-ui-icons/video.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>AI 视频</span></button>
           <button type="button" data-add-node="batch" title="批量改图" aria-label="批量改图"><img class="ui-icon blue" src="./assets/canvas-ui-icons/layout-grid.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>批量改图</span></button>
           <button type="button" data-add-node="keyword" title="提示词反推" aria-label="提示词反推"><img class="ui-icon blue" src="./assets/canvas-ui-icons/clipboard-text.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>提示词反推</span></button>
           <button type="button" data-add-node="png" title="抠图 PNG" aria-label="抠图 PNG"><img class="ui-icon blue" src="./assets/canvas-ui-icons/scissors.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>抠图 PNG</span></button>
@@ -7498,7 +7515,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
           <button type="button" data-add-node="psd" title="分层 PSD" aria-label="分层 PSD"><img class="ui-icon blue" src="./assets/canvas-ui-icons/stack-2.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>分层 PSD</span></button>
           <button type="button" data-add-node="svg" title="模型生成 SVG，或将已有图片转换为 SVG、AI、EPS" aria-label="SVG 矢量"><img class="ui-icon blue" src="./assets/canvas-ui-icons/vector-bezier.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>SVG 矢量</span></button>
           <button type="button" data-add-node="gif" title="生成 GIF 动图，可设置帧数和每帧时长" aria-label="GIF 动图"><img class="ui-icon blue" src="./assets/canvas-ui-icons/video.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>GIF 动图</span></button>
-          <button type="button" data-add-node="audio" title="AI 音频" aria-label="AI 音频"><img class="ui-icon blue" src="./assets/canvas-ui-icons/music.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>AI 音频</span><small class="wd-coming-badge">暂未开通</small></button>
+          <button type="button" data-add-node="audio" title="AI 音频" aria-label="AI 音频"><img class="ui-icon blue" src="./assets/canvas-ui-icons/music.svg" width="21" height="21" alt="" aria-hidden="true" draggable="false"><span>AI 音频</span></button>
         </div>
         <p class="hint">拖动节点标题可移动。点击一个输出圆点，再点另一个输入圆点即可连线。</p>
       </div>
@@ -7611,20 +7628,20 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         <svg id="lines" class="lines"></svg>
       </div>
       <div id="contextMenu" class="context-menu">
-        <button type="button" data-menu-node="image">新建参考图</button>
-        <button type="button" data-menu-node="sketch">新建画板</button>
-        <button type="button" data-menu-node="generator">新建AI文字绘图</button>
-        <button type="button" data-menu-node="video">新建AI视频</button>
-        <button type="button" data-menu-node="batch">新建批量改图</button>
-        <button type="button" data-menu-node="keyword">新建反推/生成提示词</button>
-        <button type="button" data-menu-node="png">新建PNG透明底/抠图</button>
-        <button type="button" data-menu-node="outpaint">新建扩图</button>
-        <button type="button" data-menu-node="style">新建风格迁移</button>
-        <button type="button" data-menu-node="psd">新建分层 PSD</button>
-        <button type="button" data-menu-node="svg">新建 SVG 矢量</button>
-        <button type="button" data-menu-node="gif">新建 GIF 动图生成</button>
-        <button type="button" data-menu-node="audio">新建AI音频</button>
-      </div>
+<button type="button" data-menu-node="image">新建参考图</button>
+<button type="button" data-menu-node="generator">新建AI文字绘图</button>
+<button type="button" data-menu-node="video">新建AI视频</button>
+<button type="button" data-menu-node="outpaint">新建扩图</button>
+<button type="button" data-menu-node="sketch">新建画板</button>
+<button type="button" id="wdMoreNodes" aria-expanded="false" aria-controls="wdExtraNodes"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 6l5 5 5-5"/></svg><span>更多节点</span></button>
+<div id="wdExtraNodes" hidden><button type="button" data-menu-node="batch">新建批量改图</button>
+<button type="button" data-menu-node="keyword">新建反推/生成提示词</button>
+<button type="button" data-menu-node="png">新建PNG透明底/抠图</button>
+<button type="button" data-menu-node="style">新建风格迁移</button>
+<button type="button" data-menu-node="psd">新建分层 PSD</button>
+<button type="button" data-menu-node="svg">新建 SVG 矢量</button>
+<button type="button" data-menu-node="gif">新建 GIF 动图生成</button>
+<button type="button" data-menu-node="audio">新建AI音频</button></div></div>
       <div id="selectionBox" class="selection-box"></div>
       <div id="selectionFrame" class="selection-frame" aria-hidden="true"></div>
       <div id="selectionMenu" class="context-menu">
@@ -7643,8 +7660,30 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
     </main>
     <aside id="assistantPanel" class="assistant-panel" aria-label="节点对话助手">
       <header class="assistant-head" data-assistant-drag-handle>
-        <div class="assistant-title"><span class="assistant-title-mark" aria-hidden="true">✦</span><div><strong>对话模式</strong><small>随时收起与展开</small></div></div>
-        <button id="assistantCloseButton" class="assistant-close" type="button" title="收起对话模式" aria-label="收起对话模式"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7 5 5-5 5M13 7l5 5-5 5"/></svg></button>
+        <div class="assistant-title"><span class="wd-sprout-mark" aria-hidden="true"><svg class="wd-sprout" viewBox="0 0 84 89" aria-hidden="true">
+ <defs>
+  <radialGradient id="wdSkin" cx=".42" cy=".32" r=".72"><stop stop-color="#e6f7a0"/><stop offset=".65" stop-color="#bddf67"/><stop offset="1" stop-color="#80ae3d"/></radialGradient>
+  <linearGradient id="wdLeaf" x2=".6" y2="1"><stop stop-color="#85cc54"/><stop offset="1" stop-color="#347736"/></linearGradient>
+  <linearGradient id="wdCoat" x2="0" y2="1"><stop stop-color="#fffef2"/><stop offset="1" stop-color="#eee6c7"/></linearGradient>
+ </defs>
+ <ellipse cx="39" cy="85.5" rx="19" ry="2.4" fill="#346b14" opacity=".12"/>
+ <path d="M32 75v7m14-7v7" stroke="#87b14a" stroke-width="7"/>
+ <path d="M23 84q0-6 11-5l1 6H24zM43 79q12-1 12 6H43Z" fill="#f8f1d9" stroke="#b2ad87"/>
+ <path d="M27 59q-10 5-10 13" stroke="#96c74c" stroke-width="7" stroke-linecap="round" fill="none"/>
+ <g class="wd-arm"><path d="M53 59Q65 68 73 54" fill="none" stroke="#8bbc47" stroke-width="7" stroke-linecap="round"/><path d="M71 56l-1-5m3 5 4-6" stroke="#abd05f" stroke-width="4" stroke-linecap="round"/></g>
+ <path d="M29 53L19 61l6 6 3-2-2 12h26l-2-12 5 1 4-8-12-5" fill="url(#wdCoat)" stroke="#bac598"/>
+ <path d="M28 59h4v6h14v-6h4l3 19H25Z" fill="#246650"/><path d="M39 65q.6 4 5 5-4.4.6-5 5-.7-4.4-5-5 4.3-1 5-5Z" fill="#fff4b7"/>
+ <g class="wd-head">
+  <path d="M41 23C42 15 32 10 39 5s15 4 8 6" fill="none" stroke="#8eb83b" stroke-width="5" stroke-linecap="round"/>
+  <path d="M39 18C21 18 15 31 14 42S23 59 39 59 66 54 64 42 56 18 39 18Z" fill="url(#wdSkin)" stroke="#94bc4b"/>
+  <path d="M42 18Q54 12 65 32Q49 29 42 18Z" fill="url(#wdLeaf)"/><path d="M46 19l14 10" stroke="#a0d56b" fill="none"/>
+  <g fill="#f69a99"><circle cx="24" cy="46" r="4"/><circle cx="54" cy="46" r="4"/></g>
+  <path d="M27 35q2-2 4-1m16 0q2-1 4 1" stroke="#587d27" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+  <g class="wd-eyes" fill="#282824"><ellipse cx="30" cy="41" rx="2.3" ry="3.1"/><ellipse cx="48" cy="41" rx="2.3" ry="3.1"/><g fill="white"><circle cx="29.5" cy="40" r=".75"/><circle cx="47.5" cy="40" r=".75"/></g></g>
+  <path d="M35 43q4 1 8 0 0 5-4 5t-4-5Z" fill="#5a3424"/><ellipse cx="39" cy="47" rx="2.5" ry="1.1" fill="#ffacab"/>
+ </g>
+</svg></span><div><strong>豌豆创作助手</strong><small>随时收起与展开</small></div></div>
+        <button id="assistantCloseButton" class="assistant-close" type="button" title="收起豌豆创作助手" aria-label="收起豌豆创作助手"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7 5 5-5 5M13 7l5 5-5 5"/></svg></button>
       </header>
       <section id="assistantChatView" class="assistant-view active" data-assistant-view="chat">
         <div class="assistant-intro">
@@ -7688,15 +7727,35 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       <span class="assistant-panel-resizer" data-assistant-resize="s" aria-hidden="true"></span>
       <span class="assistant-panel-resizer" data-assistant-resize="w" aria-hidden="true"></span>
     </aside>
-    <button id="assistantRailButton" class="assistant-rail" type="button" aria-label="展开对话模式"><span class="assistant-rail-arrow" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="m3 5 5 5-5 5M9 5l5 5-5 5"/></svg></span><span class="assistant-rail-label" data-assistant-rail-copy>对话模式</span></button>
-    <button id="assistantToggleButton" class="assistant-launcher" type="button" aria-controls="assistantPanel" aria-expanded="true" aria-label="收起对话助手" title="收起对话助手">
-      <span class="assistant-mascot-window" aria-hidden="true"><img class="assistant-mascot" src="./assets/pea-assistant-sprite-v2.png" alt="" draggable="false"><canvas class="assistant-mascot-motion"></canvas></span>
-      <span class="assistant-mascot-label">对话助手</span>
+    <button id="assistantRailButton" class="assistant-rail" type="button" aria-label="展开豌豆创作助手"><span class="assistant-rail-arrow" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="m3 5 5 5-5 5M9 5l5 5-5 5"/></svg></span><span class="assistant-rail-label" data-assistant-rail-copy>创作助手</span></button>
+    <button id="assistantToggleButton" class="assistant-launcher" type="button" aria-controls="assistantPanel" aria-expanded="true" aria-label="收起豌豆创作助手" title="收起豌豆创作助手">
+      <svg class="wd-sprout" viewBox="0 0 84 89" aria-hidden="true">
+ <defs>
+  <radialGradient id="wdDockSkin" cx=".42" cy=".32" r=".72"><stop stop-color="#e6f7a0"/><stop offset=".65" stop-color="#bddf67"/><stop offset="1" stop-color="#80ae3d"/></radialGradient>
+  <linearGradient id="wdDockLeaf" x2=".6" y2="1"><stop stop-color="#85cc54"/><stop offset="1" stop-color="#347736"/></linearGradient>
+  <linearGradient id="wdDockCoat" x2="0" y2="1"><stop stop-color="#fffef2"/><stop offset="1" stop-color="#eee6c7"/></linearGradient>
+ </defs>
+ <ellipse cx="39" cy="85.5" rx="19" ry="2.4" fill="#346b14" opacity=".12"/>
+ <path d="M32 75v7m14-7v7" stroke="#87b14a" stroke-width="7"/>
+ <path d="M23 84q0-6 11-5l1 6H24zM43 79q12-1 12 6H43Z" fill="#f8f1d9" stroke="#b2ad87"/>
+ <path d="M27 59q-10 5-10 13" stroke="#96c74c" stroke-width="7" stroke-linecap="round" fill="none"/>
+ <g class="wd-arm"><path d="M53 59Q65 68 73 54" fill="none" stroke="#8bbc47" stroke-width="7" stroke-linecap="round"/><path d="M71 56l-1-5m3 5 4-6" stroke="#abd05f" stroke-width="4" stroke-linecap="round"/></g>
+ <path d="M29 53L19 61l6 6 3-2-2 12h26l-2-12 5 1 4-8-12-5" fill="url(#wdDockCoat)" stroke="#bac598"/>
+ <path d="M28 59h4v6h14v-6h4l3 19H25Z" fill="#246650"/><path d="M39 65q.6 4 5 5-4.4.6-5 5-.7-4.4-5-5 4.3-1 5-5Z" fill="#fff4b7"/>
+ <g class="wd-head">
+  <path d="M41 23C42 15 32 10 39 5s15 4 8 6" fill="none" stroke="#8eb83b" stroke-width="5" stroke-linecap="round"/>
+  <path d="M39 18C21 18 15 31 14 42S23 59 39 59 66 54 64 42 56 18 39 18Z" fill="url(#wdDockSkin)" stroke="#94bc4b"/>
+  <path d="M42 18Q54 12 65 32Q49 29 42 18Z" fill="url(#wdDockLeaf)"/><path d="M46 19l14 10" stroke="#a0d56b" fill="none"/>
+  <g fill="#f69a99"><circle cx="24" cy="46" r="4"/><circle cx="54" cy="46" r="4"/></g>
+  <path d="M27 35q2-2 4-1m16 0q2-1 4 1" stroke="#587d27" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+  <g class="wd-eyes" fill="#282824"><ellipse cx="30" cy="41" rx="2.3" ry="3.1"/><ellipse cx="48" cy="41" rx="2.3" ry="3.1"/><g fill="white"><circle cx="29.5" cy="40" r=".75"/><circle cx="47.5" cy="40" r=".75"/></g></g>
+  <path d="M35 43q4 1 8 0 0 5-4 5t-4-5Z" fill="#5a3424"/><ellipse cx="39" cy="47" rx="2.5" ry="1.1" fill="#ffacab"/>
+ </g>
+</svg>
     </button>
   </div>
   <script src="./assistant-task-state.js" defer></script>
-<script src="./assets/pea-assistant-portrait.js" defer></script>
-<script src="./assistant-mascot-motion.js" defer></script>
+
   <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true">已完成</div>
   <div id="lightbox" class="lightbox">
     <button id="lightboxClose" class="ghost lightbox-close" type="button">关闭</button>
@@ -7890,13 +7949,15 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
   <script src="./ai-node-canvas-test-cache.js"></script>
   <script src="./image-export.js"></script>
   <script src="./export-artifact-store.js"></script>
-  <script src="./prompt-library-data.js"></script>
-  <script src="./prompt-library-sources.js"></script>
+  
+  
   <script src="./ai-node-canvas-test-skills.js"></script>
   <script src="./skill-catalog.js" data-labels-only></script>
   <script src="./media-content-hash.js"></script>
   <script src="./drawing-catalog.js"></script><script src="./image-model-capabilities.js"></script>
+<script src="./workspace/canvas-member-edits.js"></script>
 <script src="./workspace/canvas-pricing.js"></script>
+<script src="./workspace/member-recovery.js"></script>
   <script src="./image-output-contract.js"></script>
   <script src="./native-svg-output.js"></script>
   <script src="./canvas-native-svg.js"></script>
@@ -8057,7 +8118,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       if (window.WandouAnnotationStudio?.isBusy()) return true;
       return isApplyingHistory || apiConfigBusy || deletedResultArchiveJobs.size > 0 || localOutputAdjustmentJobs.size > 0 || imageRecoveryJobs.size > 0 || imageTaskRecordWrites.size > 0 || localResolutionJobs.size > 0 || imageGenerationJobs.size > 0 || imageRegenerationJobs.size > 0 || imageResultControllers.size > 0 || promptEditJobs.size > 0
         || audioJobs.size > 0 || psdJobs.size > 0 || vectorJobs.size > 0
-        || assistantSending || nodes.some((node) => node.pending || node.regenerating || node.audioGenerating || Number(node.autoSplitProgress) > 0);
+        || assistantSending || window.wandouChatIsBusy?.() || nodes.some((node) => node.pending || node.regenerating || node.audioGenerating || Number(node.autoSplitProgress) > 0);
     }
     window.wandouHasActiveTasks = canvasHasActiveTasks;
     function blockBusyCanvasAction() {
@@ -8067,12 +8128,13 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
     }
     async function withCanvasProjectTransition(action) {
       if (blockBusyCanvasAction()) return false;
-      canvasProjectTransition = true;
+      canvasProjectTransition = true; window.dispatchEvent(new Event("wd-project-leaving"));
       try { return await action(); }
-      finally { canvasProjectTransition = false; }
+      finally { canvasProjectTransition = false; window.dispatchEvent(new Event("wd-project-entered")); }
     }
-    function generationJobIsCurrent(job) {
-      return !job.cancelled && job.projectId === activeProjectId && nodes.includes(job.node)
+    function generationJobIsCurrent(job, entry) {
+      return !job.cancelled && (!job.stopRequested || entry?.memberDispatched)
+        && job.projectId === activeProjectId && nodes.includes(job.node)
         && (!job.original || nodes.includes(job.original));
     }
     function cancelImageJobsForNode(id) {
@@ -10652,13 +10714,13 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       app?.classList.toggle("assistant-open", Boolean(open));
       assistantToggleButton?.classList.toggle("active", Boolean(open));
       assistantToggleButton?.setAttribute("aria-expanded", open ? "true" : "false");
-      assistantToggleButton?.setAttribute("title", open ? "收起对话助手" : "打开对话助手");
-      assistantToggleButton?.setAttribute("aria-label", open ? "收起对话助手" : "打开对话助手");
-      assistantRailButton?.setAttribute("title", open ? "收起对话模式" : "展开对话模式");
-      assistantRailButton?.setAttribute("aria-label", open ? "收起对话模式" : "展开对话模式");
+      assistantToggleButton?.setAttribute("title", open ? "收起豌豆创作助手" : "打开豌豆创作助手");
+      assistantToggleButton?.setAttribute("aria-label", open ? "收起豌豆创作助手" : "打开豌豆创作助手");
+      assistantRailButton?.setAttribute("title", open ? "收起豌豆创作助手" : "展开豌豆创作助手");
+      assistantRailButton?.setAttribute("aria-label", open ? "收起豌豆创作助手" : "展开豌豆创作助手");
       assistantRailButton?.setAttribute("aria-expanded", open ? "true" : "false");
       const railCopy = assistantRailButton?.querySelector("[data-assistant-rail-copy]");
-      if (railCopy) railCopy.textContent = "对话模式";
+      if (railCopy) railCopy.textContent = "创作助手";
       if (!open) closeAssistantPickers();
       if (persist) {
         try { canvasTestStorage.setItem("aiCanvasAssistantOpenV1", open ? "1" : "0"); } catch (error) {}
@@ -10761,54 +10823,13 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
           try { genSpec = JSON.parse(genMatch[1].trim()); } catch {}
           replyText = replyText.replace(genMatch[0], "").trim();
         }
-        if (!replyText && !genSpec) throw new Error("所选模型没有返回可显示的内容");
-        let generatedNodeId = "";
-        if (genSpec && typeof genSpec.prompt === "string" && genSpec.prompt.trim()) {
-          const rect = canvasWrap.getBoundingClientRect();
-          const origin = screenToWorld(rect.left + rect.width * 0.48, rect.top + rect.height * 0.42);
-          const skill = drawingSkillOptions().find((item) => item.id === assistantSkillSelect?.value);
-          const creativeStyle = creativeStyleById(assistantCreativeSkillSelect?.value || "");
-          const validRatios = ["1:1","16:9","9:16","4:3","3:4","2:3","3:2","21:9"];
-          const ratio = validRatios.includes(genSpec.aspectRatio) ? genSpec.aspectRatio : "1:1";
-          const resolution = ["1K","2K","4K"].includes(String(genSpec.resolution || "").toUpperCase()) ? String(genSpec.resolution).toUpperCase() : "2K";
-          const count = Math.min(4, Math.max(1, Number(genSpec.count) || 1));
-          const chatGroupId = "grp-" + Date.now().toString(36);
-          const chatGroupTitle = "对话创作组 · " + pairedImage.label.replace(/\s*\([^)]*\)/g, "");
-          const genNode = createNode("generator", origin.x, origin.y, {
-            model: pairedImage.canvasModel,
-            chatGroupId,
-            chatGroupTitle,
-            prompt: genSpec.prompt.trim().slice(0, 12000),
-            ratio,
-            resolution,
-            count,
-            imageOutputFormat: "png",
-            outputFormat: "png",
-            skillId: skill?.id || "",
-            skillName: skill?.name || "",
-            creativeStyle: creativeStyle?.id || "",
-            status: `由对话智能体自动调用 ${pairedImage.label} 生成`
-          });
-          if (genNode) {
-            generatedNodeId = genNode.id;
-            if (refsForChat.length) {
-              const refNode = createNode("image", origin.x - 300, origin.y, {
-                title: "对话参考图",
-                mediaUrl: refsForChat[0],
-                previewUrl: refsForChat[0],
-                references: refsForChat.map((u, idx) => ({ url: u, mediaType: "image", name: `对话参考图 ${idx + 1}` }))
-              });
-              if (refNode) {
-                links.push({ from: refNode.id, to: genNode.id });
-              }
-            }
-            render();
-            setTimeout(() => { try { generateFromNode(genNode.id); } catch (e) { console.error(e); } }, 120);
-          }
-        }
+        // Never dispatch a paid image job from an assistant response.
+        if (typeof genSpec?.prompt === "string" && genSpec.prompt.trim()) replyText += (replyText ? "\n\n" : "") + "建议提示词\n" + genSpec.prompt.trim();
+        if (!replyText) throw new Error("所选模型没有返回可显示的内容");
+        const generatedNodeId = "";
         assistantMessages.push({
           role: "assistant",
-          text: replyText || `已为您调用 ${pairedImage.label} 开始生成图片。`,
+          text: replyText,
           usage,
           generatedNodeId,
           generatedModelLabel: pairedImage.label
@@ -11084,8 +11105,15 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       delete nodeExtra._deferRender;
       if (!deferRender) pushHistory();
       const id = `node-${nodeId++}`;
+      const base = canvasNodeDefaults(id, type, x, y, nodeExtra);
+      nodes.push(base);
+      if (!deferRender) render();
+      return base;
+    }
+
+    function canvasNodeDefaults(id, type, x, y, nodeExtra = {}) {
       const selectedSkill = window.WandouSkills?.getSelected?.();
-      const base = {
+      return {
         id,
         createdAt: Date.now(),
         type,
@@ -11152,9 +11180,6 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         ...(type === "director" ? { title: "3D 导演台", frameWidth: 420 } : {}),
         ...nodeExtra
       };
-      nodes.push(base);
-      if (!deferRender) render();
-      return base;
     }
 
     function nodeTitle(type) {
@@ -11558,7 +11583,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
     }
 
     function render(options = {}) {
-      if(nodes.length>=2000 && !window.WandouCanvasViewport){
+      if(nodes.length>=350 && !window.WandouCanvasViewport){
         deferredLargeCanvasRender={...options,skipSave:Boolean(options.skipSave && (!deferredLargeCanvasRender || deferredLargeCanvasRender.skipSave))};
         return;
       }
@@ -11744,7 +11769,57 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       const world = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
       const offset = nodes.length * 18;
       const halfWidth = type === "image" || type === "audio" ? 260 : (type === "psd" || type === "vector") ? 220 : 180;
-      return createNode(type, world.x - halfWidth + offset, world.y - 90 + offset);
+      return positionNewNode(createNode(type, world.x - halfWidth + offset, world.y - 90 + offset));
+    }
+
+    function positionNewNode(node) {
+      // Only automatic insertion uses this. Explicit drops, saved locations and manual drags win.
+      const box = canvasFitViewport();
+      if (box.width <= 0 || box.height <= 0) return node;
+      const elements = new Map([...canvas.querySelectorAll(".node")].map(el => [el.dataset.id,el]));
+      const size = n => {
+        const el = elements.get(n.id);
+        if (el?.offsetWidth && el.offsetHeight) return {width:el.offsetWidth,height:el.offsetHeight};
+        return window.WandouCanvasViewport?.worldSize(n) || {width:estimatedNodeWidth(n),height:estimatedNodeHeight(n)};
+      };
+      const {width,height} = size(node);
+      const gap = 18 / view.zoom;
+      const left = (box.left - view.x) / view.zoom, top = (box.top - view.y) / view.zoom;
+      const right = left + box.width / view.zoom - width, bottom = top + box.height / view.zoom - height;
+      const blocks = [];
+      for (const n of nodes) {
+        if (n === node || n.type === "selection") continue;
+        const s = size(n);
+        blocks.push({left:n.x-width-gap,top:n.y-height-gap,right:n.x+s.width+gap,bottom:n.y+s.height+gap});
+      }
+      const fits = (x,y) => !blocks.some(b => x>b.left && x<b.right && y>b.top && y<b.bottom);
+      if (node.x>=left && node.x<=right && node.y>=top && node.y<=bottom && fits(node.x,node.y)) return node;
+      const x0 = Math.max(left, Math.min(right,node.x)), y0 = Math.min(bottom,Math.max(top,node.y));
+      // Sweep a bounded number of rows. The first free interval may extend just past the viewport.
+      const rows = new Set([y0, bottom, Math.min(top,bottom)]);
+      for (const b of blocks) {
+        if (rows.size>=32) break;
+        if (b.bottom>top && b.bottom<bottom) rows.add(b.bottom);
+        if (b.top>top && b.top<bottom) rows.add(b.top);
+      }
+      blocks.sort((a,b)=>a.left-b.left);
+      let best;
+      for (const y of rows) {
+        let x=left;
+        for (const b of blocks) {
+          if (b.left>=x) break;
+          if (b.right>x && y>b.top && y<b.bottom) x=b.right;
+        }
+        const pan = Math.max(0,x-right);
+        const cost = pan * 5 + Math.hypot(x-x0,y-y0);
+        if (!best || cost<best.cost) best={x,y,pan,cost};
+      }
+      node.x=best.x;node.y=best.y;
+      // Keep the new controls reachable even when there is no open slot. Never change zoom.
+      view.x-=best.pan*view.zoom;
+      render({skipSave:true,preserveInteraction:true});
+      scheduleCanvasSave();
+      return node;
     }
 
     function updateSelection() {
@@ -11863,6 +11938,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
           });
         }
       }
+      window.wdGenerator.decorate(el,node);
       el.querySelector("[data-stop-task]")?.addEventListener("click", () => stopCanvasImageTask(node.id));
       el.querySelector("[data-retry-failed]")?.addEventListener("click", () => retryFailedFromNode(node.id));
       el.addEventListener("pointerdown", () => {
@@ -12454,21 +12530,33 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       promptTagList.querySelectorAll("[data-prompt-tag]").forEach((button) => button.addEventListener("click", () => { activePromptTag = button.dataset.promptTag; promptManagerVisibleLimit = 100; promptManagerList.scrollTop = 0; renderPromptManager(); }));
     }
 
+    let promptRegistryTask;
+    function localPromptRegistry(){
+      if(window.WandouPromptRegistry)return Promise.resolve(window.WandouPromptRegistry);
+      if(promptRegistryTask)return promptRegistryTask;
+      const load=(file,key)=>new Promise((resolve,reject)=>{
+        if(window[key])return resolve();
+        const script=document.createElement("script");
+        const finish=()=>{script.remove();window[key]?resolve():reject(Error("提示词来源组件未加载"))};
+        script.onload=script.onerror=finish;
+        script.src=file;
+        document.head.append(script);
+      });
+      promptRegistryTask=load("./prompt-library-data.js","WandouBundledPromptData")
+        .then(()=>load("./prompt-library-sources.js","WandouPromptRegistry"))
+        .then(()=>window.WandouPromptRegistry)
+        .finally(()=>{promptRegistryTask=null});
+      return promptRegistryTask;
+    }
     async function loadRemotePromptLibrary(force = false) {
-      if (!window.WandouPromptRegistry) {
-        promptSourcesLoaded = true;
-        promptSourceLoadSummary = { failed: [{ error: "提示词来源组件未加载" }] };
-        renderPromptManager();
-        return;
-      }
       if (promptSourcesLoading && !force) return promptSourcesLoading;
-      promptSourcesLoading = window.WandouPromptRegistry.loadAll({ force }).then((summary) => {
+      promptSourcesLoading = localPromptRegistry().then(registry=>registry.loadAll({force})).then((summary) => {
         remotePromptItems = summary.items;
         promptSourceLoadSummary = summary;
         promptSourcesLoaded = true;
         return summary;
       }).catch((error) => {
-        promptSourcesLoaded = true;
+        promptSourcesLoaded = Boolean(window.WandouPromptRegistry);
         promptSourceLoadSummary = { failed: [{ error: error instanceof Error ? error.message : String(error) }] };
       }).finally(() => {
         promptSourcesLoading = null;
@@ -13459,7 +13547,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         node.transparentBackground = !node.transparentBackground;
         if (onChange) onChange(node.transparentBackground);
         node.status = node.transparentBackground
-          ? "透明背景已开启：将输出带真实 Alpha 通道的 PNG。"
+          ? "透明背景已开启，将请求带透明通道的 PNG。"
           : "透明背景已关闭。";
         render();
         scheduleCanvasSave();
@@ -13734,7 +13822,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         if (isBanana3(node.model)) node.resolution = node.bananaRasterResolution;
         delete node.bananaRasterResolution;
       }
-      if (!ratios.includes(node.ratio)) node.ratio = ratioKey(node.ratio) === "Auto" ? "Auto自适应" : ratios[0];
+      if (!ratios.includes(node.ratio)) node.ratio = ratios.find(option => ratioKey(option) === ratioKey(node.ratio)) || ratios[0];
       if (!bananaSpecial && !resolutions.includes(node.resolution)) node.resolution = !isVideoNode && resolutions.includes("4K") ? "4K" : resolutions[0];
       if (!node.duration) node.duration = isVideoNode ? "default" : "5s";
       const videoReferenceCount = isVideoNode
@@ -14499,15 +14587,8 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         render();
       }));
       wrap.querySelector("[data-outpaint-upload]").addEventListener("change", async (event) => {
-        pushHistory();
-        const replaced = await replaceFilesInNode(node, event.target.files);
-        event.target.value = "";
-        if (!replaced) { render(); return; }
-        node.outpaintSourceUrl = "";
-        node.outpaintCustomInsets = null;
-        node.outpaintRatioPreset = "";
-        node.status = "图片已上传，可以打开画布调整扩图范围。";
-        render();
+        const files = Array.from(event.target.files); event.target.value = "";
+        await window.wdOutpaint.replace(node,files);
       });
       const drop = wrap.querySelector("[data-outpaint-drop]");
       drop.addEventListener("dragover", (event) => {
@@ -14520,15 +14601,10 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         if (!hasImageFiles(event.dataTransfer?.items || event.dataTransfer?.files)) return;
         event.preventDefault();
         drop.classList.remove("drop-ready");
-        pushHistory();
-        if (!await replaceFilesInNode(node, event.dataTransfer.files)) { render(); return; }
-        node.outpaintSourceUrl = "";
-        node.outpaintCustomInsets = null;
-        node.outpaintRatioPreset = "";
-        node.status = "图片已拖入，可以打开画布调整扩图范围。";
-        render();
+        await window.wdOutpaint.replace(node,Array.from(event.dataTransfer.files));
       });
-      wrap.querySelector("[data-generate]").addEventListener("click", () => generateFromNode(node.id));
+      window.wdOutpaint.card(wrap,node,first,visualFrame);
+      wrap.querySelector("[data-generate]").addEventListener("click", () => { if(!window.wdOutpaint.uploading.has(node))generateFromNode(node.id); });
       return wrap;
     }
 
@@ -15278,7 +15354,11 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         scheduleCanvasSave();
         refreshRenderedNode(node.id);
       }));
-      wrap.querySelector("[data-psd-cancel]")?.addEventListener("click", () => psdJobControllers.get(node.id)?.abort(new Error("用户已取消 PSD 生成")));
+      wrap.querySelector("[data-psd-cancel]")?.addEventListener("click", () => {
+        const controller = psdJobControllers.get(node.id);
+        if (controller?.memberDispatched) controller.skipAutoDownload = true;
+        else controller?.abort(new Error("用户已取消 PSD 生成"));
+      });
       wrap.querySelector("[data-psd-download]")?.addEventListener("click", () => downloadPsdExport(node.id));
       wrap.querySelector("[data-psd-zip]")?.addEventListener("click", () => downloadPsdExport(node.id, "zip").catch(error => showToast(friendlyErrorMessage(error), "error")));
       return wrap;
@@ -15627,6 +15707,8 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
     }
 
     async function generatePsdFromNode(id) {
+      const review = WandouMemberRecovery.review(nodes.find(n => n.id === id));
+      if (review) return review;
       if (!requireApiRequestReady()) return;
       if (canvasProjectTransition) return;
       const node = nodes.find((item) => item.id === id && item.type === "psd");
@@ -15698,13 +15780,16 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
           const result = await window.WandouCanvasPricing.generate(psdMemberQuote, {
             id, type: "generator", model: selectedImageModel, imageOutputFormat: "psd", outputFormat: "psd", resolution: "1K",
             prompt: "split image into editable background and transparent foreground layers",
+            _onMemberDispatch() { ensureCurrent(); controller.memberDispatched = true; },
+            _reserveMemberOrder: request => WandouMemberRecovery.reserve(node,node,request),
             references: [{ url: resolvedSourceUrl, mediaType: "image", width, height }]
-          });
+          }, controller.signal);
           ensureCurrent();
           if (!result.layerFiles?.length) throw new Error("渠道未返回独立图层。");
           await saveBanana3Layers(node, result.layerFiles, ensureCurrent, controller.signal, undefined, source.url);
+          WandouMemberRecovery.clear(node);
           ensureCurrent();
-          await downloadPsdExport(id);
+          if (!controller.skipAutoDownload) await downloadPsdExport(id);
           return;
         }
         if (width > 3072 || height > 3072 || width * height > 8000000) throw new Error("当前 PSD 拆层上限为 3072px 长边、800 万像素；请先缩小原图。");
@@ -15804,7 +15889,9 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         if (!nodes.includes(node) || psdJobControllers.get(id) !== controller) return;
         const reason = controller.signal.aborted ? controller.signal.reason || error : error;
         const cancelled = reason?.message === "用户已取消 PSD 生成";
+        if (node.memberOrderRequest) WandouMemberRecovery.failed(node,error,!!(controller.memberDispatched && !error?.memberOrderReleased && error?.memberOrderNeedsReview===undefined));
         node.status = cancelled ? "PSD 生成已取消，可重新点击生成。" : `拆层失败：${friendlyErrorMessage(reason)}`;
+        if (node.memberOrderNeedsReview) node.status = "拆层原单待核实，再次点击仅查原单。";
         render();
         if (!cancelled) showToast(node.status, "error", 5000);
       } finally {
@@ -15860,9 +15947,8 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
 
     let outpaintEditorLoadToken = 0;
     async function openOutpaintEditor(nodeId) {
-      const node = nodes.find((item) => item.id === nodeId && item.type === "outpaint");
-      if (!node) return;
-      const reference = outpaintSourceReference(node);
+      const owner = nodes.find(n=>n.id===nodeId && n.type==="outpaint"); if(!owner)return;
+      const node={...owner}, reference=outpaintSourceReference(owner);
       if (!reference) return;
       const token = ++outpaintEditorLoadToken, project = activeProjectId, originalSource = reference.url;
       let displaySource = originalSource;
@@ -15873,10 +15959,10 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         }
         const dimensions = !reference.width || !reference.height ? await getImageDimensions(displaySource) : reference;
         if (!dimensions.width || !dimensions.height) throw new Error("原图尺寸无法读取");
-        if (token !== outpaintEditorLoadToken || project !== activeProjectId || !nodes.includes(node) || outpaintSourceReference(node)?.url !== originalSource) return;
+        if (token !== outpaintEditorLoadToken || project !== activeProjectId || !nodes.includes(owner) || outpaintSourceReference(owner)?.url !== originalSource) return;
         reference.width = dimensions.width; reference.height = dimensions.height;
       } catch (error) {
-        if (token === outpaintEditorLoadToken && project === activeProjectId && nodes.includes(node)) showToast("扩图原图暂时无法读取，请稍后重试", "error");
+        if (token === outpaintEditorLoadToken && project === activeProjectId && nodes.includes(owner)) showToast("扩图原图暂时无法读取，请稍后重试", "error");
         return;
       }
       document.querySelector("dialog.outpaint-editor-overlay[open]")?.close();
@@ -15912,7 +15998,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       const baseFrame = outpaintTargetFrame(reference,"horizontal",50,{left:0,right:0,top:0,bottom:0});
       widthInput.min = baseFrame.targetWidth; heightInput.min = baseFrame.targetHeight;
       let dimensionsEdited = false;
-      const selectedScale = () => node.outpaintScale ?? (node.outpaintCustomInsets && !node.outpaintRatioPreset ? 0 : 1.5);
+      const selectedScale = () => node.outpaintScale ?? (node.outpaintCustomInsets ? 0 : 1+node.outpaintAmount/100);
 
       let layout = null;
       let drag = null;
@@ -15939,6 +16025,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         Object.assign(stage.querySelector("[data-outpaint-source]").style, { left:`${layout.sourceLeft}px`, top:`${layout.sourceTop}px`, width:`${layout.sourceWidth}px`, height:`${layout.sourceHeight}px` });
         const points = { nw:[left,top], n:[left+width/2,top], ne:[left+width,top], e:[left+width,top+height/2], se:[left+width,top+height], s:[left+width/2,top+height], sw:[left,top+height], w:[left,top+height/2] };
         stage.querySelectorAll("[data-edge]").forEach((element) => { const [x,y] = points[element.dataset.edge]; element.style.left = `${x}px`; element.style.top = `${y}px`; });
+        editor.update(frame,insets);
         const freelySized = !node.outpaintRatioPreset;
         overlay.querySelector("[data-outpaint-fields]").hidden = !freelySized;
         overlay.querySelector("[data-outpaint-size]").textContent = freelySized ? "自由尺寸" : outpaintSizeLabel(node,frame);
@@ -15948,18 +16035,19 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         ratioButtons.forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.outpaintRatio === ratio)));
         scaleButtons.forEach(button=>button.setAttribute("aria-pressed",String(Number(button.dataset.outpaintScale) === Number(selectedScale()))));
       };
+      const editor=window.wdOutpaint.editor(overlay,owner,node,reference,()=>paint(true),project);
       const onResize = () => paint(true);
       overlay.addEventListener("close", () => {
-        overlay.remove();
+        editor.dispose(); overlay.remove();
         window.removeEventListener("resize", onResize);
         window.removeEventListener("blur", finishDrag);
-        render();
+        
       }, {once:true});
       overlay.addEventListener("keydown", event => event.stopPropagation());
       overlay.addEventListener("contextmenu", event => event.preventDefault());
       overlay.querySelector("[data-outpaint-close]").addEventListener("click", () => {
         if (!node.outpaintRatioPreset && dimensionsEdited && (!widthInput.reportValidity() || !heightInput.reportValidity())) return;
-        overlay.close();
+        if (editor.commit()) overlay.close();
       });
       for (const input of [widthInput,heightInput]) {
         input.required = true;
@@ -15971,31 +16059,28 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
           const extraX = width/baseFrame.targetWidth-1, extraY = height/baseFrame.targetHeight-1;
           const left = extraX * (insets.left+insets.right ? insets.left/(insets.left+insets.right) : .5);
           const top = extraY * (insets.top+insets.bottom ? insets.top/(insets.top+insets.bottom) : .5);
-          pushHistory();
+          
           node.outpaintScale = 0;
           node.outpaintCustomInsets = {left,right:extraX-left,top,bottom:extraY-top};
-          paint(true); render();
+          paint(true); 
         });
       }
       window.addEventListener("resize", onResize);
       ratioButtons.forEach(button=>button.addEventListener("click", () => {
-        pushHistory();
+        
         node.outpaintRatioPreset = button.dataset.outpaintRatio;
         if (node.outpaintRatioPreset) {
           node.outpaintScale = Number(selectedScale()) || 1.5;
           node.outpaintCustomInsets = outpaintRatioInsets(reference,node.outpaintRatioPreset,node.outpaintScale,currentInsets());
         }
         paint(true);
-        render();
+        
       }));
       scaleButtons.forEach(button=>button.addEventListener("click", () => {
-        pushHistory();
-        const frame = outpaintTargetFrame(reference, node.outpaintDirection, node.outpaintAmount, node.outpaintCustomInsets);
-        const ratio = node.outpaintRatioPreset || String(frame.targetWidth / frame.targetHeight);
-        node.outpaintScale = Number(button.dataset.outpaintScale);
-        node.outpaintCustomInsets = outpaintRatioInsets(reference, ratio, node.outpaintScale, currentInsets());
+        
+        window.wdOutpaint.scale(node,reference,Number(button.dataset.outpaintScale),currentInsets());
         paint(true);
-        render();
+        
       }));
       stage.addEventListener("pointerdown", (event) => {
         if (drag || !event.isPrimary || event.button !== 0) return;
@@ -16003,7 +16088,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         const moveSource = Boolean(event.target.closest("[data-outpaint-source]"));
         if (!edge && !moveSource) return;
         event.preventDefault();
-        pushHistory();
+        
         drag = { pointerId:event.pointerId, edge: edge || "move", x:event.clientX, y:event.clientY, start:currentInsets(), width:layout.sourceWidth, height:layout.sourceHeight, left:layout.sourceLeft, top:layout.sourceTop };
         stage.setPointerCapture(event.pointerId);
       });
@@ -16037,7 +16122,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         drag = null;
         if (stage.hasPointerCapture(pointerId)) stage.releasePointerCapture(pointerId);
         paint(true);
-        render();
+        
       }
       stage.addEventListener("pointermove", onPointerMove);
       for (const type of ["pointerup","pointercancel","lostpointercapture"]) stage.addEventListener(type,finishDrag);
@@ -16192,6 +16277,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
 
     function visibleResultStatus(text, node = null) {
       const status = publicNodeStatus(text);
+      if (/查原单|订单号|待核实|恢复原图|原订单/.test(status)) return status;
       if (node?.outputComparison?.hasRequest === true && node.outputComparison.message) return status;
       return /失败|错误|超时|中断|取消|未完成/.test(status) ? status : "";
     }
@@ -16690,7 +16776,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       const bindings = new Map();
       const originals = references.filter(ref => !ref.annotationGuideFor);
       const editSource = inputReferences.find(ref=>ref.markupUrl) || inputReferences.find(ref=>ref.maskUrl);
-      const ordered = isNanoBananaModel(modelToApiModel(node.model)) ? inputReferences : editReferenceOrder(inputReferences,editSource);
+      const ordered = window.WandouCanvasPricing?.isMember() || isNanoBananaModel(modelToApiModel(node.model)) ? inputReferences : editReferenceOrder(inputReferences,editSource);
       const inputUrls = [...new Set(ordered.map(ref => ref.url))];
       for (const match of promptImageMentions(prompt)) {
         const source = originals[match.number-1];
@@ -16719,7 +16805,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
     }
 
     async function appendGeneratorAnnotationGuide(node, references) {
-      if (node.type !== "generator" || references.length >= 8) return references;
+      if (node.type !== "generator" || references.length >= (window.WandouCanvasPricing?.isMember() ? 6 : 8)) return references;
       const index = references.findIndex((reference) => Array.isArray(reference.comments)
         && reference.comments.filter((comment) => String(comment?.text || "").trim()).length > 1);
       if (index < 0) return references;
@@ -16812,6 +16898,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         ...item,
         maskUrl:apiMask.toDataURL("image/png"),
         maskSelectionUrl:selection.toDataURL("image/png"),
+        _annotationMask:true,
         maskWidth:width,
         maskHeight:height
       } : item);
@@ -17189,6 +17276,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
     }
 
     function referenceUploadLimit(node) {
+      if (window.wdGenerator.isDrawing(node)) return window.wdGenerator.room(node) + normalizeReferences(node).length;
       return node.type === "video"
         ? (node.videoMode === "firstLast" ? 2 : videoCapabilitiesForModel(node.model).maxReferences)
         : Number.POSITIVE_INFINITY;
@@ -17221,6 +17309,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       const existing = normalizeReferences(node);
       const videoReferenceLimit = referenceUploadLimit(node);
       const room = Math.max(0, Math.min(cleanUrls.length, videoReferenceLimit - existing.length));
+      if (window.wdGenerator.isDrawing(node) && cleanUrls.length > room) window.wdGenerator.notice(node,room);
       const limitedUrls = cleanUrls.slice(0, room);
       if (!limitedUrls.length) return 0;
       const added = [];
@@ -17251,6 +17340,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       const existing = normalizeReferences(node);
       const videoReferenceLimit = referenceUploadLimit(node);
       const room = Math.max(0, Math.min(list.length, videoReferenceLimit - existing.length));
+      if (window.wdGenerator.isDrawing(node) && list.length > room) window.wdGenerator.notice(node,room);
       const limitedList = list.slice(0, room);
       if (!limitedList.length) {
         node.status = node.type === "video"
@@ -17750,7 +17840,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
     function getPortCenter(nodeIdValue, port) {
       const node = nodes.find(item=>item.id===nodeIdValue);
       if(!node)return null;
-      const viewport = nodes.length>=2000 && window.WandouCanvasViewport;
+      const viewport = nodes.length>=350 && window.WandouCanvasViewport;
       const el = viewport ? viewport.elementFor(node) : canvas.querySelector(`[data-id="${nodeIdValue}"]`);
       const size = el?.isConnected ? {width:el.offsetWidth,height:el.offsetHeight} : viewport && viewport.worldSize(node);
       return size ? {x:node.x+(port==="out"?size.width:0),y:node.y+size.height/2} : null;
@@ -17760,7 +17850,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       // Read every endpoint before changing SVG attributes. Interleaved reads and
       // writes forced a layout for almost every link on large canvases.
       const nodeById = new Map(nodes.map(node => [node.id, node]));
-      const viewport = nodes.length >= 2000 && window.WandouCanvasViewport;
+      const viewport = nodes.length>=350 && window.WandouCanvasViewport;
       const mountedById = viewport ? null : new Map([...canvas.querySelectorAll(".node")].map(element => [element.dataset.id, element]));
       const candidates = viewport ? viewport.visibleLinks(links, null, nodeById) : links;
       const endpointIds = new Set(candidates.flatMap(link => [link.from, link.to]));
@@ -18156,7 +18246,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         currentX: event.clientX,
         currentY: event.clientY,
         moved: false,
-        candidates: nodes.length>=2000 && window.WandouCanvasViewport ? nodes.map(node=>{
+        candidates: nodes.length>=350 && window.WandouCanvasViewport ? nodes.map(node=>{
           const element=window.WandouCanvasViewport.elementFor(node);
           const size=element?.isConnected ? {width:element.offsetWidth,height:element.offsetHeight} : window.WandouCanvasViewport.worldSize(node);
           return {id:node.id,element:element?.isConnected?element:null,left:node.x,top:node.y,right:node.x+size.width,bottom:node.y+size.height};
@@ -18302,7 +18392,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       }
       const wrap = canvasWrap.getBoundingClientRect();
       let rects;
-      if(nodes.length>=2000 && window.WandouCanvasViewport){
+      if(nodes.length>=350 && window.WandouCanvasViewport){
         const selected=new Set(boxSelectedIds);
         rects=nodes.filter(node=>selected.has(node.id)).map(node=>{
           const element=window.WandouCanvasViewport.elementFor(node);
@@ -18672,19 +18762,16 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       queueWheelZoom(event);
     }, { passive: false });
 
-    const openCanvasContextMenu = (event) => {
-      if (boxSelectState) {
-        event.preventDefault();
-        return;
-      }
-      if (event.target.closest(".node") || event.target.closest(".topbar") || event.target.closest(".project-hub")) return;
-      event.preventDefault();
-      contextMenuWorld = screenToWorld(event.clientX, event.clientY);
-      // Keep every creation shortcut reachable at canvas/window edges. The
+const showCreationMenu = (() => {
+      const more = contextMenu.querySelector('#wdMoreNodes');
+      const extra = contextMenu.querySelector('#wdExtraNodes');
+      let originX, originY;
+      const place = () => {
+        // Keep every creation shortcut reachable at canvas/window edges. The
       // node still uses the original world position, not the shifted menu.
       const bounds = canvasWrap.getBoundingClientRect();
       const panelBounds = assistantPanel.getBoundingClientRect();
-      const toolbarBounds = document.querySelector(".test-canvas-toolbar")?.getBoundingClientRect();
+      const toolbarBounds = document.querySelector("#wdDock:not([hidden]), .test-canvas-toolbar:not(.wd-toolbar-anchor)")?.getBoundingClientRect();
       const leftEdge = Math.max(bounds.left, 0) + 8;
       const topEdge = Math.max(bounds.top, 0) + 8;
       const rightEdge = Math.min(bounds.right, innerWidth,
@@ -18695,8 +18782,52 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       contextMenu.style.maxHeight = `${Math.max(1, bottomEdge - topEdge)}px`;
       contextMenu.classList.add("open");
       positionCanvasOverlay(contextMenu,
-        Math.max(leftEdge, Math.min(event.clientX, rightEdge - contextMenu.offsetWidth)),
-        Math.max(topEdge, Math.min(event.clientY, bottomEdge - contextMenu.offsetHeight)));
+        Math.max(leftEdge, Math.min(originX, rightEdge - contextMenu.offsetWidth)),
+        Math.max(topEdge, Math.min(originY, bottomEdge - contextMenu.offsetHeight)));
+      };
+      function expand(open) {
+        extra.hidden = !open;
+        more.setAttribute('aria-expanded',String(open));
+        more.querySelector('span').textContent = open ? '收起' : '更多节点';
+        place();
+        contextMenu.scrollTop = 0;
+        // Leave the disclosure button and the first optional item in view on short screens.
+        const target = open ? extra.querySelector('[data-menu-node]') : more;
+        const bottom = target.getBoundingClientRect().bottom - contextMenu.getBoundingClientRect().top;
+        if (bottom > contextMenu.clientHeight) contextMenu.scrollTop = bottom - contextMenu.clientHeight + 6;
+      }
+      more.addEventListener('pointerdown',e=>e.stopPropagation());
+      more.addEventListener('click',e=>{
+        e.stopPropagation();
+        expand(extra.hidden);
+      });
+      contextMenu.addEventListener('dblclick',e=>e.stopPropagation());
+      contextMenu.addEventListener('wheel',e=>e.stopPropagation(),{passive:true});
+      window.addEventListener('keydown',e=>{
+        if(e.key!=='Escape'||!contextMenu.classList.contains('open'))return;
+        contextMenu.classList.remove('open');
+        e.stopPropagation();
+        e.preventDefault();
+      },true);
+      window.addEventListener('resize',()=>{
+        if(contextMenu.classList.contains('open'))place();
+      });
+      return (x,y)=>{
+        originX=x;
+        originY=y;
+        expand(false);
+      };
+    })();
+
+    const openCanvasContextMenu = (event) => {
+      if (boxSelectState) {
+        event.preventDefault();
+        return;
+      }
+      if (event.target.closest(".node") || event.target.closest(".topbar") || event.target.closest(".project-hub")) return;
+      event.preventDefault();
+      contextMenuWorld = screenToWorld(event.clientX, event.clientY);
+      showCreationMenu(event.clientX,event.clientY);
     };
     canvasWrap.addEventListener("contextmenu", (event) => event.preventDefault());
     canvasWrap.addEventListener("dblclick", openCanvasContextMenu);
@@ -18939,6 +19070,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
 
     function outpaintPromptFor(node, targetSize, reference = {}) {
       return [
+        node.prompt || "",
         "沿用原图的画风、色彩和材质延展画面。",
         "输入图片已经是目标尺寸的完整画布；透明区域与原图边缘的窄过渡带需要补全。请从原图边缘连续延伸场景，不要移动、缩放或复制原图。",
         "这是画布扩展任务；只允许在新增区域和边缘过渡带生成内容。",
@@ -18960,7 +19092,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
     }
 
     function canRegenerateResult(resultNode) {
-      if (imageTaskNeedsAttention(resultNode)) return false;
+      if (resultNode?.memberOrderNeedsReview || imageTaskNeedsAttention(resultNode) || imageResultControllers.has(resultNode)) return false;
       if (!resultNode || resultNode.type !== "result" || resultNode.pending || resultNode.regenerating) return false;
       const failedAutoSplitResult = failedImageResult(resultNode);
       if (resultNode.mediaType !== "image" || (!favoriteMediaUrl(resultNode) && !failedAutoSplitResult)) return false;
@@ -18991,8 +19123,15 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         return;
       }
       const sourceNode = resultGenerationSource(original);
+      const review = WandouMemberRecovery.review(sourceNode);
+      if (review) return review;
       if (!sourceNode) {
         showToast("没有找到这张图片的原始生成节点");
+        return;
+      }
+      if (imageGenerationJobs.get(sourceNode.id)?.stopRequested ||
+          [...imageRegenerationJobs.values()].some(job => job.node === sourceNode && job.stopRequested)) {
+        showToast("此节点正在生成，请等待当前任务完成。");
         return;
       }
       const memberProbeNode = {
@@ -19061,7 +19200,6 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       original.regenerating = true;
       original.regenerationElapsed = 0;
       render();
-      refreshRenderedNode(sourceNode.id);
       showToast("已在效果图组最下方创建重新生成窗口");
 
       const timer = setInterval(() => {
@@ -19081,6 +19219,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       window.WandouMascotState?.set('regenerate:' + original.id, 'thinking');
       const isCurrent = () => generationJobIsCurrent(job) && nodes.includes(pending);
       try {
+        refreshRenderedNode(sourceNode.id);
         const sourceReferences = orderedGeneratorInputs(sourceNode);
         const styleNode = resultSeriesStyleReference(sourceNode, original);
         const styleUrl = styleNode ? favoriteMediaUrl(styleNode) : "";
@@ -19230,6 +19369,10 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
     }
 
     async function generateFromNode(id, options = {}) {
+      const review = WandouMemberRecovery.review(nodes.find(n => n.id === id));
+      if (review) return review;
+      const drawingSource=nodes.find(item=>item.id===id);
+      if(window.wdGenerator.isDrawing(drawingSource) && !drawingSource.memberOrderNeedsReview && !localSvgConversion(drawingSource) && !window.wdGenerator.check(drawingSource))return;
       const target = nodes.find(n => n.id === id);
       if (localSvgConversion(target)) {
         if (imageGenerationJobs.has(id)) return;
@@ -19241,7 +19384,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       if (!requireApiRequestReady()) return;
       const node = nodes.find((item) => item.id === id);
       if (!node || canvasProjectTransition) return;
-      if (imageGenerationJobs.has(id)) { showToast("此节点正在生成，请等待当前任务完成。"); return; }
+      if (imageGenerationJobs.has(id) || [...imageRegenerationJobs.values()].some(job => job.node.id === id)) { showToast("此节点正在生成，请等待当前任务完成。"); return; }
       // Claim before the first await: reference preparation and skill analysis also belong to this task.
       const job = { node, projectId: activeProjectId, cancelled: false, controllers: new Set(), pendingNodes: [], timer: null };
       imageGenerationJobs.set(id, job);
@@ -19256,6 +19399,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         window.WandouMascotState?.set(id, job.cancelled ? 'idle' : /失败|未完成|未生成/.test(node.status || '') ? 'error' : 'complete');
         if (job.projectId === activeProjectId) {
           if (nodes.includes(node)) setNodeStatus(id, node.status);
+          if (job.pendingNodes.some(n=>n.memberOrderNeedsReview)) window.WandouCanvasPricing.repaint();
           job.pendingNodes.forEach((pending) => {
             if (pending.pending) { pending.pending = false; pending.status = job.cancelled ? "已取消后续生成。" : "任务已结束，请重试未完成的图片。"; }
           });
@@ -19514,7 +19658,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       render();
       if (node.chatGroupId) arrangeChatGroupGrid(node.chatGroupId, true);
       if (pendingNodes.length >= 6) fitCanvasToContent(true);
-      setNodeStatus(id, transparentPngOutput ? "正在生成透明 PNG：已启用真实 Alpha 透明通道..." : "正在生成，已创建效果图窗口...");
+      setNodeStatus(id, transparentPngOutput ? "正在请求透明背景图片..." : "正在生成，已创建效果图窗口...");
       const timer = setInterval(() => {
         pendingNodes.forEach((pending) => {
           if (!pending.pending) return;
@@ -19633,7 +19777,8 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       const ratioMismatches = pendingNodes.filter((pending) => pending.outputRatioMismatch).length;
       const incompleteOutputs = pendingNodes.filter((pending) => pending.resolutionProcessing === "incomplete").length;
       const missingDownloads = pendingNodes.filter(pending => pending.imageReceiptError).length;
-      node.status = missingDownloads
+      const reviewNotice = WandouMemberRecovery.sourceStatus(pendingNodes);
+      node.status = reviewNotice || (missingDownloads
         ? missingDownloads + " 张图片尚未下载，可在结果卡片重试。"
         : incompleteOutputs
         ? "原图已返回，但 " + incompleteOutputs + " 张输出尺寸处理未完成；原图已保留，未重复生图。"
@@ -19643,11 +19788,13 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         ? `生成结束：${pendingNodes.length - failed} 张成功，${failed} 张失败；请查看失败原因。`
         : ratioMismatches
         ? `接口已返回，但 ${ratioMismatches} 张没有遵循所选比例；请查看效果图提示并检查模型。`
+        : transparentPngOutput && (node.type === "png" || node.type === "generator") && pendingNodes.some(item => !item.transparent)
+        ? "部分结果未确认有效透明背景，请查看结果卡片。"
         : confirmedAutoSplitPlan.length
         ? `批次生成完成：${effectiveTargetSize} · ${consistencyMode === "frame" ? "逐帧强一致" : "系列母图一致"}。`
         : node.type === "style"
         ? `风格迁移完成：${effectiveTargetSize}。`
-        : "接口返回成功。";
+        : "接口返回成功。");
       if (confirmedAutoSplitPlan.length) node.autoSplitPlan = confirmedAutoSplitPlan;
       render();
       await saveCanvasState();
@@ -19737,7 +19884,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       return nodesWithoutRemovedTypes().some((node) => {
         const left = node.x * view.zoom + view.x;
         const top = node.y * view.zoom + view.y;
-        const size=nodes.length>=2000 && window.WandouCanvasViewport?.worldSize(node);
+        const size=nodes.length>=350 && window.WandouCanvasViewport?.worldSize(node);
         const right = left + (size?.width || estimatedNodeWidth(node)) * view.zoom;
         const bottom = top + (size?.height || estimatedNodeHeight(node)) * view.zoom;
         return right >= 24 && bottom >= 24 && left <= width - 24 && top <= height - 24;
@@ -19778,6 +19925,8 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       if (toolbar?.height && toolbar.right > left && toolbar.left < right && toolbar.bottom > top && toolbar.top < bottom) {
         bottom = Math.min(bottom, toolbar.top - padding);
       }
+      const dock = document.getElementById("wdDock")?.getBoundingClientRect();
+      if (dock?.height && dock.left < right && dock.right > left && dock.top > top + 100) bottom = Math.min(bottom, dock.top - padding);
       return { left: left - rect.left, top: top - rect.top, width: right - left, height: bottom - top };
     }
 
@@ -19795,7 +19944,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       const measured = new Map([...canvas.querySelectorAll(".node")].map((element) => [
         element.dataset.id, { width: element.offsetWidth, height: element.offsetHeight }
       ]));
-      if(nodes.length>=2000 && window.WandouCanvasViewport){
+      if(nodes.length>=350 && window.WandouCanvasViewport){
         for(const node of visibleNodes)if(!measured.has(node.id))measured.set(node.id,window.WandouCanvasViewport.worldSize(node));
       }
       const left = Math.min(...visibleNodes.map((item) => item.x));
@@ -19841,89 +19990,33 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
       const projectId = activeProjectId;
       const job = sourceNode._generationJob;
       const ownerNode = job?.node || nodes.find((node) => node.id === sourceNode.id);
-      const isCurrent = () => activeProjectId === projectId && nodes.includes(pending) && nodes.includes(ownerNode)
-        && (!job || generationJobIsCurrent(job));
-      if (!isCurrent()) return;
       const controller = new AbortController();
       const entry = { pending, sourceId: sourceNode.id, controller };
+      const isCurrent = () => activeProjectId === projectId && nodes.includes(pending) && nodes.includes(ownerNode)
+        && (!job || generationJobIsCurrent(job, entry));
+      if (!isCurrent()) return;
       imageResultControllers.set(pending, entry);
       job?.controllers.add(controller);
       const ensureCurrent = () => {
         if (!isCurrent() || controller.signal.aborted) throw new DOMException("生成任务已取消。", "AbortError");
       };
       const timeout = sourceNode.type === "video" ? 0 : setTimeout(() => controller.abort(), generationTimeoutMs);
+      const onMemberDispatch = () => {
+        ensureCurrent();
+        entry.memberDispatched = true;
+        clearTimeout(timeout); // The desktop member transport owns the request deadline.
+      };
       const totalStartedAt = Date.now();
       let apiReturnedThisAttempt = false;
       const requestTrace = { dispatched: false, definiteRejection: false };
       try {
-        if (sourceNode.type === "png" && sourceNode.transparentBackground !== false) {
-          const reference = collectReferenceItems([sourceNode])[0];
-          if (!reference?.url) throw new Error("请先上传一张需要抠图的原图。");
-          let maskUrl = "";
-          let apiSeconds = 0;
-          try {
-            const apiStartedAt = Date.now();
-            ensureCurrent();
-            const pngRequestNode = { ...sourceNode, references: [reference], count: 1, _targetSize: targetSize, _apiTargetSize: targetSize, _requestTrace: requestTrace };
-            const apiResult = memberQuote
-              ? await window.WandouCanvasPricing.generate(memberQuote, pngRequestNode)
-              : await callApi(pngRequestNode, controller.signal);
-            apiReturnedThisAttempt = true;
-            ensureCurrent();
-            apiSeconds = Math.max(1, Math.round((Date.now() - apiStartedAt) / 1000));
-            pending.apiReturned = true;
-            pending.apiSeconds = apiSeconds;
-            pending.status = `接口已返回，用时 ${apiSeconds}s，正在处理透明底...`;
-            setNodeStatus(pending.id, pending.status);
-            maskUrl = apiResult.urls?.[0] || apiResult.url || "";
-          } catch (maskError) {
-            if (maskError?.code === "API_CONFIG_NOT_READY") throw maskError;
-            ensureCurrent();
-            console.warn("PNG mask model fallback", maskError);
-          }
-          let url = maskUrl
-            ? await makeTransparentPngFromOriginalAndMask(reference.url, maskUrl, targetSize)
-            : await makeTransparentPngDataUrl(reference.url, targetSize);
-          ensureCurrent();
-          const originalOutputUrl = url;
-          pending.sourceUrl = url;
-          pending.mediaUrl = url;
-          pending.fullUrl = url;
-          const outputEdge = pending.outputLongEdgeTarget;
-          pending.outputResolutionReady = true;
-          pending.resolutionProcessing = "incomplete";
-          const pngOutput = await window.WandouImageOutput.process({url,targetSize:outputEdge+"x"+outputEdge,signal:controller.signal,fetch:(mediaUrl,options)=>fetchMediaWithTimeout(mediaUrl,options,20000)});
-          ensureCurrent();
-          url = pngOutput.url;
-          pending.sourceUrl = originalOutputUrl;
-          pending.resolutionProcessing = pngOutput.processing;
-          pending.originalWidth = pngOutput.originalWidth;
-          pending.originalHeight = pngOutput.originalHeight;
-          pending.requestedResolution = sourceNode.resolution || "1K";
-          pending.outputLongEdgeTarget = outputEdge;
-          const parsed = {width:pngOutput.width,height:pngOutput.height};
-          pending.pending = false;
-          pending.mediaUrl = url;
-          pending.previewUrl = url;
-          pending.fullUrl = url;
-          pending.mediaType = "image";
-          pending.transparent = true;
-          pending.text = "";
-          pending.width = parsed.width;
-          pending.height = parsed.height;
-          pending.references = [{ url, mediaType: "image", width: parsed.width, height: parsed.height, name: pending.title || "透明PNG效果图" }];
-          const totalSeconds = Math.max(1, Math.round((Date.now() - totalStartedAt) / 1000));
-          pending.totalSeconds = totalSeconds;
-          pending.status = apiSeconds
-            ? `透明 PNG 已生成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。`
-            : "透明 PNG 已从原图抠出，未重新绘制主体，可放大预览、收藏和下载。";
-          if (pngOutput.nonNative) pending.status += " 本地等比放大：" + parsed.width + "×" + parsed.height + "。";
-          setNodeStatus(pending.id, pending.status);
-          if (!sourceNode._deferCanvasSave) await saveCanvasState();
-          return;
-        }
+        const cutoutRequested = sourceNode.type === "png" && sourceNode.transparentBackground !== false;
+        const checkAlpha = cutoutRequested || (sourceNode.type === "generator" && (sourceNode.transparentBackground || pending.transparent));
+        if (checkAlpha) pending.transparent = false;
+        const cutoutReference = cutoutRequested ? collectReferenceItems([sourceNode])[0] : null;
+        if (cutoutRequested && !cutoutReference?.url) throw new Error("请先上传一张需要抠图的原图。");
         const apiStartedAt = Date.now();
-        const resolvedMemberRefs = sourceNode._directReferencesOnly
+        const resolvedMemberRefs = cutoutReference ? [cutoutReference] : sourceNode._directReferencesOnly
           ? (Array.isArray(sourceNode.references) ? sourceNode.references : [])
           : sourceNode.type === "style"
             ? styleTransferReferenceItems(sourceNode)
@@ -19943,7 +20036,8 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         requestNode._taskProjectId = projectId;
         ensureCurrent();
         const apiResult = memberQuote
-          ? await window.WandouCanvasPricing.generate(memberQuote,requestNode)
+          ? await window.WandouCanvasPricing.generate(memberQuote, { ...requestNode, _onMemberDispatch: onMemberDispatch,
+              _reserveMemberOrder: request => WandouMemberRecovery.reserve(pending, ownerNode, request) }, controller.signal)
           : await callApi(requestNode, controller.signal);
         apiReturnedThisAttempt = true;
         ensureCurrent();
@@ -19990,7 +20084,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         pending.fullUrl = rawUrl;
         pending.sourceUrl = rawUrl;
         pending.mediaType = apiResult.mediaType;
-        pending.transparent = sourceNode.type === "png" || (sourceNode.type === "generator" && isBanana3(sourceNode.model) && !!sourceNode.transparentBackground);
+        pending.transparent = false;
         pending.text = apiResult.text || "";
         pending.width = parsed.width;
         pending.height = parsed.height;
@@ -20032,11 +20126,13 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         // 生图接口只接受标准方图/横图/竖图。保留接口返回的完整画面，
         // 不再为了匹配自定义目标比例而居中放大裁切，避免标题和人物被切掉。
         const outpaintComposition = {};
+        const cutout = cutoutReference && rawUrl
+          ? await WandouPngCutout.compose(cutoutReference.url, rawUrl, targetSize)
+          : null;
+        if (cutoutRequested && !cutout) pending.memberOriginal = Boolean(memberQuote);
         let url = apiResult.mediaType === "image" && rawUrl
-          ? (sourceNode.type === "png" && sourceNode.transparentBackground !== false
-            ? await normalizeGeneratedImage(rawUrl, targetSize, true)
-            : sourceNode.type === "png"
-            ? await normalizeGeneratedImage(rawUrl, targetSize, false)
+          ? (sourceNode.type === "png"
+            ? cutout || rawUrl
             : sourceNode.type === "outpaint"
             ? await composeOutpaintImage(rawUrl, collectReferenceItems([sourceNode])[0], targetSize, sourceNode.outpaintDirection, sourceNode.outpaintAmount, sourceNode.outpaintCustomInsets, outpaintComposition)
             : maskedReference
@@ -20079,7 +20175,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         pending.outputRatioMismatch = !pending.memberOriginal && sourceNode.type === "generator"
           && Math.abs(returnedRatio - requestedRatio) / Math.max(requestedRatio, .001) > .08;
         const previewUrl = apiResult.mediaType === "image" && url
-          ? await settleWithin(createPreviewImageUrl(url, 320, sourceNode.type === "png" || sourceNode.type === "outpaint"), 12000, url, "预览图生成")
+          ? await settleWithin(createPreviewImageUrl(url, 320, checkAlpha || sourceNode.type === "png" || sourceNode.type === "outpaint"), 12000, url, "预览图生成")
           : "";
         ensureCurrent();
         await verifyTrackedImageTaskLease(pending);
@@ -20093,12 +20189,13 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
           pending.originalHeight = resolutionOutput.originalHeight;
         }
         pending.mediaType = apiResult.mediaType;
-        pending.transparent = sourceNode.type === "png" || await settleWithin(
-          imageHasTransparentPixels(url),
+        pending.transparent = cutoutRequested ? Boolean(cutout) : await settleWithin(
+          imageHasTransparentPixels(checkAlpha ? rawUrl : url),
           8000,
           false,
           "透明通道检测"
         );
+        if (checkAlpha && !pending.transparent && pending.title === "透明PNG") pending.title = cutoutRequested ? "图片编辑" : "效果图";
         ensureCurrent();
         pending.text = apiResult.text || "";
         pending.width = finalWidth;
@@ -20112,8 +20209,10 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
           ? `接口返回 ${finalWidth}×${finalHeight}，与所选 ${targetSize.replace("x", "×")} 的比例不符；已保留完整原图，请检查模型或重试。`
           : sourceNode.type === "outpaint" && outpaintComposition.sourcePreserved === false
           ? "扩图已按所选尺寸保存，并还原了原图主体。请检查延展区域的边缘衔接。"
-          : sourceNode.type === "png"
-          ? (apiResult.fromApi ? "透明 PNG 已生成，可放大预览、收藏和下载。" : "透明 PNG 演示图已生成，可下载测试。")
+          : checkAlpha && !pending.transparent
+          ? "未确认有效透明背景，已保留接口返回的原图，可下载。"
+          : cutoutRequested
+          ? `透明 PNG 已生成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。`
           : apiResult.fromApi ? `接口生成完成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。` : "演示生成完成，可下载。";
         if (resolutionOutput?.processing === "local-ratio-fit") pending.status += " 已在本地等比补边至所选比例。";
         if (resolutionOutput?.processing === "original-animation-preserved") pending.status += " 已保留动图原文件与原尺寸，未执行静态放大。";
@@ -20129,6 +20228,8 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         if (!isCurrent()) return;
         if (memberQuote && !(apiReturnedThisAttempt && pending.sourceUrl)) {
           pending.pending = false;
+          WandouMemberRecovery.failed(pending,error,apiReturnedThisAttempt);
+          if (pending.title === "透明PNG") pending.title = sourceNode.type === "png" ? "图片编辑" : "效果图";
           pending.status = apiReturnedThisAttempt ? "已生成，请从原订单恢复，不要重复提交。" : String(error?.message || "请核对会员订单。");
           setNodeStatus(pending.id, pending.status);
           refreshRenderedNode(pending.id);
@@ -20187,6 +20288,7 @@ if (new URLSearchParams(location.search).get('studio') === 'annotation') {
         showToast(pending.status, "error", 7000);
         if (!sourceNode._deferCanvasSave) await saveCanvasState();
       } finally {
+        if (apiReturnedThisAttempt && !pending.memberOrderNeedsReview && pending.mediaUrl) WandouMemberRecovery.clear(pending);
         if (timeout) clearTimeout(timeout);
         await releaseTrackedImageTaskLease(pending);
         job?.controllers.delete(controller);
@@ -22421,7 +22523,7 @@ ${formatInstruction}`;
           drawImageAspectSafe(layer.getContext("2d"), image, width, height, transparent, false);
           return layer;
         };
-        const originalLayer = makeLayer(original.image, false);
+        const originalLayer = makeLayer(original.image, true);
         const generatedLayer = makeLayer(generated.image, false);
         const selectionLayer = makeLayer(selection.image, true);
         const output = document.createElement("canvas");
@@ -24208,13 +24310,7 @@ ${formatInstruction}`;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-            for (let i = 3; i < data.length; i += 4) {
-              if (data[i] < 250) {
-                resolve(true);
-                return;
-              }
-            }
-            resolve(false);
+            resolve(WandouPngCutout.hasSubjectAlpha(data));
           } catch (error) {
             resolve(false);
           } finally {
@@ -25191,6 +25287,7 @@ ${formatInstruction}`;
       }
       await restoreTrackedImageTask(node);
       node.status = publicNodeStatus(node.status);
+      WandouMemberRecovery.loaded(node);
       if (node.type === "image" && node.status === "可上传参考图。") node.status = "";
       if (node.type === "result" && node.status === "生成结果会显示在这里。") node.status = "";
       if (node.status === "默认参考图，可替换上传。" || node.status === "演示结果，可下载或继续连接。") {
@@ -25456,10 +25553,28 @@ ${formatInstruction}`;
           readDesktopProjectCatalog.catalogError = null;
           readDesktopProjectCatalog.selectedRecovery = null;
         } else {
-          try { backupState = await readCanvasStateBackup(); }
-          catch (error) { backupReadError = error; console.warn("Browser backup unavailable; trying desktop backup", error); }
-          try { desktopStates = await readDesktopCanvasBackups(); }
-          catch (error) { backupReadError = error; console.warn("Desktop backup unavailable; retaining independent local recovery", error); }
+          const restoreFolder=currentFolderId, restoreProject=activeProjectId;
+          let readTimer;
+          const reads=Promise.allSettled([readCanvasStateBackup(restoreProject),readDesktopCanvasBackups(restoreProject)]);
+          const deadline=new Promise((_,reject)=>{readTimer=setTimeout(()=>reject(Error("读取项目超时")),60000)});
+          const [browser,disk]=await Promise.race([reads,deadline]).finally(()=>clearTimeout(readTimer));
+          if(restoreFolder!==currentFolderId||restoreProject!==activeProjectId)throw Error("项目已切换，放弃旧项目读取");
+          if(browser.status==="fulfilled")backupState=browser.value;
+          else {backupReadError=browser.reason||Error("浏览器备份不可用");console.warn("Browser backup unavailable; trying desktop backup",backupReadError)}
+          if(disk.status==="fulfilled")desktopStates=disk.value;
+          else if (folderList?.current && typeof window.wandouShell?.readCanvasBackups === "function") {
+            // The desktop snapshot is authoritative. Never promote an older browser
+            // copy to a new desktop commit when we could not check the on-disk version.
+            const sameDesktopProject = () => currentFolderId === restoreFolder && activeProjectId === restoreProject
+              && folderList.current?.folderId === restoreFolder && folderList.current?.projectId === restoreProject;
+            if (!sameDesktopProject()) throw Error("项目已切换，放弃旧项目读取");
+            // Retry only the failed side once. A second read failure propagates to
+            // the existing read-only startup error and explicit reload flow.
+            const retryDeadline=new Promise((_,reject)=>{readTimer=setTimeout(()=>reject(Error("磁盘读取超时")),60000)});
+            desktopStates = await Promise.race([readDesktopCanvasBackups(restoreProject),retryDeadline]).finally(()=>clearTimeout(readTimer));
+            if (!sameDesktopProject()) throw Error("项目已切换，放弃旧项目读取");
+          }
+          else {backupReadError=disk.reason||Error("磁盘备份不可用");console.warn("Desktop backup unavailable; retaining independent local recovery",backupReadError)}
         }
         const localState = mergeCanvasRecoveryState(compactState, backupState);
         const state = chooseCanvasRecoveryState([
@@ -25477,10 +25592,15 @@ ${formatInstruction}`;
           canvasRecoveryBlocked = false;
           return false;
         }
-        nodes = Array.isArray(state.nodes) ? state.nodes : [];
+        if (state.nodes.length >= 350 && !window.WandouCanvasViewport) {
+          if(document.readyState==="loading")await new Promise(resolve=>document.addEventListener("DOMContentLoaded",resolve,{once:true}));
+          if(!window.WandouCanvasViewport)throw Error("画布组件未加载");
+        }
+        const oldStarter = state.nodes.length > 2 && pristineCanvasTemplate(state);
+        nodes = oldStarter ? state.nodes.slice(0, 2) : state.nodes;
         removeDeprecatedSelectionNodes();
         await cleanLoadedNodes(nodes);
-        links = Array.isArray(state.links) ? state.links : [];
+        links = oldStarter ? state.links.slice(0, 1) : Array.isArray(state.links) ? state.links : [];
         pruneBrokenLinks();
         nodeId = Number(state.nodeId) || 1;
         view = normalizeRestoredCanvasView(state.view || view);
@@ -25488,11 +25608,13 @@ ${formatInstruction}`;
         document.body.classList.toggle("dark-theme", readGlobalTheme() === "dark");
         document.querySelector(".app").classList.toggle("sidebar-collapsed", Boolean(state.collapsed));
         updateThemeLabel();
+        // Read the viewport before mounting node DOM to avoid a full synchronous layout.
+        const needsFit = !restoredCanvasHasVisibleContent();
         render();
         syncDeletedResultsWithCanvas();
         isRestoring = false;
         canvasRecoveryBlocked = false;
-        ensureRestoredCanvasVisible();
+        if (needsFit) ensureRestoredCanvasVisible();
         if (desktopStates.includes(state) && state !== localState) {
           showToast("已从安全备份恢复画布");
         }
@@ -25955,21 +26077,45 @@ ${formatInstruction}`;
       }
     }
 
+    // Old starter projects had an empty result and sometimes a style example.
+    // An unknown field, a user edit, a pending order or a changed wire vetoes migration.
+    function pristineCanvasTemplate(state) {
+      const list = state.nodes, edges = state.links;
+      if (state.intentionalResetAt || !Array.isArray(list) || !Array.isArray(edges) ||
+          ![2, 3, 4].includes(list.length) || (list.length > 2 && state.nodeId !== list.length + 1) ||
+          edges.length !== (list.length === 2 ? 1 : 2) || canvasStateHasMedia(state) || canvasStateHasGeneratedContent(state)) return false;
+      if (!edges.every((e, i) => e?.from === "node-" + (i + 1) && e.to === "node-" + (i + 2) && Object.keys(e).length === 2)) return false;
+      const legacy = list[1]?.x === 430;
+      const specs = [["image",70,130], legacy ? ["generator",430,70] : ["generator",460,40],
+        legacy ? ["result",1040,120,{title:"效果图"}] : ["result",990,130,{title:"生成结果"}], ["style",460,770]];
+      return list.every((n,i) => {
+        if (!n || n.id !== "node-" + (i+1) || n.type !== specs[i][0] || n.x !== specs[i][1] || n.y !== specs[i][2]) return false;
+        const seed = canvasNodeDefaults(n.id, ...specs[i]);
+        return Object.entries(n).every(([key,value]) => key === "createdAt" || value === seed[key] ||
+          (key === "promptHeight" && n.type === "generator") || (key === "promptRefineLoading" && !value) ||
+          (!value && ["previewUrl","fullUrl","sourceUrl","outpaintSourceUrl","mediaUrl"].includes(key)) ||
+          (Array.isArray(value) && !value.length && Array.isArray(seed[key]) && !seed[key].length));
+      });
+    }
+
     function seedCanvas() {
       canvasRecoveryBlocked = false;
       if (isAnnotationStudio) { intentionalResetAt = Date.now(); render(); return; }
       const wasRestoring = isRestoring;
       isRestoring = true;
-      const image = createNode("image", 70, 130, {
-        status: ""
-      });
-      const generator = createNode("generator", 460, 40);
-      links.push({ from: image.id, to: generator.id });
-      isRestoring = wasRestoring;
+      try {
+        const image = createNode("image", 70, 130, { _deferRender: true });
+        const generator = createNode("generator", 460, 40, { _deferRender: true });
+        links.push({ from: image.id, to: generator.id });
+      } finally { isRestoring = wasRestoring; }
       render();
     }
 
     // Home actions insert a single editable node, never a generation.
+    function unusedStarterNode(type) {
+      if (nodes.length !== 2 || !pristineCanvasTemplate({nodes, links, nodeId, intentionalResetAt})) return null;
+      return nodes.find(n => n.type === type);
+    }
     const pendingWorkspaceTransfers=new Set();
     async function receiveWorkspaceTransfer(token){
       if(!/^[0-9a-f-]{36}$/i.test(token)||!window.wandouShell?.takeWorkspace)return;
@@ -25981,7 +26127,7 @@ ${formatInstruction}`;
         const root=document.querySelector('.app');
         if(canvasRecoveryBlocked||!root||root.inert||document.querySelector('dialog[open]'))return;
         if(item.type==='prompt'){
-          const node=addNodeInView('generator');
+          const node=unusedStarterNode('generator') || addNodeInView('generator');
           node.prompt=item.payload;
           render();
           accepted=true;
@@ -25990,9 +26136,10 @@ ${formatInstruction}`;
           const image=new Image();image.src=item.payload;
           await image.decode();
           if(project!==activeProjectId||canvasRecoveryBlocked||root.inert)return;
-          const node=addNodeInView('image');
+          const starter=unusedStarterNode('image');
+          const node=starter || addNodeInView('image');
           accepted=(await addImageUrlsToNode(node,[item.payload]))===1;
-          if(!accepted&&nodes.includes(node)&&!node.references?.length)nodes.splice(nodes.indexOf(node),1);
+          if(!accepted&&!starter&&nodes.includes(node)&&!node.references?.length)nodes.splice(nodes.indexOf(node),1);
           render();
         }
         if(accepted)await saveCanvasState();
@@ -26005,6 +26152,8 @@ ${formatInstruction}`;
       const appRoot = document.querySelector(".app");
       if (!appRoot || document.body.dataset.canvasReady !== "true" || canvasRecoveryBlocked || appRoot.inert) return false;
       if (document.querySelector('dialog[open]') || new URL(location.href).searchParams.get("studio") === "ps") return false;
+      const starter = unusedStarterNode(type);
+      if (starter) { selectedNodeId = starter.id; updateSelection(); return true; }
       return !!addNodeInView(type);
     };
     document.querySelectorAll("[data-add-node]").forEach((button) => {
@@ -26814,14 +26963,7 @@ ${formatInstruction}`;
       if (!canvasStoragePrefix) document.title = '豌豆工作站 · 节点画布';
       const appRoot = document.querySelector(".app");
       const previousFocus = document.activeElement;
-      const startupStatus = document.createElement("div");
-      startupStatus.id = "canvasStartupStatus";
-      startupStatus.setAttribute("role", "status");
-      startupStatus.tabIndex = -1;
-      const dark = readGlobalTheme() === "dark";
-      startupStatus.style.cssText = "position:fixed;inset:0;z-index:100;display:grid;place-content:center;gap:16px;padding:24px;text-align:center;background:" + (dark ? "#161616;color:#f5f5f5" : "#f5f5f5;color:#202020");
-      startupStatus.textContent = "正在读取项目…";
-      document.body.appendChild(startupStatus);
+      const startupStatus = document.getElementById("canvasStartupStatus");
       appRoot.inert = true;
       const writesBeforeStartup = saveCanvasStateNow.started || 0;
       let openedForEditing = false;
@@ -26848,6 +26990,8 @@ ${formatInstruction}`;
       updateCurrentFolderName();
       applyGlobalTheme(readGlobalTheme());
       await restoreOrSeedCanvas();
+      const catalogKey = () => JSON.stringify([drawingCatalogRevision, assistantModelOptions, audioModelOptions, videoModelOptions]);
+      const restoredCatalog = catalogKey();
       if (canvasRecoveryBlocked) throw new Error("历史记录暂时无法读取，未覆盖项目数据。");
       renderProjects();
       loadAssistantConversation();
@@ -26855,6 +26999,7 @@ ${formatInstruction}`;
       restoreAssistantPanelGeometry();
       setAssistantOpen(canvasTestStorage.getItem("aiCanvasAssistantOpenV1") !== "0", false);
       document.body.dataset.canvasReady = "true";
+      setTimeout(WandouMemberRecovery.ready, 0);
       if(location.hash.startsWith('#workspace-')){
         pendingWorkspaceTransfers.add(location.hash.slice(11));
         history.replaceState(history.state,'',location.href.split('#')[0]);
@@ -26876,10 +27021,11 @@ ${formatInstruction}`;
       void startupApi.then(async () => {
         if (apiInitialConfigReady && !apiConfigBusy && apiConfigRevision === 0 && apiDraftRevision === apiCommittedDraftRevision) {
           await syncImageModelsFromApi({ render: false });
-          render({ skipSave: true, preserveInteraction: true });
+          if (catalogKey() !== restoredCatalog) render({ skipSave: true, preserveInteraction: true });
         }
       }).catch(error => console.warn("Optional model refresh failed", error));
-      void refreshInstalledDrawingSkills({ render: false }).then(() => render({ skipSave: true, preserveInteraction: true }))
+      const initialSkillVersion=drawingSkillRevision;
+      void refreshInstalledDrawingSkills({ render: false }).then(() => { if(drawingSkillRevision!==initialSkillVersion)render({ skipSave:true, preserveInteraction:true }); })
         .catch(error => console.warn("Optional skill refresh failed", error));
       // Upgrade legacy full canvasTestStorage snapshots in the background. The old
       // value is only replaced after IndexedDB or the desktop backup confirms
@@ -26922,5 +27068,8 @@ ${formatInstruction}`;
   <script src="./batch-image.js"></script>
 
 <script src="./canvas-image-actions.js"></script>
+<link rel="stylesheet" href="./canvas-chat.css">
+<script src="./canvas-chat-graph.js" defer></script>
+<script src="./canvas-chat.js" defer></script>
 </body>
 </html>

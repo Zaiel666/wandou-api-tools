@@ -16,7 +16,7 @@
   }
 
   const imageId = model => window.WandouImageCapabilities.isBanana3(model) ? "gemini-nano-banana-3" : model;
-  const memberImages = new Set(["gemini-nano-banana-3", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"]);
+  const memberImages = new Set(["gemini-nano-banana-3", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "seedream-5.5"]);
   const memberImageNodeTypes = new Set(["generator", "outpaint", "png", "style", "upscale"]);
 
   function availability(model, type, resolution) {
@@ -48,9 +48,44 @@
   }
 
   function isMember() { return member === true && !!account; }
-  function normalizeRatio(value) {
-    const s = String(value || "1:1").trim().split(/\s+/)[0];
-    return ["1:1","2:3","3:2","3:4","4:3","4:5","5:4","9:16","16:9","21:9"].includes(s) ? s : "1:1";
+  function requestGeometry(node) {
+    const selected = String(node.ratio || "").trim().split(/\s+/)[0];
+    const custom = selected === "自定义尺寸";
+    const preset = !["style","outpaint","png","upscale"].includes(node.type) &&
+      /^([1-9]\d{0,4}):([1-9]\d{0,4})$/.exec(selected);
+    const first = node.references?.[0];
+    const target = /^([1-9]\d{0,4})x([1-9]\d{0,4})$/.exec(node._targetSize || "");
+    const w = Number(preset?.[1] || (custom && node.customWidth) || target?.[1] || first?.width || 1);
+    const h = Number(preset?.[2] || (custom && node.customHeight) || target?.[2] || first?.height || 1);
+    if (![w,h].every(v => Number.isInteger(v) && v > 0 && v <= 99999)) throw Error("画幅参数无效，未提交。");
+    let a=w, b=h;
+    while (b) [a,b]=[b,a%b];
+    const size=w+"x"+h;
+    let ratio=preset ? selected : (w/a)+":"+(h/a);
+    if (!preset && !custom) {
+      const caps=window.WandouImageCapabilities;
+      const ratios=caps.resolve(imageId(node.model)).ratios || ["1:1","16:9","9:16","4:3","3:4","3:2","2:3","4:5","5:4","21:9"];
+      const nearest=caps.closestRatio(size,ratios);
+      const [rw,rh]=nearest.split(":").map(Number);
+      if (Math.abs(w*rh/(h*rw)-1)<0.015) ratio=nearest;
+    }
+    return {ratio,size,custom};
+  }
+  function imageOptions(node,quote,geometry,format) {
+    if (!quote.model.startsWith("gpt-image-2.6-")) return {};
+    const caps = window.WandouImageCapabilities;
+    const fields = window.WandouImageOptions?.requestFields({...node,model:quote.model}) || {};
+    const options = {quality:fields.quality || "high"};
+    if (fields.complexity) options.complexity=fields.complexity;
+    if (format === "gif") {
+      options.frame_count=fields.frame_count ?? Number(node.gifFrameCount ?? 9);
+      options.frame_duration_ms=fields.frame_duration_ms ?? Number(node.gifFrameDurationMs ?? 200);
+    } else {
+      options.size=geometry.custom ? caps.gptSize(geometry.size)
+        : caps.nativeSize(quote.model,quote.spec.toUpperCase(),geometry.size);
+      if (format === "png" && node.transparentBackground) options.background="transparent";
+    }
+    return {options};
   }
   async function encodeRef(item) {
     let src = typeof item === "string" ? item : (item?.dataUrl || item?.url || item?.src || item?.preview || "");
@@ -69,8 +104,9 @@
       const canvas = document.createElement("canvas");
       canvas.width = w; canvas.height = h;
       const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h);
+      if (!item?.memberEditPng) {ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h);}
       ctx.drawImage(img, 0, 0, w, h);
+      if (item?.memberEditPng) return canvas.toDataURL("image/png");
       let out = canvas.toDataURL("image/jpeg", 0.84);
       if (out.length > 900000) out = canvas.toDataURL("image/jpeg", 0.68);
       return /^data:image\/(?:jpeg|png);base64,.+/i.test(out) ? out : null;
@@ -92,7 +128,7 @@
   function memberOrder(node) {
     if (!member || !account || !Number.isSafeInteger(version) || !memberImageNodeTypes.has(node.type) ||
         !memberImages.has(imageId(node.model))) return null;
-    const model = imageId(node.model), spec = String(node.resolution || "2k").toLowerCase();
+    const model = imageId(node.model), spec = model==="seedream-5.5" ? "default" : String(node.resolution || "2k").toLowerCase();
     const row = catalog?.get(model);
     const price = row?.type==="image" && row.specs.find(s=>s.id===spec && s.enabled===true)?.beans;
     if (!Number.isSafeInteger(price) || price<=0) return null;
@@ -105,34 +141,91 @@
   // A plain reference is an input, not an instruction to resize the output.
   // Keep explicit edits, fixed-size frame sequences and format tools separate.
   function usesOriginalImage(node) {
-    return node?.type === "generator" && memberImages.has(imageId(node.model))
+    return (node?.type === "generator" || node?.type === "style" || (node?.type === "png" && !node.transparentBackground)) && memberImages.has(imageId(node.model))
       && String(node.imageOutputFormat || node.outputFormat || "png").toLowerCase() === "png"
-      && !node.transparentBackground && !node.annotationStudio && !node._lockOutputSize
+      && !node.annotationStudio && !node._lockOutputSize
       && !(Array.isArray(node.references) && node.references.some(ref => ref?.maskUrl || ref?.maskSelectionUrl));
   }
-  async function generate(quote,node) {
+  async function generate(quote,node,signal) {
     function checkQuote() {
       const current = memberOrder(node);
       if (!current || !square(node) || Object.keys(current).some(k=>current[k]!==quote?.[k]))
         throw Error("会员报价或绘图参数已变化，未提交。");
     }
     checkQuote();
-    const refs = await encodeReferences(node.references, 6);
-    checkQuote();
-    const aspectRatio = normalizeRatio(node.ratio);
+    signal?.throwIfAborted();
+    if (quote.model==="seedream-5.5" && node.references?.length) throw Error("该模型当前只支持文生图，请切换支持参考图的模型，未提交。");
+    const prepared = await window.WandouMemberEdits.prepare(node,signal);
+    signal?.throwIfAborted();
+    const refs = await encodeReferences(prepared.references, 6);
+    const geometry = requestGeometry(node);
+    const aspectRatio = geometry.ratio;
     const rawFmt = String(node.imageOutputFormat || node.outputFormat || "png").toLowerCase();
     const outputFormat = ["svg", "psd", "gif"].includes(rawFmt) ? rawFmt : "png";
-    const result = await window.wandouShell.generateMemberImage({...quote,prompt:node.prompt || (outputFormat === "psd" ? "split image into editable background and foreground layers" : ""),aspectRatio,references:refs,outputFormat});
-    if ((!result?.url && !result?.layerFiles?.length) || result.spent!==quote.price) throw Error(result?.error || "未收到图片，请先核对原订单。");
+    let prompt=prepared.prompt || (outputFormat === "psd" ? "split image into editable background and foreground layers" : "");
+    if (outputFormat==="png" && node.transparentBackground) {
+      prompt += node.type==="png"
+        ? "\nIsolate the subject on a fully transparent background. If alpha is unavailable return only a white subject mask on solid black."
+        : "\nReturn an isolated subject on a fully transparent background with real alpha.";
+    }
+    const payload={...quote,prompt,aspectRatio,references:refs,outputFormat,...imageOptions(node,quote,geometry,outputFormat)};
+    checkQuote();
+    signal?.throwIfAborted();
+    if (typeof node._reserveMemberOrder === "function") {
+      const prepared = await window.wandouShell.generateMemberImage({account:quote.account,prepare:true});
+      if (!prepared?.ticket) throw Error(prepared?.error || "无法保存订单编号，未提交。");
+      signal?.throwIfAborted();
+      checkQuote();
+      if (await node._reserveMemberOrder(prepared.ticket) === false)
+        throw Error("无法在当前项目中保存订单编号，未提交。");
+      payload.ticket = prepared.ticket;
+      signal?.throwIfAborted();
+      checkQuote();
+    }
+    node._onMemberDispatch?.();
+    let result;
+    try { result = await window.wandouShell.generateMemberImage(payload); } catch {}
+    if (account!==quote.account || !member || (payload.ticket && result?.request && result.request!==payload.ticket)) {
+      const error = Error("会员或订单已变化，请使用原会员账号查原单。");
+      error.memberOrderNeedsReview = true;
+      error.memberOrderRequest = payload.ticket || result?.request;
+      throw error;
+    }
+    if ((!result?.url && !result?.layerFiles?.length) || result.spent!==quote.price) {
+      const error=Error(result?.error || "未收到图片，请先核对原订单。");
+      error.memberOrderNeedsReview=!!(result?.memberOrderNeedsReview || result?.spent || !result?.error);
+      error.memberOrderReleased=result?.released===quote.price;
+      error.memberOrderRequest=payload.ticket || result?.request;
+      throw error;
+    }
     return result;
   }
-  async function callText({prompt = "", system = "", references = []} = {}) {
+  async function recover(request) {
+    const owner=account;
+    let result;
+    if (member && owner && request) {
+      try { result=await window.wandouShell.generateMemberImage({account:owner,recover:request}); } catch {}
+    }
+    if (owner!==account || result?.request!==request) result=null;
+    if (result?.spent>0 && (result.url || result.layerFiles?.length)) return result;
+    const error=Error(!member || !owner || owner!==account ? "请使用原会员账号查原单。" :
+      result?.error || "未能核对原订单，请稍后查原单。");
+    error.memberOrderReleased=!!result?.released;
+    error.memberOrderNeedsReview=!result?.released && !result?.notSubmitted;
+    error.memberOrderRequest=request;
+    throw error;
+  }
+  async function callText({prompt = "", system = "", references = [], signal} = {}) {
+    signal?.throwIfAborted();
     if (!member || !account) throw Error("请先登录会员账号后再使用云端文本功能。");
     if (typeof window.wandouShell?.callMemberText !== "function") throw Error("当前客户端版本暂不支持会员云端文本，请更新客户端。");
     const originalAccount = account;
     const refs = await encodeReferences(references, 4);
     if (!member || account !== originalAccount) throw Error("登录账户已变化，未提交。");
+    signal?.throwIfAborted();
     const res = await window.wandouShell.callMemberText({account, prompt: String(prompt || ""), system: String(system || ""), references: refs});
+    signal?.throwIfAborted();
+    if (!member || account !== originalAccount) throw Error("登录账户已变化，已停止显示上一账户的结果。");
     if (!res?.text) throw Error(res?.error || "云端文本模型暂时繁忙，请稍后再试。");
     return res.text;
   }
@@ -233,14 +326,16 @@
     const { action, busy, analyzing } = binding;
     const working = busy();
     const tier = binding.node.resolution === "8K" && window.WandouImageCapabilities.isBanana3(binding.model) ? "8K " : "";
-    const amount = quote(binding);
+    const review = !working && window.WandouMemberRecovery?.needed(binding.node);
+    button.toggleAttribute("data-member-recovery", !!review);
+    const amount = review ? "查原单" : quote(binding);
     const isSplitBeanNode = memberImageNodeTypes.has(binding.node.type) || binding.node.type === "video";
     const simple = isSplitBeanNode && /^\d+ 豆$/.test(amount);
-    const price = simple ? amount : tier + amount;
+    const price = simple || review ? amount : tier + amount;
     const label = button.querySelector(".test-generate-label") || button;
     if (isSplitBeanNode) {
       const baseAction = binding.node.type === "generator" ? "生成图片" : (action || "生成图片");
-      const btnText = analyzing ? action : (working ? "正在生成" : baseAction);
+      const btnText = review ? "查原单" : analyzing ? action : (working ? "正在生成" : baseAction);
       if (label.textContent !== btnText) label.textContent = btnText;
       const badge = ensureBeanSlot(button);
       if (badge) {
@@ -267,7 +362,7 @@
     button.disabled = isBusy;
     button.setAttribute("aria-busy", String(isBusy));
     const original8k = tier && isMember() && usesOriginalImage(binding.node);
-    button.title = (simple ? "生成图片（" + price + "）" : (action + " · " + price))
+    button.title = review ? "只查询原订单并恢复图片，不重新生成" : (simple ? "生成图片（" + price + "）" : (action + " · " + price))
       + (original8k ? "。按 8K 向渠道请求，实际尺寸以返回图片为准。"
         : tier && !simple ? "。按 8K 向渠道请求，长边不足 8192 像素时本地放大。" : "");
   }
@@ -316,5 +411,5 @@
   window.addEventListener("DOMContentLoaded", () => { if (!checked) whenVisible(); }, {once:true});
   window.addEventListener("online", whenVisible);
   document.addEventListener("visibilitychange", whenVisible);
-  window.WandouCanvasPricing = Object.freeze({bind, bindPicker, models, publishedTextModels, memberOrder, isMember, square, usesOriginalImage, generate, callText, availability, update, repaint, refresh, whenVisible});
+  window.WandouCanvasPricing = Object.freeze({bind, bindPicker, models, publishedTextModels, memberOrder, isMember, square, usesOriginalImage, generate, recover, accountToken:()=>account, callText, availability, update, repaint, refresh, whenVisible});
 })();

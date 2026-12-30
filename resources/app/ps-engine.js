@@ -13,15 +13,27 @@ async function bootPsStudio(){
   const theme=document.createElement('style');theme.textContent='body[data-ps] .outpaint-editor-overlay{color-scheme:dark;--outpaint-panel:#1b1b1e;--outpaint-bg:#131316}body[data-ps] .outpaint-editor-panel{background:#1b1b1e;color:#e4e1e6;border-radius:16px}body[data-ps] [data-outpaint-close]{background:#adc6ff;color:#002e69;border-radius:999px}body[data-ps].settings-modal-open iframe{z-index:1}body[data-ps].settings-modal-open .settings-popover{z-index:99999}';document.head.append(theme);
   // Move the native settings controls outside the node canvas stacking context.
   for(const id of ['settingsBackdrop','settingsPopover'])document.body.append(document.getElementById(id));
-  const ready=loadApiConfig().catch(()=>{});
+  const pricing=window.WandouCanvasPricing;
+  const ready=Promise.resolve(pricing.refresh());
+  const models=()=>pricing.models('image').filter(model=>model!=='seedream-5.5'&&pricing.availability(model,'image','')[0]==='已上架');
   window.PsEngine={
-    frame,ready,models:()=>imageModelOptions.slice(),name:m=>WandouImageCapabilities.displayName(m),settings:()=>setSettingsOpen(true),
-    async recognize(crop,model,signal){await ready;signal?.throwIfAborted();const profile=apiProfileForModel(model);if(!profile.key)throw Error('请先配置渠道');const vision=psdVisionModelCandidates()[0];if(!vision)throw Error('缺少识图模型');const r=await postChatCompletion(profile.url,{'Content-Type':'application/json',Authorization:'Bearer '+profile.key},{model:vision,messages:[{role:'user',content:[{type:'text',text:'用简短中文名词指认裁剪区域中心主体。无法确定只返回未知。'},{type:'image_url',image_url:{url:crop}}]}]},signal?AbortSignal.any([signal,AbortSignal.timeout(45000)]):AbortSignal.timeout(45000));return String(r.text||'').trim().slice(0,30)},
+    frame,ready,models,name:m=>WandouImageCapabilities.displayName(m),settings:()=>setSettingsOpen(true),
+    async recognize(crop,model,signal){
+      await ready;signal?.throwIfAborted();
+      if(!pricing.isMember())await pricing.refresh();
+      signal?.throwIfAborted();
+      const text=await pricing.callText({prompt:'用简短中文名词指认裁剪区域中心主体。无法确定只返回未知。',references:[crop],signal});
+      signal?.throwIfAborted();
+      return String(text||'').trim().slice(0,30);
+    },
     async generate({model,mode,prompt,refs,resolution,insets}){await ready;
-      if(!model||!imageModelOptions.includes(model)||!apiProfileForModel(model).key)throw Error('请先在 API 设置同步可用绘图模型');
+      if(!pricing.isMember()||!models().includes(model))await pricing.refresh();
+      if(!model||!models().includes(model))throw Error(pricing.availability(model,'image',resolution)[1]);
       const ref=refs[0],out=mode==='expand',node={id:crypto.randomUUID(),type:out?'outpaint':'generator',model,prompt,references:refs,_directReferencesOnly:true,imageOutputFormat:'png',resolution,ratio:'Auto自适应',count:1,transparentBackground:mode==='cut'||mode==='background'||mode==='hd-alpha',outpaintCustomInsets:insets,outpaintDirection:'horizontal',outpaintAmount:50};
       if(out){const f=outpaintTargetFrame(ref,'horizontal',50,insets);node._targetSize=f.targetWidth+'x'+f.targetHeight}
-      const signal=AbortSignal.timeout(20*60*1000),r=await callApi(node,signal);
+      const quote=pricing.memberOrder(node);
+      if(!quote)throw Error('当前型号或规格暂不可用，未提交。');
+      const signal=AbortSignal.timeout(20*60*1000),r=await pricing.generate(quote,node,signal);
       let url=r.urls?.[0]||r.url;if(!url||r.fromApi===false)throw Error('渠道未返回图像');
       if(out)url=await composeOutpaintImage(url,ref,node._targetSize,'horizontal',50,insets);
       return await sourceToBlob(url);

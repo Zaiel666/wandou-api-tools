@@ -44,3 +44,43 @@ body>[role=dialog]>div{max-height:calc(100dvh - 32px);overflow:auto;overscroll-b
 @media(max-width:1023px){#workbench>aside{display:flex;width:clamp(184px,22vw,220px);min-width:184px}#global-search{min-width:0}#global-search:placeholder-shown{text-overflow:ellipsis}}
 @media(max-width:760px){#workbench{overflow-x:hidden;overflow-y:auto}#workbench>aside{width:176px;min-width:176px}#workbench>div{min-width:0;flex:1 1 auto}}
 @media(prefers-reduced-motion:reduce){.ticker-track{animation:none}#hero-img,#hero-dots button{transition:none;transform:none}}
+
+/* Let the four 1536×1024 posters determine the width of the whole creation
+   column. The project column takes the space that used to surround a slide. */
+#home-main-sections {
+  --poster-width: clamp(408px, 79vh, 1040px);
+  max-width: calc(var(--poster-width) + clamp(492px, 36vw, 800px) + 20px);
+  margin-inline: auto;
+}
+#home-main-sections > section:has(#hero) {
+  grid-template-columns: minmax(0, min(var(--poster-width), 64%, 100% - 314px)) minmax(0, 1fr);
+}
+#home-main-sections > section:has(#hero) > :is(div,aside) {
+  grid-column: auto;
+  min-width: 0;
+}
+#home-main-sections > section > div:has(> #hero) { container-type: inline-size; }
+#workbench #hero {width:100%; height:auto; aspect-ratio:auto; min-height:0}
+#workbench #hero-target {width:100%; height:auto; aspect-ratio:3/2}
+#hero #hero-img {display:block;width:100%;height:auto}
+#hero-target:focus-visible {outline:3px solid rgb(var(--wd-primary));outline-offset:-3px}
+@container (width < 626px) {
+  #home-main-sections div:has(+ #hero) {
+    padding:14px 16px; gap:10px; flex-wrap:wrap;
+  }
+  #home-main-sections div:has(+ #hero) > div:first-child {flex:1 1 204px}
+  #home-main-sections div:has(+ #hero) p {text-wrap:balance}
+}
+@container (width < 476px) {
+  #home-main-sections div:has(+ #hero) > div:first-child {flex:1 1 100%}
+  #home-main-sections div:has(+ #hero) > div:last-child {flex:1 1 100%}
+  #home-main-sections div:has(+ #hero) button {flex:auto}
+  #skill-news {grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width: 955px) {
+  #home-main-sections {max-width:var(--poster-width)}
+  #home-main-sections > section:has(#hero) {grid-template-columns:minmax(0,1fr)}
+}
+@media (max-height: 535px) {
+  #home-main-sections {--poster-width:clamp(360px,calc(150vh - 384px),418px)}
+}

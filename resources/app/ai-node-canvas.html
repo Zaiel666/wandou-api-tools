@@ -9,6 +9,7 @@
 <script src="./video-job.js"></script>
 <script src="./canvas-media-preview.js"></script>
 <script src="./canvas-image-network.js"></script>
+<script src="./canvas-png-cutout.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#030706">
@@ -7385,7 +7386,9 @@
     @media (max-width:900px) { .image-comment-panel { top:68px; right:10px; width:220px; max-height:30vh; } }
   </style>
 <link rel="stylesheet" href="./action-motion.css"><script defer src="./action-motion.js"></script><script src="./drawing-catalog.js"></script><script src="./image-model-capabilities.js"></script><script src="./image-output-resolution.js"></script><script src="./canvas-wire.js"></script>
+<script src="./workspace/canvas-member-edits.js"></script>
 <script src="./workspace/canvas-pricing.js"></script>
+<script src="./workspace/member-recovery.js"></script>
 <script src="./canvas-banana3.js"></script>
 <link rel="stylesheet" href="./canvas-wire.css">
 <style>
@@ -8544,6 +8547,10 @@
     }
 
     function imageOutputTargetEdge(node, targetSize) {
+      if (node.type === "outpaint") {
+        const {width,height} = parseSize(targetSize);
+        return Math.max(width,height);
+      }
       const edge = imageOutputEdge(node.resolution);
       if (window.WandouImageCapabilities.resolve(imageGenerationApiModel(node.model)).kind !== "openai-flex") return edge;
       const size = parseSize(imageNativeRequestSize(node, targetSize));
@@ -10645,8 +10652,15 @@
       delete nodeExtra._deferRender;
       if (!deferRender) pushHistory();
       const id = `node-${nodeId++}`;
+      const base = canvasNodeDefaults(id, type, x, y, nodeExtra);
+      nodes.push(base);
+      if (!deferRender) render();
+      return base;
+    }
+
+    function canvasNodeDefaults(id, type, x, y, nodeExtra = {}) {
       const selectedSkill = window.WandouSkills?.getSelected?.();
-      const base = {
+      return {
         id,
         createdAt: Date.now(),
         type,
@@ -10713,9 +10727,6 @@
         status: "",
         ...nodeExtra
       };
-      nodes.push(base);
-      if (!deferRender) render();
-      return base;
     }
 
     function nodeTitle(type) {
@@ -10976,6 +10987,14 @@
       const rect = canvasWrap.getBoundingClientRect();
       view.x = rect.width / 2 - (node.x + nodeWidth(node) / 2) * view.zoom;
       view.y = rect.height / 2 - (node.y + 180) * view.zoom;
+      // Keep the original view when the card fits. Tall drawing cards need
+      // their bottom actions on screen without moving nodes or changing zoom.
+      const card = canvas.querySelector('.node[data-id="' + CSS.escape(String(id)) + '"]');
+      if (card?.offsetHeight) {
+        const bottom = rect.top + view.y + (node.y + card.offsetHeight) * view.zoom;
+        const overhang = bottom - Math.min(rect.bottom, window.innerHeight);
+        if (overhang > 0) view.y -= overhang + 16;
+      }
       selectedNodeId = id;
       applyCanvasTransform();
       updateSelection();
@@ -12601,7 +12620,7 @@
       return `<div class="form-row transparent-background-row">
         <label>开启透明背景</label>
         <div class="transparent-background-control">
-          <span class="transparent-background-hint">仅 GPT 模型可用</span>
+          <span class="transparent-background-hint">${supported ? "输出透明 PNG" : "当前模型不支持"}</span>
           <button class="transparent-background-toggle ${node.transparentBackground ? "active" : ""}" data-transparent-background-toggle type="button" role="switch" aria-checked="${node.transparentBackground ? "true" : "false"}" ${supported ? "" : "disabled"}><span class="switch-knob" aria-hidden="true"></span><span>${node.transparentBackground ? "开启" : "未开启"}</span></button>
         </div>
       </div>`;
@@ -12614,7 +12633,7 @@
         node.transparentBackground = !node.transparentBackground;
         if (onChange) onChange(node.transparentBackground);
         node.status = node.transparentBackground
-          ? "透明背景已开启：将输出带真实 Alpha 通道的 PNG。"
+          ? "透明背景已开启，将请求带透明通道的 PNG。"
           : "透明背景已关闭。";
         render();
         scheduleCanvasSave();
@@ -12874,11 +12893,11 @@
       if (!['series', 'frame'].includes(node.autoSplitConsistency)) node.autoSplitConsistency = "series";
       if (isVideoNode && !videoModelOptions.includes(node.model)) node.model = videoModelOptions[0];
       if (!isVideoNode && !node.model && drawingCatalogRevision) node.model = imageModelOptions[0] || "";
-      const transparentBackgroundSupported = !isVideoNode && isGptImageModel(imageGenerationApiModel(node.model));
+      const transparentBackgroundSupported = !isVideoNode && (isGptImageModel(imageGenerationApiModel(node.model)) || isBanana3(node.model));
       if (!transparentBackgroundSupported) node.transparentBackground = false;
       const ratios = isVideoNode ? videoRatioOptionsForModel(node.model) : imageRatioOptions;
       const resolutions = isVideoNode ? videoResolutionOptionsForModel(node.model) : imageResolutionOptionsForModel(node.model);
-      if (!ratios.includes(node.ratio)) node.ratio = ratioKey(node.ratio) === "Auto" ? "Auto自适应" : ratios[0];
+      if (!ratios.includes(node.ratio)) node.ratio = ratios.find(option => ratioKey(option) === ratioKey(node.ratio)) || ratios[0];
       if (!resolutions.includes(node.resolution)) node.resolution = resolutions[0];
       if (!node.duration) node.duration = isVideoNode ? "default" : "5s";
       const videoReferenceCount = isVideoNode
@@ -13334,7 +13353,7 @@
             node.status = `${node.model}：时长由模型默认生成（${capabilities.defaultDuration} 秒）。`;
           } else {
             node.resolution = imageResolutionOptionsForModel(node.model)[0];
-            if (!isGptImageModel(imageGenerationApiModel(node.model))) node.transparentBackground = false;
+            if (!isGptImageModel(imageGenerationApiModel(node.model)) && !isBanana3(node.model)) node.transparentBackground = false;
           }
           render();
         });
@@ -14346,7 +14365,11 @@
         scheduleCanvasSave();
         refreshRenderedNode(node.id);
       }));
-      wrap.querySelector("[data-psd-cancel]")?.addEventListener("click", () => psdJobControllers.get(node.id)?.abort(new Error("用户已取消 PSD 生成")));
+      wrap.querySelector("[data-psd-cancel]")?.addEventListener("click", () => {
+        const controller = psdJobControllers.get(node.id);
+        if (controller?.memberDispatched) controller.skipAutoDownload = true;
+        else controller?.abort(new Error("用户已取消 PSD 生成"));
+      });
       wrap.querySelector("[data-psd-download]")?.addEventListener("click", () => downloadPsdExport(node.id));
       return wrap;
     }
@@ -14624,6 +14647,8 @@
     }
 
     async function generatePsdFromNode(id) {
+      const review = WandouMemberRecovery.review(nodes.find(n => n.id === id));
+      if (review) return review;
       if (!requireApiRequestReady()) return;
       const node = nodes.find((item) => item.id === id && item.type === "psd");
       if (!node || psdJobs.has(id)) return;
@@ -14671,18 +14696,23 @@
         const result = await window.WandouCanvasPricing.generate(psdMemberQuote, {
           id, type: "generator", model: selectedImageModel, imageOutputFormat: "psd", outputFormat: "psd", resolution: "1K",
           prompt: "split image into editable background and transparent foreground layers",
+          _onMemberDispatch() { ensureCurrent(); controller.memberDispatched = true; },
+          _reserveMemberOrder: request => WandouMemberRecovery.reserve(node,node,request),
           references: [{ url: resolvedSourceUrl, mediaType: "image", width, height }]
-        });
+        }, controller.signal);
         ensureCurrent();
         if (!result.layerFiles?.length) throw new Error("渠道未返回独立图层。");
         await saveBanana3Layers(node, result.layerFiles, ensureCurrent, controller.signal, undefined, source.url);
+        WandouMemberRecovery.clear(node);
         ensureCurrent();
-        await downloadPsdExport(id);
+        if (!controller.skipAutoDownload) await downloadPsdExport(id);
       } catch (error) {
         if (!nodes.includes(node) || psdJobControllers.get(id) !== controller) return;
         const reason = controller.signal.aborted ? controller.signal.reason || error : error;
         const cancelled = reason?.message === "用户已取消 PSD 生成";
+        if (node.memberOrderRequest) WandouMemberRecovery.failed(node,error,!!(controller.memberDispatched && !error?.memberOrderReleased && error?.memberOrderNeedsReview===undefined));
         node.status = cancelled ? "PSD 生成已取消，可重新点击生成。" : `拆层失败：${friendlyErrorMessage(reason)}`;
+        if (node.memberOrderNeedsReview) node.status = "拆层原单待核实，再次点击仅查原单。";
         render();
         if (!cancelled) showToast(node.status, "error", 5000);
       } finally {
@@ -14985,6 +15015,7 @@
 
     function visibleResultStatus(text) {
       const status = publicNodeStatus(text);
+      if (/查原单|订单号|待核实|恢复原图|原订单/.test(status)) return status;
       return /失败|错误|超时|中断/.test(status) ? status : "";
     }
 
@@ -15383,7 +15414,7 @@
     }
 
     async function appendGeneratorAnnotationGuide(node, references) {
-      if (node.type !== "generator" || references.length >= 8) return references;
+      if (node.type !== "generator" || references.length >= (window.WandouCanvasPricing?.isMember() ? 6 : 8)) return references;
       const index = references.findIndex((reference) => Array.isArray(reference.comments)
         && reference.comments.filter((comment) => String(comment?.text || "").trim()).length > 1);
       if (index < 0) return references;
@@ -15473,6 +15504,7 @@
         ...item,
         maskUrl:apiMask.toDataURL("image/png"),
         maskSelectionUrl:selection.toDataURL("image/png"),
+        _annotationMask:true,
         maskWidth:width,
         maskHeight:height
       } : item);
@@ -17394,9 +17426,9 @@
     }
 
     function canRegenerateResult(resultNode) {
-      if (!resultNode || resultNode.type !== "result" || resultNode.pending || resultNode.regenerating) return false;
+      if (!resultNode || resultNode.type !== "result" || resultNode.pending || resultNode.regenerating || resultNode.memberOrderNeedsReview) return false;
       const failedAutoSplitResult = Number(resultNode.autoSplitIndex) > 0 && /失败|错误|超时|中断/.test(resultNode.status || "");
-      if (resultNode.mediaType !== "image" || (!favoriteMediaUrl(resultNode) && !failedAutoSplitResult)) return false;
+      if (resultNode.mediaType !== "image" || (!favoriteMediaUrl(resultNode) && !failedAutoSplitResult && !resultNode.memberOrderReleased)) return false;
       return Boolean(resultGenerationSource(resultNode));
     }
 
@@ -17429,10 +17461,13 @@
       }
 
       const sourceNode = resultGenerationSource(original);
+      const review = WandouMemberRecovery.review(sourceNode);
+      if (review) return review;
       if (!sourceNode) {
         showToast("没有找到这张图片的原始生成节点");
         return;
       }
+      if (legacyImageJobs.has(sourceNode)) { showToast("此节点正在生成，请等待当前任务完成。"); return; }
       const quote = window.WandouCanvasPricing.memberOrder({...sourceNode, model:original.model || sourceNode.model,
         resolution:original.requestedResolution || original.resolution || sourceNode.resolution});
       if (!quote || nativeGifRequested(sourceNode) || nativeSvgRequested(sourceNode) || !window.WandouCanvasPricing.square(sourceNode)) {
@@ -17493,6 +17528,9 @@
         updatePendingElapsed(pending.id, pending.elapsed);
       }, 1000);
 
+      const job = { project: activeProjectId, owner: sourceNode, original };
+      const isCurrent = () => job.project === activeProjectId && nodes.includes(sourceNode) && nodes.includes(original) && nodes.includes(pending);
+      legacyImageJobs.add(sourceNode);
       try {
         const sourceReferences = orderedGeneratorInputs(sourceNode);
         const styleNode = resultSeriesStyleReference(sourceNode, original);
@@ -17508,8 +17546,10 @@
           ...sourceReferences
         ].filter((item, index, list) => item?.url && list.findIndex((other) => other.url === item.url) === index);
         await ensureReferenceDimensions(references);
+        if (!isCurrent()) return;
         const regenerationSource = {
           ...sourceNode,
+          _legacyImageJob: job,
           model: original.model || sourceNode.model,
           resolution: original.requestedResolution || original.resolution || sourceNode.resolution,
           prompt: String(original.generationPrompt || original.prompt || sourceNode.prompt || ""),
@@ -17521,6 +17561,7 @@
           _deferCanvasSave: true
         };
         await generateOneResult(regenerationSource, pending, 0, targetSize, 1, quote);
+        if (!isCurrent()) return;
         if (pending.fullUrl || pending.mediaUrl) {
           original.status = "重新生成完成，新图已追加到效果图组最下方。";
           showToast("重新生成完成：原图已保留，新图已添加到最下方");
@@ -17530,11 +17571,18 @@
         }
       } finally {
         clearInterval(timer);
+        legacyImageJobs.delete(sourceNode);
         original.regenerating = false;
         original.regenerationElapsed = 0;
-        render();
-        refreshRenderedNode(sourceNode.id);
-        await saveCanvasState();
+        if (job.project === activeProjectId) {
+          if (nodes.includes(pending) && pending.pending) {
+            pending.pending = false;
+            pending.status = "重新生成已结束，请检查结果或重试。";
+          }
+          render();
+          refreshRenderedNode(sourceNode.id);
+          await saveCanvasState();
+        }
       }
     }
 
@@ -17552,6 +17600,8 @@
     const legacyImageJobs = new Set();
 
     async function generateFromNode(id, options = {}) {
+      const review = WandouMemberRecovery.review(nodes.find(n => n.id === id));
+      if (review) return review;
       if (!requireApiRequestReady()) return;
       const node = nodes.find((item) => item.id === id);
       if (!node) return;
@@ -17565,6 +17615,7 @@
       } finally {
         if (job.timer) clearInterval(job.timer);
         legacyImageJobs.delete(node);
+        window.WandouCanvasPricing.repaint();
         if (job.project === activeProjectId && nodes.includes(node) && (node.type === "generator" || node.type === "video")) setNodeStatus(id, node.status);
       }
     }
@@ -17791,7 +17842,7 @@
 
       render();
       if (pendingNodes.length >= 6) fitCanvasToContent(true);
-      setNodeStatus(id, transparentPngOutput ? "正在生成透明 PNG：已启用真实 Alpha 透明通道..." : "正在生成，已创建效果图窗口...");
+      setNodeStatus(id, transparentPngOutput ? "正在请求透明背景图片..." : "正在生成，已创建效果图窗口...");
       const timer = setInterval(() => {
         pendingNodes.forEach((pending) => {
           if (!pending.pending) return;
@@ -17908,7 +17959,8 @@
       const failed = pendingNodes.filter((pending) => !pending.mediaUrl && pending.mediaType !== "text").length;
       const ratioMismatches = pendingNodes.filter((pending) => pending.outputRatioMismatch).length;
       const missingDownloads = pendingNodes.filter(pending => pending.imageReceiptError).length;
-      node.status = missingDownloads
+      const reviewNotice = WandouMemberRecovery.sourceStatus(pendingNodes);
+      node.status = reviewNotice || (missingDownloads
         ? missingDownloads + " 张图片尚未下载，可在结果卡片重试。"
         : job && failed && failed === pendingNodes.length
         ? "本批图片均未生成成功，请查看各结果的提示。"
@@ -17916,11 +17968,13 @@
         ? `已完成，${failed} 张失败；其余图片已按 ${effectiveTargetSize} 输出。`
         : ratioMismatches
         ? `接口已返回，但 ${ratioMismatches} 张没有遵循所选比例；请查看效果图提示并检查模型。`
+        : transparentPngOutput && (node.type === "png" || node.type === "generator") && pendingNodes.some(item => !item.transparent)
+        ? "部分结果未确认有效透明背景，请查看结果卡片。"
         : confirmedAutoSplitPlan.length
         ? `批次生成完成：${effectiveTargetSize} · ${consistencyMode === "frame" ? "逐帧强一致" : "系列母图一致"}。`
         : node.type === "style"
         ? `风格迁移完成：${effectiveTargetSize}。`
-        : "接口返回成功。";
+        : "接口返回成功。");
       if (confirmedAutoSplitPlan.length) node.autoSplitPlan = confirmedAutoSplitPlan;
       render();
       await saveCanvasState();
@@ -18057,74 +18111,29 @@
 
     async function generateOneResult(sourceNode, pending, index, targetSize, attempt = 1, memberQuote = null) {
       const job = sourceNode._legacyImageJob;
-      const isCurrent = () => !job || (job.project === activeProjectId && nodes.includes(job.owner) && nodes.includes(pending));
+      const isCurrent = () => !job || (job.project === activeProjectId && nodes.includes(job.owner) && nodes.includes(pending)
+        && (!job.original || nodes.includes(job.original)));
       if (!isCurrent()) return;
       if (sourceNode.type !== "video") pending.outputLongEdgeTarget = imageOutputTargetEdge(sourceNode, targetSize);
       const controller = new AbortController();
       const timeout = sourceNode.type === "video" ? 0 : setTimeout(() => controller.abort(), generationTimeoutMs);
+      const onMemberDispatch = () => {
+        if (!isCurrent()) throw new DOMException("生成任务已取消。", "AbortError");
+        clearTimeout(timeout);
+      };
       const totalStartedAt = Date.now();
       let apiReturnedThisAttempt = false;
       const requestTrace = { dispatched:false, definiteRejection:false };
       try {
-        if (sourceNode.type === "png" && sourceNode.transparentBackground !== false) {
-          const reference = collectReferenceItems([sourceNode])[0];
-          if (!reference?.url) throw new Error("请先上传一张需要抠图的原图。");
-          let maskUrl = "";
-          let apiSeconds = 0;
-          try {
-            const apiStartedAt = Date.now();
-            const apiResult = await window.WandouCanvasPricing.generate(memberQuote, { ...sourceNode, count: 1 });
-            apiReturnedThisAttempt = true;
-            apiSeconds = Math.max(1, Math.round((Date.now() - apiStartedAt) / 1000));
-            pending.apiReturned = true;
-            pending.apiSeconds = apiSeconds;
-            pending.status = `接口已返回，用时 ${apiSeconds}s，正在处理透明底...`;
-            setNodeStatus(pending.id, pending.status);
-            maskUrl = apiResult.urls?.[0] || apiResult.url || "";
-          } catch (maskError) {
-            if (memberQuote || maskError?.code === "API_CONFIG_NOT_READY") throw maskError;
-            console.warn("PNG mask model fallback", maskError);
-          }
-          let url = maskUrl
-            ? await makeTransparentPngFromOriginalAndMask(reference.url, maskUrl, targetSize)
-            : await makeTransparentPngDataUrl(reference.url, targetSize);
-          const originalOutputUrl = url;
-          pending.sourceUrl = url;
-          pending.mediaUrl = url;
-          pending.fullUrl = url;
-          const outputEdge = pending.outputLongEdgeTarget;
-          const pngOutput = await window.WandouImageOutput.process({url,targetSize:outputEdge+"x"+outputEdge,signal:controller.signal,fetch:(mediaUrl,options)=>fetchMediaWithTimeout(mediaUrl,options,20000)});
-          url = pngOutput.url;
-          pending.sourceUrl = originalOutputUrl;
-          pending.resolutionProcessing = pngOutput.processing;
-          pending.originalWidth = pngOutput.originalWidth;
-          pending.originalHeight = pngOutput.originalHeight;
-          pending.requestedResolution = sourceNode.resolution || "1K";
-          pending.outputLongEdgeTarget = outputEdge;
-          const parsed = {width:pngOutput.width,height:pngOutput.height};
-          pending.pending = false;
-          pending.mediaUrl = url;
-          pending.previewUrl = url;
-          pending.fullUrl = url;
-          pending.mediaType = "image";
-          pending.transparent = true;
-          pending.text = "";
-          pending.width = parsed.width;
-          pending.height = parsed.height;
-          pending.references = [{ url, mediaType: "image", width: parsed.width, height: parsed.height, name: pending.title || "透明PNG效果图" }];
-          const totalSeconds = Math.max(1, Math.round((Date.now() - totalStartedAt) / 1000));
-          pending.totalSeconds = totalSeconds;
-          pending.status = apiSeconds
-            ? `透明 PNG 已生成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。`
-            : "透明 PNG 已从原图抠出，未重新绘制主体，可放大预览、收藏和下载。";
-          if (pngOutput.nonNative) pending.status += " 本地等比放大：" + parsed.width + "×" + parsed.height + "。";
-          setNodeStatus(pending.id, pending.status);
-          if (!sourceNode._deferCanvasSave) await saveCanvasState();
-          return;
-        }
+        const cutoutRequested = sourceNode.type === "png" && sourceNode.transparentBackground !== false;
+        const checkAlpha = cutoutRequested || (sourceNode.type === "generator" && (sourceNode.transparentBackground || pending.transparent));
+        if (checkAlpha) pending.transparent = false;
+        const cutoutReference = cutoutRequested ? collectReferenceItems([sourceNode])[0] : null;
+        if (cutoutRequested && !cutoutReference?.url) throw new Error("请先上传一张需要抠图的原图。");
         const apiStartedAt = Date.now();
         const requestNode = {
           ...sourceNode,
+          references: cutoutReference ? [cutoutReference] : sourceNode.references,
           count: 1,
           _requestTrace: requestTrace,
           _targetSize: targetSize,
@@ -18132,7 +18141,8 @@
           _forceBaseGeneration: false
         };
         if (!memberQuote) throw new Error("会员报价已失效，请刷新后重新确认。");
-        const apiResult = await window.WandouCanvasPricing.generate(memberQuote,requestNode);
+        const apiResult = await window.WandouCanvasPricing.generate(memberQuote, { ...requestNode, _onMemberDispatch: onMemberDispatch,
+          _reserveMemberOrder: request => WandouMemberRecovery.reserve(pending, job?.owner || nodes.find(n => n.id===sourceNode.id), request) }, controller.signal);
         if (!isCurrent()) return;
         apiReturnedThisAttempt = true;
         const apiSeconds = Math.max(1, Math.round((Date.now() - apiStartedAt) / 1000));
@@ -18158,7 +18168,7 @@
         pending.fullUrl = rawUrl;
         pending.sourceUrl = rawUrl;
         pending.mediaType = apiResult.mediaType;
-        pending.transparent = sourceNode.type === "png";
+        pending.transparent = false;
         pending.text = apiResult.text || "";
         pending.width = parsed.width;
         pending.height = parsed.height;
@@ -18199,11 +18209,13 @@
         // 生图接口只接受标准方图/横图/竖图。保留接口返回的完整画面，
         // 不再为了匹配自定义目标比例而居中放大裁切，避免标题和人物被切掉。
         const outpaintComposition = {};
+        const cutout = cutoutReference && rawUrl
+          ? await WandouPngCutout.compose(cutoutReference.url, rawUrl, targetSize)
+          : null;
+        if (cutoutRequested && !cutout) pending.memberOriginal = Boolean(memberQuote);
         let url = apiResult.mediaType === "image" && rawUrl
-          ? (sourceNode.type === "png" && sourceNode.transparentBackground !== false
-            ? await normalizeGeneratedImage(rawUrl, targetSize, true)
-            : sourceNode.type === "png"
-            ? await normalizeGeneratedImage(rawUrl, targetSize, false)
+          ? (sourceNode.type === "png"
+            ? cutout || rawUrl
             : sourceNode.type === "outpaint"
             ? await composeOutpaintImage(rawUrl, collectReferenceItems([sourceNode])[0], targetSize, sourceNode.outpaintDirection, sourceNode.outpaintAmount, sourceNode.outpaintCustomInsets, outpaintComposition)
             : maskedReference
@@ -18246,19 +18258,20 @@
         pending.outputRatioMismatch = !pending.memberOriginal && sourceNode.type === "generator"
           && Math.abs(returnedRatio - requestedRatio) / Math.max(requestedRatio, .001) > .08;
         const previewUrl = apiResult.mediaType === "image" && url
-          ? await settleWithin(createPreviewImageUrl(url, 320, sourceNode.type === "png" || sourceNode.type === "outpaint"), 12000, url, "预览图生成")
+          ? await settleWithin(createPreviewImageUrl(url, 320, checkAlpha || sourceNode.type === "png" || sourceNode.type === "outpaint"), 12000, url, "预览图生成")
           : "";
         pending.mediaUrl = url;
         pending.previewUrl = previewUrl || url;
         pending.fullUrl = url;
         pending.sourceUrl = rawUrl;
         pending.mediaType = apiResult.mediaType;
-        pending.transparent = sourceNode.type === "png" || await settleWithin(
-          imageHasTransparentPixels(url),
+        pending.transparent = cutoutRequested ? Boolean(cutout) : await settleWithin(
+          imageHasTransparentPixels(checkAlpha ? rawUrl : url),
           8000,
           false,
           "透明通道检测"
         );
+        if (checkAlpha && !pending.transparent && pending.title === "透明PNG") pending.title = cutoutRequested ? "图片编辑" : "效果图";
         pending.text = apiResult.text || "";
         pending.width = finalWidth;
         pending.height = finalHeight;
@@ -18270,11 +18283,11 @@
         pending.status = pending.outputRatioMismatch
           ? `接口返回 ${finalWidth}×${finalHeight}，与所选 ${targetSize.replace("x", "×")} 的比例不符；已保留完整原图，请检查模型或重试。`
           : sourceNode.type === "outpaint" && outpaintComposition.sourcePreserved === false
-          ? (outpaintComposition.reason === "ratio"
-            ? `接口返回 ${finalWidth}×${finalHeight}，与扩图画布比例不符；已保留完整结果，原图位置可能变化，请检查后下载。`
-            : "接口重绘了原图区域，已保留完整生成画面以避免矩形拼接。原图内容可能有变化，请检查后下载。")
-          : sourceNode.type === "png"
-          ? (apiResult.fromApi ? "透明 PNG 已生成，可放大预览、收藏和下载。" : "透明 PNG 演示图已生成，可下载测试。")
+          ? "扩图已按所选尺寸保存，并还原了原图主体。请检查延展区域的边缘衔接。"
+          : checkAlpha && !pending.transparent
+          ? "未确认有效透明背景，已保留接口返回的原图，可下载。"
+          : cutoutRequested
+          ? `透明 PNG 已生成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。`
           : apiResult.fromApi ? `接口生成完成。接口用时 ${apiSeconds}s，页面总用时 ${totalSeconds}s，可下载。` : "演示生成完成，可下载。";
         if (resolutionOutput?.processing === "local-ratio-fit") pending.status += " 已在本地等比补边至所选比例。";
         if (resolutionOutput?.processing === "original-animation-preserved") pending.status += " 已保留动图原文件与原尺寸，未执行静态放大。";
@@ -18288,6 +18301,8 @@
         if (!isCurrent()) return;
         if (memberQuote && !(apiReturnedThisAttempt && pending.sourceUrl)) {
           pending.pending = false;
+          WandouMemberRecovery.failed(pending,error,apiReturnedThisAttempt);
+          if (pending.title === "透明PNG") pending.title = sourceNode.type === "png" ? "图片编辑" : "效果图";
           pending.status = apiReturnedThisAttempt ? "已生成，请从原订单恢复，不要重复提交。" : String(error?.message || "请核对会员订单。");
           setNodeStatus(pending.id, pending.status);
           refreshRenderedNode(pending.id);
@@ -18328,6 +18343,7 @@
         setNodeStatus(pending.id, pending.status);
         if (!sourceNode._deferCanvasSave) await saveCanvasState();
       } finally {
+        if (apiReturnedThisAttempt && !pending.memberOrderNeedsReview && pending.mediaUrl) WandouMemberRecovery.clear(pending);
         if (timeout) clearTimeout(timeout);
       }
     }
@@ -20471,7 +20487,7 @@ ${formatInstruction}`;
           drawImageAspectSafe(layer.getContext("2d"), image, width, height, transparent, false);
           return layer;
         };
-        const originalLayer = makeLayer(original.image, false);
+        const originalLayer = makeLayer(original.image, true);
         const generatedLayer = makeLayer(generated.image, false);
         const selectionLayer = makeLayer(selection.image, true);
         const output = document.createElement("canvas");
@@ -20744,8 +20760,11 @@ ${formatInstruction}`;
         if (Math.abs(returnedRatio - targetRatio) / targetRatio > .02) {
           layer = outpaintLetterbox(generated.image,original.image,placement,expected);
           if (!layer) {
-            if (compositionInfo) Object.assign(compositionInfo,{sourcePreserved:false,reason:"ratio"});
-            return generatedSrc;
+            const cropScale = Math.min(generated.image.naturalWidth / expected.width, generated.image.naturalHeight / expected.height);
+            const cw = expected.width * cropScale, ch = expected.height * cropScale;
+            layer = document.createElement("canvas");
+            layer.width = expected.width; layer.height = expected.height;
+            layer.getContext("2d").drawImage(generated.image,(generated.image.naturalWidth-cw)/2,(generated.image.naturalHeight-ch)/2,cw,ch,0,0,expected.width,expected.height);
           }
         }
         const canvas = document.createElement("canvas");
@@ -20757,7 +20776,7 @@ ${formatInstruction}`;
           compositionInfo.sourcePreserved = !redrawn;
           if (redrawn) compositionInfo.reason = "redrawn";
         }
-        blendOutpaintSource(ctx,original.image,placement,expected,redrawn);
+        blendOutpaintSource(ctx,original.image,placement,expected,false);
         return canvas.toDataURL("image/png");
       } finally {
         generated.release();
@@ -22232,13 +22251,7 @@ ${formatInstruction}`;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-            for (let i = 3; i < data.length; i += 4) {
-              if (data[i] < 250) {
-                resolve(true);
-                return;
-              }
-            }
-            resolve(false);
+            resolve(WandouPngCutout.hasSubjectAlpha(data));
           } catch (error) {
             resolve(false);
           } finally {
@@ -23041,6 +23054,7 @@ ${formatInstruction}`;
         node.status = "上次生成已中断，可点击重新生成。";
       }
       node.status = publicNodeStatus(node.status);
+      WandouMemberRecovery.loaded(node);
       if (node.type === "image" && node.status === "可上传参考图。") node.status = "";
       if (node.type === "result" && node.status === "生成结果会显示在这里。") node.status = "";
       if (node.status === "默认参考图，可替换上传。" || node.status === "演示结果，可下载或继续连接。") {
@@ -23293,10 +23307,11 @@ ${formatInstruction}`;
           canvasRecoveryBlocked = false;
           return false;
         }
-        nodes = Array.isArray(state.nodes) ? state.nodes : [];
+        const oldStarter = state.nodes.length > 2 && pristineCanvasTemplate(state);
+        nodes = oldStarter ? state.nodes.slice(0, 2) : state.nodes;
         removeDeprecatedSelectionNodes();
         await cleanLoadedNodes(nodes);
-        links = Array.isArray(state.links) ? state.links : [];
+        links = oldStarter ? state.links.slice(0, 1) : Array.isArray(state.links) ? state.links : [];
         pruneBrokenLinks();
         nodeId = Number(state.nodeId) || 1;
         view = normalizeRestoredCanvasView(state.view || view);
@@ -23304,11 +23319,13 @@ ${formatInstruction}`;
         document.body.classList.toggle("dark-theme", readGlobalTheme() === "dark");
         document.querySelector(".app").classList.toggle("sidebar-collapsed", Boolean(state.collapsed));
         updateThemeLabel();
+        // Read the viewport before mounting node DOM to avoid a full synchronous layout.
+        const needsFit = !restoredCanvasHasVisibleContent();
         render();
         syncDeletedResultsWithCanvas();
         isRestoring = false;
         canvasRecoveryBlocked = false;
-        ensureRestoredCanvasVisible();
+        if (needsFit) ensureRestoredCanvasVisible();
         if (desktopStates.includes(state) && state !== localState) {
           showToast("已从安全备份恢复画布");
         }
@@ -23642,16 +23659,36 @@ ${formatInstruction}`;
       }
     }
 
+    // Old starter projects had an empty result and sometimes a style example.
+    // An unknown field, a user edit, a pending order or a changed wire vetoes migration.
+    function pristineCanvasTemplate(state) {
+      const list = state.nodes, edges = state.links;
+      if (state.intentionalResetAt || !Array.isArray(list) || !Array.isArray(edges) ||
+          ![2, 3, 4].includes(list.length) || (list.length > 2 && state.nodeId !== list.length + 1) ||
+          edges.length !== (list.length === 2 ? 1 : 2) || canvasStateHasMedia(state) || canvasStateHasGeneratedContent(state)) return false;
+      if (!edges.every((e, i) => e?.from === "node-" + (i + 1) && e.to === "node-" + (i + 2) && Object.keys(e).length === 2)) return false;
+      const legacy = list[1]?.x === 430;
+      const specs = [["image",70,130], legacy ? ["generator",430,70] : ["generator",460,40],
+        legacy ? ["result",1040,120,{title:"效果图"}] : ["result",990,130,{title:"生成结果"}], ["style",460,770]];
+      return list.every((n,i) => {
+        if (!n || n.id !== "node-" + (i+1) || n.type !== specs[i][0] || n.x !== specs[i][1] || n.y !== specs[i][2]) return false;
+        const seed = canvasNodeDefaults(n.id, ...specs[i]);
+        return Object.entries(n).every(([key,value]) => key === "createdAt" || value === seed[key] ||
+          (key === "promptHeight" && n.type === "generator") || (key === "promptRefineLoading" && !value) ||
+          (!value && ["previewUrl","fullUrl","sourceUrl","outpaintSourceUrl","mediaUrl"].includes(key)) ||
+          (Array.isArray(value) && !value.length && Array.isArray(seed[key]) && !seed[key].length));
+      });
+    }
+
     function seedCanvas() {
       canvasRecoveryBlocked = false;
       const wasRestoring = isRestoring;
       isRestoring = true;
-      const image = createNode("image", 70, 130, {
-        status: ""
-      });
-      const generator = createNode("generator", 430, 70);
-      links.push({ from: image.id, to: generator.id });
-      isRestoring = wasRestoring;
+      try {
+        const image = createNode("image", 70, 130, { _deferRender: true });
+        const generator = createNode("generator", 430, 70, { _deferRender: true });
+        links.push({ from: image.id, to: generator.id });
+      } finally { isRestoring = wasRestoring; }
       render();
     }
 
@@ -24475,6 +24512,7 @@ ${formatInstruction}`;
       restoreAssistantPanelGeometry();
       setAssistantOpen(localStorage.getItem("aiCanvasAssistantOpenV1") !== "0", false);
       document.body.dataset.canvasReady = "true";
+      setTimeout(WandouMemberRecovery.ready, 0);
       openedForEditing = true;
       appRoot.inert = false;
       startupInputEvents.forEach(type => window.removeEventListener(type, protectStartupInput, true));

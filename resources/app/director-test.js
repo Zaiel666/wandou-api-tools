@@ -323,7 +323,15 @@
     } catch(_error) {status('3D 引擎不可用：请使用支持 WebGL 2 的浏览器并开启硬件加速。可关闭后重试。');}
   }
   function boot() {
-    if(document.body.dataset.testReady!=='true'){setTimeout(boot,100);return;}
+    if(document.body.dataset.testReady!=='true'){
+      const ready = new MutationObserver(()=>{
+        if(document.body.dataset.testReady!=='true')return;
+        ready.disconnect();
+        boot();
+      });
+      ready.observe(document.body,{attributes:true,attributeFilter:['data-test-ready']});
+      return;
+    }
     const downloadOriginal = downloadNodeMedia;
     downloadNodeMedia = async function(node) {
       if (!node.directorPreview) return downloadOriginal(node);
@@ -334,8 +342,11 @@
         if(!ok) showToast('预演下载未成功，请检查下载权限。','error');
       } catch (_error) {showToast('预演下载失败，请重试。','error');}
     };
-    document.querySelectorAll('.node.director').forEach(element => element.remove());
-    render();
+    const previousDirectorNodes=document.querySelectorAll('.node.director');
+    if(previousDirectorNodes.length){
+      previousDirectorNodes.forEach(element=>{releaseMountedNode(element);element.remove()});
+      render({skipSave:true,preserveInteraction:true});
+    }
     const container=document.querySelector('.sidebar .button-grid');if(!container)return;
     const button=document.createElement('button');button.type='button';button.className='test-motion-button';
     button.innerHTML='<img class="ui-icon" src="./assets/canvas-ui-icons/director-cube.svg" alt="" aria-hidden="true"><span>3D 导演台</span>';

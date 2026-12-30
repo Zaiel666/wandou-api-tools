@@ -35,7 +35,8 @@ function canvasTaskRenderKey(node) {
 
 function failedImageResult(node) {
   return !imageTaskNeedsAttention(node) && node?.type === "result" && node.mediaType === "image" && !node.pending && !node.regenerating
-    && !favoriteMediaUrl(node) && /失败|错误|超时|中断|取消|停止/.test(node.status || "");
+    && !node.memberOrderNeedsReview && !imageResultControllers.has(node) && !favoriteMediaUrl(node)
+    && (node.memberOrderReleased || /失败|错误|超时|中断|取消|停止/.test(node.status || ""));
 }
 
 function failedImageResultsForSource(sourceId) {
@@ -70,12 +71,22 @@ function stopCanvasImageTask(sourceId) {
   if (!source) return;
   const jobs = [imageGenerationJobs.get(sourceId), ...imageRegenerationJobs.values()].filter(job => job && job.node.id === sourceId);
   for (const job of jobs) {
-    job.cancelled = true;
-    for (const pending of job.pendingNodes) if (pending.pending || pending.resolutionProcessing === 'incomplete') {
-      pending.pending = false;
-      pending.status = pending.sourceUrl ? "尺寸处理已取消，原图已保留，可单独重试尺寸处理。" : "生成已取消。可单独重试，已完成的图片已保留。";
+    // Stop the queue and reference preparation. Once IPC has accepted a request,
+    // its result still owns the card until generation and local delivery finish.
+    job.stopRequested = true;
+    const receiving = new Set();
+    for (const pending of job.pendingNodes) {
+      const entry = imageResultControllers.get(pending);
+      if (entry?.memberDispatched) {
+        receiving.add(entry.controller);
+      } else if (pending.pending || pending.resolutionProcessing === 'incomplete') {
+        pending.pending = false;
+        pending.status = pending.sourceUrl ? "尺寸处理已取消，原图已保留，可单独重试尺寸处理。" : "生成已取消。可单独重试，已完成的图片已保留。";
+      }
     }
-    for (const controller of job.controllers) controller.abort(new DOMException("用户停止生成", "AbortError"));
+    for (const controller of job.controllers) {
+      if (!receiving.has(controller)) controller.abort(new DOMException("用户停止生成", "AbortError"));
+    }
   }
   source.status = "已停止后续生成，已完成的图片已保留。已发出的请求是否计费由服务商决定。";
   render();

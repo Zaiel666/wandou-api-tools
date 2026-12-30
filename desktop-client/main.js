@@ -1067,118 +1067,200 @@ function normalizeUpdateInfo(release, currentVersion, assetName, checksumAssetNa
 }
 
 const updateCacheDir = () => path.join(previewRoot, '更新缓存');
-let prefetchPromise = null;
-let prefetchVersion = '';
-let cachedReadyVersion = '';
-let cachedReadySha = '';
+let updateTransfer = null;
+let verifiedCache = null;
+let cleanupQueue = Promise.resolve();
 
-async function cleanupStaleUpdateCaches(keepVersion = '') {
+async function cacheDirectoryExists() {
+  const info = await fs.promises.lstat(updateCacheDir()).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (info && (!info.isDirectory() || info.isSymbolicLink())) throw Error('更新缓存目录不可用');
+  return Boolean(info);
+}
+
+async function cleanupStaleUpdateCaches(keepVersion = '', keepSha = '', patchSha = '') {
   try {
     const dir = updateCacheDir();
-    if (fs.existsSync(dir)) {
-      const entries = await fs.promises.readdir(dir).catch(() => []);
+    if (await cacheDirectoryExists()) {
       const curVer = app.getVersion();
-      for (const name of entries) {
-        const full = path.join(dir, name);
-        const match = /^wandou-studio-(\d+\.\d+\.\d+)\.zip(?:\.partial|\.sha256)?$/i.exec(name);
-        if (!match) { try { await fs.promises.rm(full, { recursive: true, force: true }); } catch {} continue; }
-        const ver = match[1];
-        const shouldKeep = keepVersion && ver === keepVersion && compareVersions(ver, curVer) > 0;
-        if (!shouldKeep) { try { await fs.promises.rm(full, { recursive: true, force: true }); } catch {} }
+      for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
+        // Never remove unrelated files, directories or links in this location.
+        if (!entry.isFile()) continue;
+        const patch = /^wandou-studio-(\d+\.\d+\.\d+)\.zip\.wdp(?:\.partial-([a-f0-9]{64})(?:\.json)?)?$/.exec(entry.name);
+        if (patch) {
+          if (patch[1]!==keepVersion || !patchSha || patch[2]!==patchSha)
+            await fs.promises.unlink(path.join(dir, entry.name)).catch(()=>{});
+          continue;
+        }
+        if (/^wandou-studio-\d+\.\d+\.\d+\.zip\.staging-[a-f0-9-]{36}$/.test(entry.name)) {
+          await fs.promises.unlink(path.join(dir, entry.name)).catch(()=>{});
+          continue;
+        }
+        const match = /^wandou-studio-(\d+\.\d+\.\d+)\.zip(?:\.partial(?:-([a-f0-9]{16}|[a-f0-9]{64})(?:\.json)?)?|\.sha256)?$/i.exec(entry.name);
+        if (!match) continue;
+        if (match[1] === keepVersion && compareVersions(keepVersion, curVer) > 0 &&
+            (entry.name.endsWith('.zip') || match[2] === keepSha)) continue;
+        await fs.promises.unlink(path.join(dir, entry.name)).catch(() => {});
       }
-      const left = await fs.promises.readdir(dir).catch(() => []);
-      if (!left.length) { try { await fs.promises.rmdir(dir); } catch {} }
+      if (!keepVersion) await fs.promises.rmdir(dir).catch(() => {});
     }
   } catch {}
-  // Clean up any leftover swap backup folders from older installer upgrades
-  try {
-    if (app.isPackaged) {
-      const installDir = fs.realpathSync.native(path.dirname(process.execPath));
-      const backupRoot = installDir + '-更新备份';
-      if (fs.existsSync(backupRoot)) {
-        await fs.promises.rm(backupRoot, { recursive: true, force: true }).catch(() => {});
-      }
-    }
-  } catch {}
+  // Program backups belong to StudioUpdate's post-launch acknowledgement,
+  // never to an update check or an in-progress download.
 }
 
-async function getVerifiedCachedUpdate(version, expectedSha256) {
-  if (!version || !expectedSha256) return '';
-  const cachedZip = path.join(updateCacheDir(), `wandou-studio-${version}.zip`);
-  if (!fs.existsSync(cachedZip)) return '';
-  try {
-    if (cachedReadyVersion === version && cachedReadySha === expectedSha256) return cachedZip;
-    const actual = await require('./update-download.cjs').sha256(cachedZip);
-    if (actual === expectedSha256) {
-      cachedReadyVersion = version;
-      cachedReadySha = expectedSha256;
-      return cachedZip;
-    }
-    await fs.promises.unlink(cachedZip).catch(() => {});
-  } catch {}
-  return '';
+function queueCacheCleanup(version, sha, patchSha) {
+  cleanupQueue = cleanupQueue.then(() => cleanupStaleUpdateCaches(version, sha, patchSha));
+  return cleanupQueue;
 }
 
-function prefetchUpdateInBackground(info) {
-  if (!app.isPackaged || updateInProgress || !info?.available || !info?.installable || !info?.latestVersion) return;
-  const ver = String(info.latestVersion);
-  if (prefetchPromise && prefetchVersion === ver) return;
-  const studio = app.getVersion().startsWith('3.');
-  if (!studio) return;
-  let meta;
-  try { meta = require('./update-v3.cjs').release(readClientConfig(), info); } catch { return; }
-  if (!meta?.downloadUrl || !meta?.sha256) return;
-  prefetchVersion = ver;
-  prefetchPromise = (async () => {
+async function getVerifiedCachedUpdate(version, sha) {
+  if (!version || !sha || !await cacheDirectoryExists()) return '';
+  const file = path.join(updateCacheDir(), 'wandou-studio-' + version + '.zip');
+  const stat = await fs.promises.lstat(file).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (!stat) return '';
+  if (!stat.isFile() || stat.isSymbolicLink()) throw Error('更新缓存文件不可用');
+  const stamp = [file, sha, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join('|');
+  if (verifiedCache?.stamp === stamp) return verifiedCache.promise;
+  // Startup, the home page and the settings panel can check concurrently.
+  // Read the whole cold ZIP only once, with a fresh hash for changed files.
+  const promise = require('./update-download.cjs').sha256(file).then(actual => actual === sha ? file : '');
+  verifiedCache = { stamp, promise };
+  try { return await promise; }
+  catch (error) {
+    if (verifiedCache?.promise === promise) verifiedCache = null;
+    throw error;
+  }
+}
+
+function attachManualDownload(task) {
+  task.manual = true;
+  updateDownloadController = task.controller;
+  sendUpdateStatus('正在下载新版本，可随时取消下载。', 'downloading', task.progress);
+}
+
+async function stopUpdateTransfer() {
+  if (!updateTransfer) return;
+  updateTransfer.controller.abort();
+  await updateTransfer.promise.catch(() => {});
+}
+
+// Never modify running files. Rebuild the official ZIP in the cache and keep
+// the existing save, checksum, backup, installer and rollback path intact.
+async function tryStudioDelta(meta, task, destination) {
+  const patch = meta.delta, signal = task.controller.signal;
+  if (!patch || patch.from!==app.getVersion()) return false;
+  const patchFile=destination+'.wdp';
+  let downloaded=false;
+  try {
+    const baseDir=await fs.promises.realpath(path.dirname(process.execPath));
+    const exeName=path.basename(process.execPath);
+    const result=await downloadFileWithFallback(patch.url,patchFile,'',patch.sha256,signal,task,patch.bytes);
+    downloaded=true;
+    if (result.bytes!==patch.bytes) throw Error('差异包大小与清单不符');
+    signal.throwIfAborted();
+    task.progress={};
+    if (task.manual) sendUpdateStatus('正在合并更新并校验文件，可随时取消。','downloading');
+    await require('./update-delta.cjs').reconstruct({baseDir,exeName,patchFile,patchSha256:patch.sha256,
+      sourceVersion:patch.from,targetVersion:meta.latestVersion,zipSha256:meta.sha256,destination,signal});
+    return true;
+  } catch(error) {
+    signal.throwIfAborted();
+    // Retain a resumable part on a temporary outage. Never turn a cancellation,
+    // full disk or destination conflict into another large transfer.
+    if (['ENOSPC','EEXIST','EACCES','EDQUOT'].includes(error.code) ||
+        (error.name==='TransferError' && task.progress?.bytes>0 && task.persistPartial)) throw error;
+    task.progress={};
+    if (task.manual) sendUpdateStatus('差异更新不可用，正在下载完整更新包。','downloading');
+    return false;
+  } finally {
+    if (downloaded) await fs.promises.unlink(patchFile).catch(()=>{});
+  }
+}
+
+// Exactly one writer for the cache. A click takes over the active package,
+// including its cancellation signal. Only the manual caller can start installation.
+function studioTransfer(meta, packagePath = '') {
+  const { latestVersion: version, sha256: sha } = meta;
+  const current = updateTransfer;
+  if (current && current.version === version && current.sha === sha && !current.controller.signal.aborted) {
+    if (packagePath) {
+      current.packagePath = packagePath;
+      attachManualDownload(current);
+    }
+    return current.promise;
+  }
+  const previous = stopUpdateTransfer();
+  const task = { version, sha, controller: new AbortController(), manual: Boolean(packagePath), packagePath, progress: {} };
+  updateTransfer = task;
+  const signal = task.controller.signal;
+  task.promise = (async () => {
+    await previous;
+    signal.throwIfAborted();
+    await queueCacheCleanup(version, sha, meta.delta?.sha256);
+    signal.throwIfAborted();
+    let destination;
     try {
-      await cleanupStaleUpdateCaches(ver);
-      const already = await getVerifiedCachedUpdate(ver, meta.sha256);
-      if (already) {
-        sendUpdateStatus(`新版本 v${ver} 已在后台下载完成，可随时点击安装。`, 'cached', { readyVersion: ver });
-        return;
-      }
+      const cached = await getVerifiedCachedUpdate(version, sha);
+      if (cached) return cached;
       const dir = updateCacheDir();
       await fs.promises.mkdir(dir, { recursive: true });
-      const dest = path.join(dir, `wandou-studio-${ver}.zip`);
-      await require('./update-resume.cjs').download({
-        url: meta.downloadUrl,
-        destination: dest,
-        expectedSha256: meta.sha256,
-        maxBytes: 1024 * 1024 * 1024,
-        onProgress: () => {},
-        fetchResponse: (target, request) => fetchWithTimeout(target, {
-          cache: 'no-store',
-          headers: { Accept: 'application/octet-stream', 'User-Agent': 'WandouAI-Desktop-Updater' },
-          signal: request.signal,
-          ...(request.start === null ? {} : { rangeStart: request.start, ifRange: request.etag })
-        }, 120000)
+      await cacheDirectoryExists();
+      await fs.promises.access(dir, fs.constants.W_OK);
+      destination = path.join(dir, 'wandou-studio-' + version + '.zip');
+      await fs.promises.unlink(destination).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
       });
-      const actual = await require('./update-download.cjs').sha256(dest);
-      if (actual === meta.sha256) {
-        cachedReadyVersion = ver;
-        cachedReadySha = meta.sha256;
-        sendUpdateStatus(`新版本 v${ver} 已在后台下载完成，可随时点击安装。`, 'cached', { readyVersion: ver });
-      } else {
-        await fs.promises.unlink(dest).catch(() => {});
-      }
-    } catch {
-      // Silent background failure (e.g. proxy off or network drop) — never nag the user; partial file stays for resume.
-    } finally {
-      if (prefetchVersion === ver) { prefetchPromise = null; prefetchVersion = ''; }
+      task.persistPartial = true;
+    } catch (error) {
+      // A read-only cache cannot prevent a manual download to an independent
+      // staging directory. Never fall back after package bytes were requested.
+      if (!task.packagePath) throw error;
+      destination = task.packagePath;
     }
-  })();
+    if (packagePath || !task.persistPartial) {
+      if (!meta.delta) {
+        sendUpdateStatus('正在获取更新校验文件…');
+        if (await fetchUpdateChecksum(meta, task.packagePath+'.sha256') !== sha) throw Error('下载校验与正式清单不符，更新已停止');
+      }
+      attachManualDownload(task);
+    }
+    signal.throwIfAborted();
+    if (meta.delta && await tryStudioDelta(meta, task, destination)) return destination;
+    signal.throwIfAborted();
+    await downloadFileWithFallback(meta.downloadUrl, destination, meta.packageApiUrl, sha, signal, task);
+    // The downloader verifies the on-disk file before publishing. Installation
+    // separately hashes the copied ZIP before starting the updater.
+    return destination;
+  })().then(file => {
+    if (signal.aborted) throw Error('更新下载已取消，原程序未被替换');
+    if (!task.manual && !updateInProgress) {
+      sendUpdateStatus('新版本 v' + version + ' 已在后台下载完成，可随时点击安装。', 'cached', {readyVersion:version});
+    }
+    return file;
+  }).finally(() => {
+    if (updateTransfer === task) updateTransfer = null;
+  });
+  return task.promise;
 }
 
 async function checkForUpdates() {
   const currentVersion=app.getVersion();
   if (!currentVersion.startsWith("2.")) {
-    const info = await require('./update-v3.cjs').check({currentVersion,config:readClientConfig()});
-    if (info?.available && info?.installable && info?.sha256) {
-      const readyPath = await getVerifiedCachedUpdate(info.latestVersion, info.sha256);
-      if (readyPath) info.ready = true;
-      else prefetchUpdateInBackground(info);
-    } else if (info && !info.available && !info.error) {
-      void cleanupStaleUpdateCaches('');
+    const info = await require('./update-v3.cjs').check({currentVersion,config:readClientConfig(),fetchManifest:fetchWithTimeout});
+    if (app.isPackaged && !updateInProgress && info?.available && info.installable && info.sha256) {
+      try {
+        const meta = require('./update-v3.cjs').release(readClientConfig(), info);
+        const ready = !updateTransfer && await getVerifiedCachedUpdate(meta.latestVersion, meta.sha256);
+        if (ready) info.ready = true;
+        else if (!updateInProgress) void studioTransfer(meta).catch(() => {});
+      } catch { /* A cache error must not prevent discovery of an update. */ }
+    } else if (!updateInProgress && info && !info.available && !info.error) {
+      await stopUpdateTransfer();
+      if (!updateInProgress && !updateTransfer) void queueCacheCleanup('', '');
     }
     void getHotUpdater().checkAndStage();
     return info;
@@ -1200,7 +1282,12 @@ async function downloadFile(url, destination) {
   await fs.promises.writeFile(destination, buffer);
 }
 
-async function downloadFileWithFallback(url, destination, fallbackUrl = '', expectedSha256 = '', signal = null) {
+async function fetchUpdateChecksum(info, destination) {
+  await downloadFileWithFallback(info.checksumUrl, destination, info.checksumApiUrl);
+  return require('./update-download.cjs').checksum(await fs.promises.readFile(destination, 'utf8'), info.assetName);
+}
+
+async function downloadFileWithFallback(url, destination, fallbackUrl = '', expectedSha256 = '', signal = null, task = null, maxBytes=1024*1024*1024) {
   const sources = [...new Set([url,fallbackUrl].filter(isSafeHttpsUrl))];
   let lastError = Error('更新下载地址无效');
   for(const source of sources) {
@@ -1208,8 +1295,13 @@ async function downloadFileWithFallback(url, destination, fallbackUrl = '', expe
       if (expectedSha256) {
         let lastProgressAt=0,lastAttempt=0;
         return await require('./update-resume.cjs').download({url:source,destination,expectedSha256,signal,
-          maxBytes:1024*1024*1024,
+          maxBytes,
+          persistPartial: task?.persistPartial === true,
           onProgress:progress=>{
+            if (task) {
+              task.progress = progress;
+              if (!task.manual || signal.aborted) return;
+            }
             const now=Date.now();
             if (now-lastProgressAt<1200 && progress.attempt===lastAttempt && progress.bytes!==progress.total) return;
             lastProgressAt=now;lastAttempt=progress.attempt;
@@ -1240,6 +1332,7 @@ async function startPortableUpdate(updateInfo) {
   if (!app.isPackaged) return { started: false, error: "开发模式不执行覆盖更新" };
   updateInProgress = true;
   let handoffReadyPath = '';
+  let workDir, packagePath;
   try {
     // The renderer may request a version, but can never supply install URLs or
     // manufacture a save receipt. Both are obtained again inside this process.
@@ -1249,20 +1342,25 @@ async function startPortableUpdate(updateInfo) {
     updateInfo = studio ? require('./update-v3.cjs').release(readClientConfig(),updateInfo)
       : require('./update-policy.cjs')(readClientConfig()).metadata(updateInfo);
     await verifyWorkflowsForUpdate();
-    const workDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "wandou-ai-update-"));
-    const packagePath = path.join(workDir, updateInfo.assetName || "wandou-ai-tools-windows-x64.zip");
+    workDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "wandou-ai-update-"));
+    packagePath = path.join(workDir, updateInfo.assetName || "wandou-ai-tools-windows-x64.zip");
     const checksumPath = `${packagePath}.sha256`;
     let expected = studio && updateInfo.sha256 ? updateInfo.sha256 : '';
-    const cachedReady = expected ? await getVerifiedCachedUpdate(updateInfo.latestVersion, expected) : '';
-    if (cachedReady) {
-      sendUpdateStatus("已使用后台下载好的更新包，正在校验…", "checking");
-      await fs.promises.copyFile(cachedReady, packagePath);
+    if (expected) {
+      const staged = await studioTransfer(updateInfo, packagePath);
+      if (updateDownloadController?.signal.aborted) throw Error('更新下载已取消，原程序未被替换');
+      if (updateInfo.delta) {
+        sendUpdateStatus('正在核对正式发布文件…','checking');
+        if (await fetchUpdateChecksum(updateInfo,checksumPath)!==expected) throw Error('发布文件与正式清单不符，已停止安装');
+        if (updateDownloadController?.signal.aborted) throw Error('更新下载已取消，原程序未被替换');
+      }
+      updateDownloadController = null;
+      sendUpdateStatus("正在校验更新文件…", "checking");
+      if (staged !== packagePath) await fs.promises.copyFile(staged, packagePath, fs.constants.COPYFILE_EXCL);
     } else {
+      if (studio) await stopUpdateTransfer();
       sendUpdateStatus("正在获取更新校验文件…");
-      await downloadFileWithFallback(updateInfo.checksumUrl, checksumPath, updateInfo.checksumApiUrl);
-      const checksumText = await fs.promises.readFile(checksumPath, "utf8");
-      expected = require('./update-download.cjs').checksum(checksumText,updateInfo.assetName);
-      if(studio && updateInfo.sha256 && expected!==updateInfo.sha256) throw Error('下载校验与正式清单不符，更新已停止');
+      expected = await fetchUpdateChecksum(updateInfo, checksumPath);
       updateDownloadController = new AbortController();
       const downloadSignal = updateDownloadController.signal;
       sendUpdateStatus("正在下载新版本，可随时取消下载。", "downloading");
@@ -1355,6 +1453,16 @@ async function startPortableUpdate(updateInfo) {
   } catch (error) {
     updateDownloadController = null;
     if (handoffReadyPath) await fs.promises.writeFile(handoffReadyPath+'.cancel','cancel',{flag:'wx'}).catch(()=>{});
+    else if (workDir && packagePath && path.dirname(packagePath) === workDir) {
+      // No handoff started. Clean only this request's private staging files.
+      const stat = await fs.promises.lstat(workDir).catch(() => null);
+      if (stat?.isDirectory() && !stat.isSymbolicLink()) {
+        for (const file of [packagePath, packagePath+'.sha256', path.join(workDir, 'portable-updater.exe')]) {
+          await fs.promises.unlink(file).catch(() => {});
+        }
+        await fs.promises.rmdir(workDir).catch(() => {});
+      }
+    }
     updateInProgress = false;
     sendUpdateStatus(error.message || "更新失败", "error");
     return { started: false, error: error.message || "更新失败" };
@@ -2091,7 +2199,7 @@ onDesktop("desktop:home-ready",event=>{
 handleDesktop("desktop:start-update", (_event, updateInfo) => startPortableUpdate(updateInfo));
 handleDesktop("desktop:cancel-update-download", () => {
   if (!updateDownloadController) return false;
-  updateDownloadController.abort();
+  updateDownloadController.abort(Error('更新下载已取消，原程序未被替换'));
   return true;
 });
 handleDesktop("desktop:open-update-downloads", async () => {
@@ -2144,10 +2252,11 @@ function workspaceSource(event,canvas=false){
   const match=canvas?new URL('./ai-node-canvas-test.html',getAppEntryUrl()).href:getAppEntryUrl();
   return url.href.split(/[?#]/,1)[0]===match&&(!canvas||url.searchParams.get('studio')!=='ps');
 }
-function trustedCanvas(event){
+function trustedCanvas(event,allowStudioImage=false){
   if(!workspaceSource(event,true)){
     if(!event.senderFrame||event.senderFrame!==event.sender.mainFrame)return false;
     const url=new URL(event.senderFrame.url);
+    if(allowStudioImage&&url.href.split('#',1)[0]===new URL('./ai-node-canvas-test.html?studio=ps',getAppEntryUrl()).href)return true;
     if(url.href.split(/[?#]/,1)[0]!==new URL('./ai-node-canvas.html',getAppEntryUrl()).href||url.searchParams.get('studio')==='ps')return false;
   }
   return true;
@@ -2159,7 +2268,7 @@ const runMemberImage=require('./canvas-orders.cjs')({
   })
 });
 handleDesktop('desktop:canvas-order',async (event,input)=>{
-  if(!trustedCanvas(event))return null;
+  if(!trustedCanvas(event,true))return null;
   return runMemberImage(input);
 });
 handleDesktop('desktop:canvas-text',async (event,input)=>{
@@ -2179,7 +2288,7 @@ handleDesktop('desktop:canvas-text',async (event,input)=>{
   }catch{return {error:'连接会员云端服务失败，请检查网络后重试。'}}
 });
 handleDesktop('desktop:canvas-pricing',async event=>{
-  if(!trustedCanvas(event))return null;
+  if(!trustedCanvas(event,true))return null;
   try{
     const res=await portalFetch('/v3/canvas-pricing.json',{
       headers:{'X-Wandou-Client':'account-lab'},credentials:'include',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(portalTimeout)
@@ -2187,8 +2296,8 @@ handleDesktop('desktop:canvas-pricing',async event=>{
     if(!res.ok||!res.headers.get('content-type')?.startsWith('application/json'))return null;
     const {member,version,models,account}=await res.json();
     if(!Array.isArray(models)||models.length>512)return null;
-    return {member:member===true,...(member===true&&typeof account==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(account)?{account}:{}),version:String(version).slice(0,100),models:models.map(({id,type,specs})=>({
-      id:String(id).slice(0,150),type:String(type).slice(0,20),specs:specs.slice(0,128).map(({id,beans,enabled})=>({
+    return {member:member===true,...(member===true&&typeof account==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(account)?{account}:{}),version:String(version).slice(0,100),models:models.map(({id,type,specs,name})=>({
+      id:String(id).slice(0,150),name:String(name||id).slice(0,150),type:String(type).slice(0,20),specs:specs.slice(0,128).map(({id,beans,enabled})=>({
         id:String(id).slice(0,100),beans:Number.isSafeInteger(beans)&&beans>=0?beans:null,enabled:enabled===true
       }))
     }))};

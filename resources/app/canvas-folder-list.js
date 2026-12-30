@@ -45,8 +45,11 @@ function createCanvasFolderList() {
   function render() {
     if (!projectList || !current) return;
     projectCountHint.textContent=''; newProjectButton.disabled=false;
+    // Long desktop catalogs retain every native button and its keyboard order.
+    // Reserve the normal 32px contents (+ padding and borders) while offscreen.
+    const defer = rows.length > 40 ? ' style="content-visibility:auto;contain-intrinsic-height:auto 32px"' : '';
     projectList.innerHTML=rows.map(r=>
-      '<div class="project-item '+(r.id===current.id?'active':'')+'" data-folder="'+r.id+'">'+
+      '<div class="project-item '+(r.id===current.id?'active':'')+'" data-folder="'+r.id+'"'+defer+'>'+
       '<span class="project-badge">'+r.number+'</span><div class="project-name-row">'+
       '<button type="button" class="project-name-input" data-open title="打开项目文件夹">'+escapeHtml(r.name)+'</button>'+
       '<button type="button" class="project-edit-button" data-rename aria-label="重命名">✎</button>'+

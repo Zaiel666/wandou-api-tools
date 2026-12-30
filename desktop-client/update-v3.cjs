@@ -22,7 +22,26 @@ function versionParts(value) {
   return [Number(m[1]), Number(m[2]), m[3] ? Number(m[3]) : Infinity];
 }
 
-async function readManifest(url) {
+async function readManifest(url, fetchManifest) {
+  if (url !== LOCAL && fetchManifest) {
+    // The same credential-free direct/system routes used for the download.
+    const response = await fetchManifest(url, {headers:{Accept:'application/json','Cache-Control':'no-cache'},
+      signal:AbortSignal.timeout(15000)},7000);
+    const reader=response.body?.getReader();
+    try {
+      if (!reader || response.status!==200 || !/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')||'') ||
+          Number(response.headers.get('content-length'))>LIMIT) throw Error();
+      const chunks=[]; let size=0;
+      for (;;) {
+        const {done,value}=await reader.read();
+        if (done) break;
+        size+=value.byteLength;
+        if (size>LIMIT) throw Error();
+        chunks.push(value);
+      }
+      return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
+    } finally { await reader?.cancel().catch(()=>{}); }
+  }
   const transport = url === LOCAL ? require('node:http') : require('node:https');
   const options = {
     agent:false, rejectUnauthorized:true, signal:AbortSignal.timeout(6000),
@@ -52,7 +71,16 @@ async function readManifest(url) {
   } finally { response.destroy(); }
 }
 
-async function check({config,currentVersion}) {
+function selectDelta(items,version) {
+  if (!Array.isArray(items) || items.length>12) return;
+  const matches=items.filter(x=>x?.from===version);
+  if (matches.length!==1) return;
+  const {from,bytes,sha256}=matches[0];
+  if (Number.isSafeInteger(bytes) && bytes>0 && bytes<=20*1024*1024 &&
+      typeof sha256==='string' && /^[0-9a-f]{64}$/.test(sha256)) return {from,bytes,sha256};
+}
+
+async function check({config,currentVersion,fetchManifest}) {
   const current = versionParts(currentVersion);
   const cloudPreview=online&&current?.[2]!==Infinity&&config?.updateV3Source==='local';
   const source = cloudPreview?'official':config?.updateV3Source;
@@ -67,7 +95,7 @@ async function check({config,currentVersion}) {
   base.source = source;
   // Startup, reconnect and a manual check may fire together. A completed
   // request is never reused, especially after changing connection or server.
-  if (!pending.has(url)) pending.set(url,readManifest(url).finally(()=>pending.delete(url)));
+  if (!pending.has(url)) pending.set(url,readManifest(url,fetchManifest).finally(()=>pending.delete(url)));
   let data;
   try { data = await pending.get(url); }
   catch {
@@ -84,6 +112,7 @@ async function check({config,currentVersion}) {
   if(data.sha256 !== undefined && !/^[0-9a-f]{64}$/i.test(data.sha256))
     return {...base,state:'failed',error:'版本清单校验信息无效。'};
   const installable = available && !local && current[2] === Infinity && next[2] === Infinity;
+  if (installable && data.sha256) base.delta=selectDelta(data.deltas,currentVersion);
   return {...base,installable,sha256:data.sha256?.toLowerCase(),state:available?'available':'current',available,latestVersion:data.version,
     notes:(data.notes || '').slice(0,2000),error:''};
 }
@@ -94,8 +123,10 @@ function release(config, info) {
   if(!info.installable || !info.available || info.source!=='official' || versionParts(v)?.[2]!==Infinity)
     throw Error('更新通道只允许安装正式版本');
   const assetName='wandou-studio-windows-'+v+'.zip';
+  const item=info.sha256 && selectDelta([info.delta],info.currentVersion);
+  const delta=item ? {...item,url:publicOrigin+'/updates/desktop-v3/delta/'+item.sha256+'.wdp'} : undefined;
   const url='https://github.com/Zaiel666/wandou-api-tools/releases/download/v'+v+'/'+assetName;
   return require('./update-policy.cjs')({...config,assetName,checksumAssetName:assetName+'.sha256'})
-    .metadata({...info,downloadUrl:url,checksumUrl:url+'.sha256'});
+    .metadata({...info,delta,downloadUrl:url,checksumUrl:url+'.sha256'});
 }
 module.exports = {check,portalOrigin,online,release};

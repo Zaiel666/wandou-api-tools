@@ -112,18 +112,19 @@
       message(failed ? `${failed} 个文件不是可读取的图片，其余已添加。` : '图片已添加。');
     } finally {importing=false;lock();renderSlots();}
   }
+  const canRetry = job => job.status !== 'success' && job.status !== 'review';
   function lock() {
     dialog.querySelectorAll('textarea,select,[data-preserve],[data-grid],[data-save-template],[data-clear],.batch-picker-trigger').forEach(el=>el.disabled=busy||importing);
     if(busy||importing)closePickers();
     $('[data-stop]').hidden=!busy; $('[data-stop]').disabled=stop;
-    $('[data-retry]').hidden=!state.jobs.some(j=>j.status!=='success');$('[data-retry]').disabled=busy||importing;
+    $('[data-retry]').hidden=!state.jobs.some(canRetry);$('[data-retry]').disabled=busy||importing;
     count();
   }
   async function run(retry=false) {
     if(busy||importing)return;readForm();
     let plan;
     try {if(!retry)plan=WandouBatchCore.plan(state.slots,state.prompt,state.preserve);}catch(e){message(e.message);return;}
-    const chosenModel=retry ? state.jobs.find(j=>j.status!=='success')?.node.model : state.model;
+    const chosenModel=retry ? state.jobs.find(canRetry)?.node.model : state.model;
     if(!chosenModel)return;
     if(!window.WandouCanvasPricing?.isMember?.()){close();showToast('请先登录会员账号后再使用批量改图。');return;}
     const context=key(), nodeList=nodes, anchor=nodes.find(node=>node.id===activeNodeId&&node.type==='batch'); busy=true;stop=false;lock();renderSlots();
@@ -138,17 +139,26 @@
         render();
       }
       if(!await saveCanvasState())throw new Error('画布尚未保存成功。任务已保留，请稍后点击重试未完成。');
-      const jobs=state.jobs.filter(j=>j.status!=='success');
+      const jobs=state.jobs.filter(canRetry);
       for(const job of jobs) {
         if(stop)break;
         if(context!==key()||nodeList!==nodes)throw new Error('项目已变化，已停止后续任务。');
         if(!nodes.includes(job.node)){job.status='missing';continue;}
         const previous=new Set(links.filter(l=>l.from===job.node.id).map(l=>l.to));
+        // A stopped slot may already have been completed directly on its canvas card.
+        if(retry && nodes.some(n=>previous.has(n.id)&&n.type==='result'&&n.mediaUrl&&!n.pending)){
+          job.status='success';
+          continue;
+        }
+        if(retry && nodes.some(n=>previous.has(n.id)&&n.memberOrderNeedsReview)){
+          job.status='review';
+          continue;
+        }
         job.status='running';message(`正在处理 ${state.jobs.indexOf(job)+1}/${state.jobs.length} · 已成功 ${state.jobs.filter(j=>j.status==='success').length} 个`);
         try {
           await generateFromNode(job.node.id);
           const outputs=links.filter(l=>l.from===job.node.id&&!previous.has(l.to)).map(l=>nodes.find(n=>n.id===l.to)).filter(Boolean);
-          job.status=outputs.some(n=>n.mediaUrl&&!n.pending)?'success':'failed';
+          job.status=outputs.some(n=>n.mediaUrl&&!n.pending)?'success':outputs.some(n=>n.memberOrderNeedsReview)?'review':'failed';
         }catch(e){job.status='failed';job.node.status='批量生成失败：'+e.message;}
       }
       if(state.grid && context===key() && nodeList===nodes) {
@@ -228,7 +238,13 @@
   prompt.oninput=readForm;model.onchange=()=>{updateResolution();readForm();};
   dialog.addEventListener('change',()=>{if(state){readForm();syncPickers();}});
   $('[data-run]').onclick=()=>run();$('[data-retry]').onclick=()=>run(true);
-  $('[data-stop]').onclick=()=>{stop=true;$('[data-stop]').disabled=true;message('将在当前任务完成后停止，已发送的请求仍会完成。');};
+  $('[data-stop]').onclick=()=>{
+    stop=true;
+    $('[data-stop]').disabled=true;
+    const current=state.jobs.find(job=>job.status==='running');
+    if(current && imageGenerationJobs.get(current.node.id)?.node===current.node)stopCanvasImageTask(current.node.id);
+    message('将在当前任务完成后停止，已发送的请求仍会完成。');
+  };
   $('[data-save-template]').onclick=()=>{
     readForm();try {const entries=templates();entries.unshift({names:state.slots.map(s=>s.name),slots:state.slots.map(s=>({name:s.name,optional:!!s.optional})),prompt:state.prompt,model:state.model,resolution:state.resolution,ratio:state.ratio,preserve:state.preserve,grid:state.grid});const value=JSON.stringify(entries);canvasTestStorage.setItem(templateKey,value);if(canvasTestStorage.getItem(templateKey)!==value)throw new Error('存储空间不足');refreshTemplates();message('文字模板已保存，包含槽位名称、提示词和生成设置；不包含图片。');}catch(e){message('模板保存失败：'+e.message);}
   };

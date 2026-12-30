@@ -82,7 +82,8 @@
   }
   function mount() {
     const sidebar = q('.sidebar'), app = q('.app');
-    if (!sidebar || !app || document.body.classList.contains('v3-canvas')) return;
+    if (!sidebar || !app || mount.complete) return;
+    mount.complete=true;
     document.body.classList.add('v3-canvas');
     bindPickerNavigation();
 
@@ -264,6 +265,7 @@
         }
       }
     }
+    window.wdEnhancePromptRow = enhancePrompts;
     function scheduleEnhancePrompts() {
       if (promptEnhanceScheduled) return;
       promptEnhanceScheduled = true;

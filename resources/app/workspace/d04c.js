@@ -11,6 +11,7 @@
   let density = 'md', favorites = false, opening, writing = false, revision = 0, snapshotRevision = 0, modalTrigger;
   const fail = e => host.notify(e?.message || '本地项目读取失败，请重新打开项目文件夹');
   const get = id => items.find(x => x.id === id);
+  const cards = new Map();
   const count = item => details.get(item.id)?.count ?? item.nodeCount ?? 0;
   const updated = item => Math.max(+item.updatedAt || 0, +item.lastOpenedAt || 0, +details.get(item.id)?.time || 0);
   const gridClasses = {
@@ -30,9 +31,16 @@
     card.querySelector('h3')?.classList.toggle('text-light-secondary',on);
   }
   function select(item) {
+    if (selected === item.id) {
+      if (localStorage.getItem(selectedKey) !== selected) remember(selectedKey,selected);
+      return;
+    }
+    const previous = cards.get(selected);
     selected = item.id;
     remember(selectedKey,selected);
-    grid.querySelectorAll('article').forEach(highlight);
+    if (previous) highlight(previous);
+    const next = cards.get(selected);
+    if (next) highlight(next);
     summary();
   }
   function open(item) {
@@ -72,7 +80,8 @@
         if (src.startsWith('indexed-media:')) {
           try { src = await parent.WandouAssetImport.source(src); } catch { return; }
         }
-        if(!img.isConnected || !src || !/^(?:data:image\/(?:png|jpeg|webp|gif|avif);base64,|wandou-media:\/\/)/i.test(src)) return;
+        if(!img.isConnected || (details.get(id)?.thumbs || [get(id)?.thumbnail])[index] !== refs[index]
+          || !src || !/^(?:data:image\/(?:png|jpeg|webp|gif|avif);base64,|wandou-media:\/\/)/i.test(src)) return;
         img.onerror = () => {img.hidden=true;};
         img.src = src; img.hidden=false;
       });
@@ -80,6 +89,7 @@
   },{rootMargin:'300px'});
   function cardFor(item){
     const card = $('#folder-card').content.firstElementChild.cloneNode(true);
+    cards.set(item.id,card);
     card.dataset.project = item.id;
     card.setAttribute('aria-label',item.name);
     const cover = card.firstElementChild;
@@ -116,15 +126,70 @@
     };
     return card;
   }
-  function render() {
+  function ordered() {
     const query = search.value.trim().toLocaleLowerCase();
     const score = sort.value === 'nodes' ? count : sort.value === 'created' ? x=>+x.createdAt : updated;
     const list = items.filter(x=>(!favorites || x.favorite) && x.name.toLocaleLowerCase().includes(query));
-    list.sort((a,b)=>score(b)-score(a) || b.number-a.number);
+    return list.sort((a,b)=>score(b)-score(a) || b.number-a.number);
+  }
+  function render() {
+    clearTimeout(reorderTimer);
+    reorderPending = false;
+    const list = ordered();
     grid.className = gridClasses[density];
     thumbnails.disconnect();
+    cards.clear();
     grid.replaceChildren(...list.map(cardFor));
     summary();
+  }
+  // Snapshot I/O can finish between pointerdown and dblclick. Do not destroy
+  // click targets or move the next project under the pointer during that gap.
+  let pointerDown = false, lastRelease = -Infinity, reorderPending = false, reorderTimer;
+  function reorder() {
+    clearTimeout(reorderTimer);
+    if (!reorderPending || pointerDown || grid.querySelector('input')) return;
+    reorderPending = false;
+    const active = document.activeElement;
+    let next = grid.firstElementChild;
+    for (const item of ordered()) {
+      const card = cards.get(item.id);
+      if (card && card === next) next = next.nextElementSibling;
+      else if (card) grid.insertBefore(card,next);
+    }
+    if (active?.isConnected && active.matches('article[data-project],article[data-project] button')
+      && active !== document.activeElement) active.focus({preventScroll:true});
+  }
+  function later() {
+    clearTimeout(reorderTimer);
+    if (!reorderPending || pointerDown) return;
+    // Only defer a changed order during an actual gesture.
+    const remaining = lastRelease + 600 - performance.now();
+    if (remaining > 0) reorderTimer = setTimeout(reorder,remaining);
+    else reorder();
+  }
+  grid.addEventListener('pointerdown',()=>{pointerDown=true; clearTimeout(reorderTimer);});
+  function release() { if (pointerDown) {pointerDown=false; lastRelease=performance.now(); later();} }
+  window.addEventListener('pointerup',release,true);
+  window.addEventListener('pointercancel',release,true);
+  window.addEventListener('blur',release);
+  grid.addEventListener('focusout',()=>{if (reorderPending) queueMicrotask(later)});
+  function refreshDetails(info) {
+    const old = details;
+    details = info;
+    for (const item of items) {
+      const card = cards.get(item.id);
+      if (!card) continue;
+      const label = card.lastElementChild.firstElementChild, text = count(item)+' 个节点';
+      if (label.textContent !== text) label.textContent = text;
+      const before = old.get(item.id)?.thumbs || [item.thumbnail];
+      const after = info.get(item.id)?.thumbs || [item.thumbnail];
+      if (before.length === after.length && before.every((src,i)=>src===after[i])) continue;
+      const cover = card.firstElementChild;
+      for (const img of cover.querySelectorAll('img[src]')) { img.hidden=true; img.removeAttribute('src'); }
+      thumbnails.unobserve(cover); thumbnails.observe(cover);
+    }
+    reorderPending = true;
+    later();
   }
   function filter(on) {
     favorites = on;
@@ -169,8 +234,7 @@
         }
         info.set(id,{count:state.nodes.length,time:state.savedAt,thumbs});
       }
-      details = info;
-      if(!grid.querySelector('input')) render();
+      refreshDetails(info);
     } catch { host.notify('项目预览读取未完成，可以双击封面打开画布'); }
   }
   async function mutate(op,data,source){

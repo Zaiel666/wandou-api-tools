@@ -9,7 +9,7 @@
   const text=button.textContent.trim().replace(/^[↗↓↑✧✨⚡\s]+/u,'');
   const generate=button.matches(explicit)||(!/会显示|显示在这里|在这里展示|预览|查看/.test(text)&&/^(?:开始|立即|重新|批量|一键)?(?:生成|消除|抠图|放大|转写|转录|识别|提取提示词|渲染|分析并|转换|处理)/.test(text));
   const download=/^(?:下载|导出|保存为)/.test(text)&&!/(项目|设置|配置|工程)/.test(text);
-  const large=button.matches('.primary,.primary-button,.wide-button,.landscape-export-btn,[data-psd-download],[data-vector-download]')||(button.getBoundingClientRect?.().width||0)>=120;
+  const large=download&&!generate&&(button.matches('.primary,.primary-button,.wide-button,.landscape-export-btn,[data-psd-download],[data-vector-download]')||(button.getBoundingClientRect?.().width||0)>=120);
   const kind=generate?'generate':download&&large?'download':button.dataset.wdAction;
   if(!kind)return;
   button.dataset.wdAction=kind;

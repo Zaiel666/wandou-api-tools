@@ -43,6 +43,7 @@ module.exports = function createUpdateTransport({ net, session, policy }) {
         request.on('redirect', (_status, _method, target) => {
           if (settled) return;
           try {
+            if (new URL(url).hostname.endsWith('wandouwork.cn')) throw Error('更新服务不允许重定向');
             // Same limit as the previous six-request loop: at most five hops.
             if (++redirects > 5) throw Error('更新服务器重定向次数过多');
             policy.redirect(target);

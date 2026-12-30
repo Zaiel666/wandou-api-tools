@@ -11,6 +11,8 @@ module.exports = function createUpdatePolicy(config) {
   }
   function initial(value) {
     const url = parsed(value);
+    if (url.href === value && /^https:\/\/(?:updates\.)?wandouwork\.cn\/updates\/desktop-v3\/manifest\.json$/.test(value)) return true;
+    if (url.href === value && /^https:\/\/wandouwork\.cn\/updates\/desktop-v3\/delta\/[a-f0-9]{64}\.wdp$/.test(value)) return true;
     if (url.hostname === 'github.com' && url.pathname.startsWith(prefix)) return true;
     if (url.hostname === 'api.github.com' && url.pathname.startsWith(`/repos/${owner}/${repo}/releases/`)) return true;
     throw Error('更新地址不属于配置的官方仓库');
